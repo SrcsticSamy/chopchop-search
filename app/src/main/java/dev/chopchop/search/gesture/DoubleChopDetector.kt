@@ -15,14 +15,14 @@ import kotlin.math.sqrt
  * Detection Flow (4-Phase Symmetrical State Machine):
  * 1. Chop 1 Peak: Acceleration exceeds [dynamicThreshold] along the blade-plane and gravity vector (`State.IDLE`).
  * 2. Chop 1 Recoil: Upward braking deceleration reverses along stroke vector (`State.WAIT_FOR_FIRST_RECOIL`).
- * 3. Chop 2 Peak: Second downward stroke exceeds `dynamicThreshold * SECOND_PEAK_RATIO` (`State.WAIT_FOR_SECOND_PEAK`).
+ * 3. Chop 2 Peak: Second downward stroke exceeds `dynamicThreshold * SECOND_PEAK_RATIO` in the same direction (`State.WAIT_FOR_SECOND_PEAK`).
  * 4. Chop 2 Recoil: Second upward braking deceleration completes true double-chop (`State.WAIT_FOR_SECOND_RECOIL`).
  *
  * Anti-False-Positive Protections:
  * - Blade-Plane Dominance: Requires dynamic acceleration in the phone's X-Y plane (`BLADE_PLANE_MIN_RATIO = 0.70f`).
- * - Gravity Alignment: Linear acceleration must align with gravity downward (`GRAVITY_ALIGNMENT_MIN_RATIO = 0.58f`).
- * - Axial Gyro Lockout: Rejects chops when axial Y-roll (wrist twist) exceeds 4.0 rad/s with 180ms lockout.
- * - Rest Pause Reset: Any 90ms stillness pause (`linMag < 2.5 m/s²`) between strokes resets to `IDLE`.
+ * - Gravity Alignment: Linear acceleration must align with vertical gravity axis (`GRAVITY_ALIGNMENT_MIN_RATIO = 0.58f`).
+ * - Axial Gyro Lockout: Rejects chops when axial Y-roll (wrist twist) exceeds 4.0 rad/s and dominates pitch/yaw.
+ * - Rest Pause Reset: Any 160ms stillness pause (`linMag < 2.2 m/s²`) between strokes resets to `IDLE`.
  * - Cooldown Guard: Enforces 1.5s silence after confirmed trigger to prevent multi-launches.
  */
 class DoubleChopDetector(
@@ -39,6 +39,7 @@ class DoubleChopDetector(
     private var gravityX: Float = 0f
     private var gravityY: Float = 9.81f
     private var gravityZ: Float = 0f
+    private var gravityInitialized: Boolean = false
 
     private var state: State = State.IDLE
     private var dirX: Float = 0f
@@ -54,7 +55,7 @@ class DoubleChopDetector(
     private var secondPeakMag: Float = 0f
 
     private var lastTriggerTimestampNs: Long? = null
-    private var axialGyroLockoutUntilNs: Long = Long.MIN_VALUE
+    private var lastWristTwistTimestampNs: Long? = null
 
     /**
      * Processes a single 3-axis accelerometer sample in m/s².
@@ -72,14 +73,20 @@ class DoubleChopDetector(
         }
 
         // Axial gyro lockout guard: reject chops if phone was rotating around Y-axis (wrist twist)
-        if (axialGyroLockoutUntilNs != Long.MIN_VALUE && timestampNs < axialGyroLockoutUntilNs) {
+        val lastTwist = lastWristTwistTimestampNs
+        if (lastTwist != null && timestampNs - lastTwist < WRIST_TWIST_LOCKOUT_NS) {
             reset()
             return false
         }
 
         val rawMag = sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ)
-        // Freeze gravity filter during active chop strokes to prevent baseline distortion
-        if (state == State.IDLE && rawMag in 7.0f..12.5f) {
+        // Initialize gravity immediately on resting sample; otherwise freeze during active chop strokes
+        if (!gravityInitialized && rawMag in 7.0f..12.5f) {
+            gravityX = accelX
+            gravityY = accelY
+            gravityZ = accelZ
+            gravityInitialized = true
+        } else if (state == State.IDLE && rawMag in 7.0f..12.5f) {
             gravityX = GRAVITY_ALPHA * gravityX + (1f - GRAVITY_ALPHA) * accelX
             gravityY = GRAVITY_ALPHA * gravityY + (1f - GRAVITY_ALPHA) * accelY
             gravityZ = GRAVITY_ALPHA * gravityZ + (1f - GRAVITY_ALPHA) * accelZ
@@ -94,15 +101,15 @@ class DoubleChopDetector(
         val inPlaneMag = sqrt(linX * linX + linY * linY)
         val isBladePlaneDominant = inPlaneMag >= linMag * BLADE_PLANE_MIN_RATIO
 
-        // Gravity-aligned downward motion check
+        // Gravity-aligned motion check: projects linear acceleration onto vertical gravity axis
         val gMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
-        val isGravityAligned =
-            if (gMag > 0.001f && linMag > 0.001f) {
-                val gravityDot = (linX * gravityX + linY * gravityY + linZ * gravityZ) / (gMag * linMag)
-                gravityDot >= GRAVITY_ALIGNMENT_MIN_RATIO
+        val gravityDot =
+            if (gMag > 0.1f) {
+                abs(linX * gravityX + linY * gravityY + linZ * gravityZ) / gMag
             } else {
-                false
+                inPlaneMag
             }
+        val isGravityAligned = gravityDot >= linMag * GRAVITY_ALIGNMENT_MIN_RATIO
 
         val peakThreshold = getDynamicThreshold(sensitivity)
         val recoilThreshold = peakThreshold * RECOIL_RATIO
@@ -148,7 +155,7 @@ class DoubleChopDetector(
                     reset()
                     false
                 } else {
-                    // Dead-stop / rest reset: if hand pauses still for 90ms, cancel armed double-chop
+                    // Dead-stop / rest reset: if hand pauses still for 160ms, cancel armed double-chop
                     if (linMag < REST_MAGNITUDE_MAX) {
                         val quietStart = quietSinceTimestampNs ?: timestampNs.also { quietSinceTimestampNs = it }
                         if (timestampNs - quietStart >= REST_RESET_DURATION_NS) {
@@ -162,6 +169,7 @@ class DoubleChopDetector(
                     if (linMag >= peakThreshold * SECOND_PEAK_RATIO &&
                         isBladePlaneDominant &&
                         isGravityAligned &&
+                        signedProj >= linMag * DIRECTION_ALIGNMENT_MIN &&
                         elapsedNs >= minGapNs
                     ) {
                         secondPeakTimestampNs = timestampNs
@@ -203,11 +211,10 @@ class DoubleChopDetector(
         gyroZ: Float,
         timestampNs: Long,
     ) {
-        if (abs(gyroY) >= AXIAL_GYRO_Y_MAX_RAD_S) {
-            axialGyroLockoutUntilNs = timestampNs + AXIAL_GYRO_LOCKOUT_NS
-            if (state != State.IDLE) {
-                reset()
-            }
+        val pitchYawMag = sqrt(gyroX * gyroX + gyroZ * gyroZ)
+        if (abs(gyroY) >= WRIST_TWIST_GYRO_Y_MIN && abs(gyroY) > pitchYawMag * WRIST_TWIST_ROLL_DOMINANCE) {
+            lastWristTwistTimestampNs = timestampNs
+            reset()
         }
     }
 
@@ -234,10 +241,11 @@ class DoubleChopDetector(
     fun resetAll() {
         reset()
         lastTriggerTimestampNs = null
-        axialGyroLockoutUntilNs = Long.MIN_VALUE
+        lastWristTwistTimestampNs = null
         gravityX = 0f
         gravityY = 9.81f
         gravityZ = 0f
+        gravityInitialized = false
     }
 
     private fun getDynamicThreshold(sensitivity: GestureSensitivity): Float =
@@ -249,9 +257,9 @@ class DoubleChopDetector(
 
     private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
         when (sensitivity) {
-            GestureSensitivity.LOW -> Pair(110_000_000L, 460_000_000L)
-            GestureSensitivity.MEDIUM -> Pair(100_000_000L, 500_000_000L)
-            GestureSensitivity.HIGH -> Pair(90_000_000L, 540_000_000L)
+            GestureSensitivity.LOW -> Pair(110_000_000L, 650_000_000L)
+            GestureSensitivity.MEDIUM -> Pair(100_000_000L, 700_000_000L)
+            GestureSensitivity.HIGH -> Pair(90_000_000L, 750_000_000L)
         }
 
     private enum class State {
@@ -264,16 +272,18 @@ class DoubleChopDetector(
     companion object {
         const val DEFAULT_COOLDOWN_NS: Long = 1_500_000_000L
         const val GRAVITY_ALPHA: Float = 0.85f
-        const val AXIAL_GYRO_Y_MAX_RAD_S: Float = 4.0f
-        const val AXIAL_GYRO_LOCKOUT_NS: Long = 180_000_000L
+        const val WRIST_TWIST_GYRO_Y_MIN: Float = 4.0f
+        const val WRIST_TWIST_ROLL_DOMINANCE: Float = 0.90f
+        const val WRIST_TWIST_LOCKOUT_NS: Long = 180_000_000L
         const val BLADE_PLANE_MIN_RATIO: Float = 0.70f
         const val GRAVITY_ALIGNMENT_MIN_RATIO: Float = 0.58f
-        const val RECOIL_RATIO: Float = 0.42f
+        const val DIRECTION_ALIGNMENT_MIN: Float = 0.65f
+        const val RECOIL_RATIO: Float = 0.26f
         const val SECOND_PEAK_RATIO: Float = 0.90f
-        const val MAX_FIRST_RECOIL_WAIT_NS: Long = 220_000_000L
-        const val MAX_RECOIL_TO_SECOND_PEAK_NS: Long = 260_000_000L
-        const val REST_MAGNITUDE_MAX: Float = 2.5f
-        const val REST_RESET_DURATION_NS: Long = 90_000_000L
-        const val MAX_SECOND_RECOIL_WAIT_NS: Long = 200_000_000L
+        const val MAX_FIRST_RECOIL_WAIT_NS: Long = 320_000_000L
+        const val MAX_RECOIL_TO_SECOND_PEAK_NS: Long = 450_000_000L
+        const val REST_MAGNITUDE_MAX: Float = 2.2f
+        const val REST_RESET_DURATION_NS: Long = 160_000_000L
+        const val MAX_SECOND_RECOIL_WAIT_NS: Long = 280_000_000L
     }
 }
