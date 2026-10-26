@@ -1,6 +1,7 @@
 package dev.chopchop.search.gesture
 
 import dev.chopchop.search.data.GestureSensitivity
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -10,17 +11,15 @@ import kotlin.math.sqrt
  * Think of this detector as a high-pass gesture stream filter combining vector projection and a
  * directional state machine (similar to a strict multi-stroke swipe or drag-and-drop recognizer).
  *
- * Why gravity compensation and signed recoil matter:
- * Raw accelerometer magnitude includes ~9.81 m/s² of static gravity. In a single hand swing,
- * starting the swing generates positive acceleration (+a) and stopping generates negative acceleration (-a).
- * If magnitude sqrt(x² + y² + z²) is used naively, the start (+a) and stop (-a) both look positive,
- * tricking a simple peak-valley detector into registering a single hand movement as a double chop!
- *
- * This detector eliminates false triggers by:
- * 1. Tracking and subtracting gravity via a low-pass filter to isolate pure dynamic linear acceleration.
- * 2. Enforcing Chop-Plane dominance (X/Y vertical motion) to reject Z-axis table drops and screen taps.
- * 3. Projecting motion onto the first chop's directional unit vector and requiring genuine opposite-sign
- *    recoil before and after each peak: (Chop 1 Down -> Recoil Up -> Chop 2 Down -> Recoil Up).
+ * Why gravity compensation, signed recoil, and inertial excursion matter:
+ * Raw accelerometer magnitude includes ~9.81 m/s² of static gravity.
+ * 1. Tracking and subtracting gravity via a low-pass filter isolates pure dynamic linear acceleration.
+ * 2. Enforcing Chop-Plane dominance (X/Y vertical motion) rejects Z-axis table drops and screen taps.
+ * 3. Enforcing an Inertial Excursion Gate (rawMag - 9.81 m/s²) prevents pure wrist twists / device rotations
+ *    from masquerading as chops (rotational tilt shifts gravity against a frozen baseline, generating fake
+ *    linear acceleration without real inertial excursion).
+ * 4. Tracking peak maximum avoids premature wind-up triggering on HIGH sensitivity.
+ * 5. Requiring signed collinear recoil and tilt-invariant settle confirms full physical stroke execution.
  */
 class DoubleChopDetector(
     sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
@@ -34,6 +33,7 @@ class DoubleChopDetector(
 
     private var state: State = State.IDLE
     private var firstPeakTimestampNs: Long = 0L
+    private var firstPeakMag: Float = 0f
     private var secondPeakTimestampNs: Long = 0L
     private var lastTriggerTimestampNs: Long? = null
 
@@ -101,11 +101,15 @@ class DoubleChopDetector(
         val recoilThreshold = peakThreshold * RECOIL_RATIO
         val (minGapNs, maxGapNs) = getTimingWindow(sensitivity)
 
+        val dynamicExcursion = rawMag - GRAVITY_EARTH
+        val hasInertialSpike = dynamicExcursion >= peakThreshold * INERTIAL_EXCURSION_RATIO
+
         return when (state) {
             State.IDLE -> {
                 val isChopPlaneDominant = linMag > 0.01f && (chopPlaneMag >= linMag * CHOP_PLANE_MIN_RATIO)
-                if (linMag >= peakThreshold && isChopPlaneDominant) {
+                if (linMag >= peakThreshold && isChopPlaneDominant && hasInertialSpike) {
                     firstPeakTimestampNs = timestampNs
+                    firstPeakMag = linMag
                     dirX = linX / linMag
                     dirY = linY / linMag
                     dirZ = linZ / linMag
@@ -120,8 +124,18 @@ class DoubleChopDetector(
                     reset()
                     false
                 } else {
+                    val isChopPlaneDominant = linMag > 0.01f && (chopPlaneMag >= linMag * CHOP_PLANE_MIN_RATIO)
+                    if (linMag > firstPeakMag && isChopPlaneDominant && hasInertialSpike) {
+                        firstPeakMag = linMag
+                        firstPeakTimestampNs = timestampNs
+                        dirX = linX / linMag
+                        dirY = linY / linMag
+                        dirZ = linZ / linMag
+                    }
+
                     val signedProj = linX * dirX + linY * dirY + linZ * dirZ
-                    if (signedProj <= -recoilThreshold) {
+                    val isCollinearRecoil = linMag > 0.01f && ((-signedProj / linMag) >= 0.55f)
+                    if (signedProj <= -recoilThreshold && isCollinearRecoil) {
                         state = State.WAIT_FOR_SECOND_PEAK
                     }
                     false
@@ -138,7 +152,7 @@ class DoubleChopDetector(
                     val isChopPlaneDominant = linMag > 0.01f && (chopPlaneMag >= linMag * CHOP_PLANE_MIN_RATIO)
                     val isDirectionAligned = linMag > 0.01f && ((signedProj / linMag) >= 0.70f)
 
-                    if (signedProj >= peakThreshold && isChopPlaneDominant && isDirectionAligned) {
+                    if (signedProj >= peakThreshold && isChopPlaneDominant && isDirectionAligned && hasInertialSpike) {
                         if (elapsedNs >= minGapNs) {
                             secondPeakTimestampNs = timestampNs
                             state = State.WAIT_FOR_SECOND_RECOIL
@@ -156,7 +170,9 @@ class DoubleChopDetector(
                 } else {
                     val signedProj = linX * dirX + linY * dirY + linZ * dirZ
                     val hasOppositeRecoil = signedProj <= -recoilThreshold
-                    val hasSettled = strokeDurationNs >= MIN_SETTLE_NS && linMag <= peakThreshold * 0.30f
+                    val hasSettled =
+                        strokeDurationNs >= MIN_SETTLE_NS &&
+                            abs(rawMag - GRAVITY_EARTH) <= SETTLE_GRAVITY_TOLERANCE
 
                     if (hasOppositeRecoil || hasSettled) {
                         lastTriggerTimestampNs = timestampNs
@@ -177,6 +193,7 @@ class DoubleChopDetector(
     fun reset() {
         state = State.IDLE
         firstPeakTimestampNs = 0L
+        firstPeakMag = 0f
         secondPeakTimestampNs = 0L
         dirX = 0f
         dirY = 0f
@@ -208,11 +225,14 @@ class DoubleChopDetector(
     companion object {
         const val DEFAULT_COOLDOWN_NS: Long = 1_500_000_000L
         const val GRAVITY_ALPHA: Float = 0.80f
+        const val GRAVITY_EARTH: Float = 9.81f
         const val GRAVITY_MIN_MAGNITUDE: Float = 7.0f
         const val GRAVITY_MAX_MAGNITUDE: Float = 12.5f
         const val CHOP_PLANE_MIN_RATIO: Float = 0.70f
         const val PEAK_THRESHOLD_SCALE: Float = 0.90f
         const val RECOIL_RATIO: Float = 0.35f
+        const val INERTIAL_EXCURSION_RATIO: Float = 0.55f
+        const val SETTLE_GRAVITY_TOLERANCE: Float = 4.0f
         const val MAX_STROKE_DURATION_NS: Long = 180_000_000L
         const val MIN_SETTLE_NS: Long = 25_000_000L
     }

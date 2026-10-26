@@ -63,6 +63,7 @@ import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.theme.ChopChopTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Main Settings screen for configuring ChopChop Search.
@@ -274,14 +275,14 @@ private fun SensitivityCard(
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "Sensitivity Threshold",
+                    text = "Chop Sensitivity",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
 
             Text(
-                text = "Adjust motion intensity required to trigger the search overlay.",
+                text = "Higher sensitivity triggers with a lighter chop. Lower sensitivity requires a firmer chop.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
@@ -291,7 +292,7 @@ private fun SensitivityCard(
                 value = sliderValue,
                 onValueChange = { value ->
                     val newSensitivity =
-                        when (value.toInt()) {
+                        when (value.roundToInt()) {
                             0 -> GestureSensitivity.LOW
                             1 -> GestureSensitivity.MEDIUM
                             else -> GestureSensitivity.HIGH
@@ -309,8 +310,14 @@ private fun SensitivityCard(
             ) {
                 GestureSensitivity.entries.forEach { sensitivity ->
                     val isSelected = sensitivity == selectedSensitivity
+                    val labelText =
+                        when (sensitivity) {
+                            GestureSensitivity.LOW -> "Low (Firm)"
+                            GestureSensitivity.MEDIUM -> "Medium"
+                            GestureSensitivity.HIGH -> "High (Light)"
+                        }
                     Text(
-                        text = "${sensitivity.label} (${sensitivity.thresholdValue.toInt()} m/s²)",
+                        text = labelText,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         color =

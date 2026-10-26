@@ -206,4 +206,20 @@ class DoubleChopDetectorTest {
 
         assertFalse("Z-axis perpendicular impacts must be rejected by chop-plane filter", triggered)
     }
+
+    @Test
+    fun wristTwistGravityRotation_doesNotFalseTrigger() {
+        val detector = DoubleChopDetector(sensitivity = GestureSensitivity.HIGH)
+        detector.onSample(0f, 9.81f, 0f, msToNs(-100))
+
+        // Twist 1: rotate from Y to X (rawMag = sqrt(11.5^2 + 4.0^2) ≈ 12.18 m/s²)
+        assertFalse(detector.onSample(11.5f, 4.0f, 0f, msToNs(0)))
+        assertFalse(detector.onSample(0f, 9.81f, 0f, msToNs(100)))
+
+        // Twist 2: rotate again
+        assertFalse(detector.onSample(11.5f, 4.0f, 0f, msToNs(300)))
+        val triggered = detector.onSample(0f, 9.81f, 0f, msToNs(350))
+
+        assertFalse("Wrist twists without true inertial dynamic excursion must not trigger", triggered)
+    }
 }
