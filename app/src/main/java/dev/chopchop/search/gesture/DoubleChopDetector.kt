@@ -2,7 +2,6 @@ package dev.chopchop.search.gesture
 
 import dev.chopchop.search.data.GestureSensitivity
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -13,11 +12,15 @@ import kotlin.math.sqrt
  * Think of this detector as a high-pass gesture stream filter combining vector projection and a
  * directional state machine (similar to a strict multi-stroke swipe or drag-and-drop recognizer).
  *
- * Why longitudinal Y-axis dominance matters:
- * A genuine hatchet chop moves predominantly along the device's longitudinal Y-axis (abs(linY)),
- * whereas wrist twists or random shakes rotate around the phone, throwing acceleration predominantly
- * onto the lateral X and perpendicular Z axes. Enforcing Y-axis dominance eliminates wrist twist
- * false triggers cleanly without requiring gyroscope hardware.
+ * Detection Flow:
+ * 1. Chop 1 Downward: Dynamic linear acceleration along Y-axis exceeds [peakThreshold] (`State.IDLE`).
+ * 2. Recoil Valley: Direction reverses upward (`signedProj <= -recoilThreshold`), confirming Stroke 1 ended (`State.WAIT_FOR_FIRST_RECOIL`).
+ * 3. Chop 2 Downward: Second dynamic linear acceleration in the original stroke direction triggers immediately (`State.WAIT_FOR_SECOND_PEAK`).
+ *
+ * Anti-False-Positive Protections:
+ * - Chop-Axis Dominance: Requires `abs(linY) >= linMag * 0.38f` and `abs(linY) >= abs(linX) * 0.80f` to reject lateral wrist twists and flat desk slaps.
+ * - Single Swing Immunity: A single hand swing produces only 1 positive peak and 1 braking stop (opposite sign); without a 2nd positive peak, it never triggers.
+ * - Cooldown Guard: Enforces 1.5s silence after a confirmed trigger to prevent multi-launches.
  */
 class DoubleChopDetector(
     sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
@@ -33,7 +36,6 @@ class DoubleChopDetector(
     private var state: State = State.IDLE
     private var firstPeakTimestampNs: Long = 0L
     private var firstPeakMag: Float = 0f
-    private var secondPeakTimestampNs: Long = 0L
     private var lastTriggerTimestampNs: Long? = null
 
     // Low-pass gravity tracking filter
@@ -92,7 +94,10 @@ class DoubleChopDetector(
         val linZ = accelZ - gravityZ
         val linMag = sqrt(linX * linX + linY * linY + linZ * linZ)
 
-        val isChopAxisDominant = linMag > 0.01f && (abs(linY) >= linMag * CHOP_AXIS_MIN_RATIO)
+        val isChopAxisDominant =
+            linMag > 0.01f &&
+                (abs(linY) >= linMag * CHOP_AXIS_MIN_RATIO) &&
+                (abs(linY) >= abs(linX) * LATERAL_X_REJECT_RATIO)
 
         val peakThreshold = sensitivity.thresholdValue
         val recoilThreshold = peakThreshold * RECOIL_RATIO
@@ -117,16 +122,14 @@ class DoubleChopDetector(
                     reset()
                     false
                 } else {
-                    if (linMag > firstPeakMag && isChopAxisDominant) {
-                        firstPeakMag = linMag
+                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
+                    if (signedProj > firstPeakMag && isChopAxisDominant) {
+                        firstPeakMag = signedProj
                         firstPeakTimestampNs = timestampNs
                         dirX = linX / linMag
                         dirY = linY / linMag
                         dirZ = linZ / linMag
-                    }
-
-                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
-                    if (signedProj <= -recoilThreshold) {
+                    } else if (signedProj <= -recoilThreshold) {
                         state = State.WAIT_FOR_SECOND_PEAK
                     }
                     false
@@ -140,29 +143,13 @@ class DoubleChopDetector(
                     false
                 } else {
                     val signedProj = linX * dirX + linY * dirY + linZ * dirZ
-                    val isDirectionAligned = linMag > 0.01f && ((signedProj / linMag) >= 0.65f)
+                    val isDirectionAligned = linMag > 0.01f && ((signedProj / linMag) >= DIRECTION_ALIGNMENT_MIN)
 
-                    if (signedProj >= peakThreshold && isChopAxisDominant && isDirectionAligned && elapsedNs >= minGapNs) {
-                        secondPeakTimestampNs = timestampNs
-                        state = State.WAIT_FOR_SECOND_RECOIL
-                    }
-                    false
-                }
-            }
-
-            State.WAIT_FOR_SECOND_RECOIL -> {
-                val strokeDurationNs = timestampNs - secondPeakTimestampNs
-                if (strokeDurationNs > MAX_STROKE_DURATION_NS) {
-                    reset()
-                    false
-                } else {
-                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
-                    val hasOppositeRecoil = signedProj <= -recoilThreshold
-                    val hasSettled =
-                        strokeDurationNs >= MIN_SETTLE_NS &&
-                            linMag <= max(peakThreshold * 0.45f, 6.5f)
-
-                    if (hasOppositeRecoil || hasSettled) {
+                    if (signedProj >= peakThreshold * SECOND_PEAK_RATIO &&
+                        isChopAxisDominant &&
+                        isDirectionAligned &&
+                        elapsedNs >= minGapNs
+                    ) {
                         lastTriggerTimestampNs = timestampNs
                         reset()
                         true
@@ -182,7 +169,6 @@ class DoubleChopDetector(
         state = State.IDLE
         firstPeakTimestampNs = 0L
         firstPeakMag = 0f
-        secondPeakTimestampNs = 0L
         dirX = 0f
         dirY = 0f
         dirZ = 0f
@@ -198,16 +184,15 @@ class DoubleChopDetector(
 
     private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
         when (sensitivity) {
-            GestureSensitivity.LOW -> Pair(140_000_000L, 650_000_000L)
-            GestureSensitivity.MEDIUM -> Pair(130_000_000L, 700_000_000L)
-            GestureSensitivity.HIGH -> Pair(120_000_000L, 750_000_000L)
+            GestureSensitivity.LOW -> Pair(115_000_000L, 700_000_000L)
+            GestureSensitivity.MEDIUM -> Pair(105_000_000L, 750_000_000L)
+            GestureSensitivity.HIGH -> Pair(95_000_000L, 800_000_000L)
         }
 
     private enum class State {
         IDLE,
         WAIT_FOR_FIRST_RECOIL,
         WAIT_FOR_SECOND_PEAK,
-        WAIT_FOR_SECOND_RECOIL,
     }
 
     companion object {
@@ -215,9 +200,10 @@ class DoubleChopDetector(
         const val GRAVITY_ALPHA: Float = 0.80f
         const val GRAVITY_MIN_MAGNITUDE: Float = 7.0f
         const val GRAVITY_MAX_MAGNITUDE: Float = 12.5f
-        const val CHOP_AXIS_MIN_RATIO: Float = 0.60f
-        const val RECOIL_RATIO: Float = 0.30f
-        const val MAX_STROKE_DURATION_NS: Long = 180_000_000L
-        const val MIN_SETTLE_NS: Long = 25_000_000L
+        const val CHOP_AXIS_MIN_RATIO: Float = 0.38f
+        const val LATERAL_X_REJECT_RATIO: Float = 0.80f
+        const val RECOIL_RATIO: Float = 0.22f
+        const val SECOND_PEAK_RATIO: Float = 0.80f
+        const val DIRECTION_ALIGNMENT_MIN: Float = 0.55f
     }
 }
