@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -77,6 +80,7 @@ fun SettingsScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onDynamicColorToggled: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenOverlay: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
 
@@ -119,12 +123,17 @@ fun SettingsScreen(
                 onSensitivityChanged = onSensitivityChanged,
             )
 
-            // Section 3: Interactive Practice Card (Placeholder per M1)
+            // Section 3: Quick Launch Search Overlay (Milestone 2)
+            OverlayLaunchCard(
+                onOpenOverlay = onOpenOverlay,
+            )
+
+            // Section 4: Interactive Practice Card (Placeholder per M1)
             PracticePlaceholderCard(
                 currentGesture = uiState.userSettings.selectedGesture,
             )
 
-            // Section 4: Search Categories
+            // Section 5: Search Categories
             SearchCategoriesCard(
                 enabledCategories = uiState.userSettings.enabledCategories,
                 onCategoryToggled = onCategoryToggled,
@@ -306,6 +315,68 @@ private fun SensitivityCard(
                             },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayLaunchCard(onOpenOverlay: () -> Unit) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    text = "Test Search Overlay",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+
+            Text(
+                text = "Open the translucent Spotlight overlay to test app querying, keyboard autofocus, and window blur.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+
+            Button(
+                onClick = onOpenOverlay,
+                modifier = Modifier.fillMaxWidth(),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Open Search Overlay",
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
@@ -622,6 +693,7 @@ private fun SettingsScreenPreviewLight() {
             onCategoryToggled = { _, _ -> },
             onThemeModeSelected = {},
             onDynamicColorToggled = {},
+            onOpenOverlay = {},
         )
     }
 }
@@ -641,6 +713,7 @@ private fun SettingsScreenPreviewDark() {
             onCategoryToggled = { _, _ -> },
             onThemeModeSelected = {},
             onDynamicColorToggled = {},
+            onOpenOverlay = {},
         )
     }
 }

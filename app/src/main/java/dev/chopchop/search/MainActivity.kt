@@ -1,5 +1,6 @@
 package dev.chopchop.search
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.settingsDataStore
+import dev.chopchop.search.overlay.OverlayActivity
 import dev.chopchop.search.settings.SettingsScreen
 import dev.chopchop.search.settings.SettingsViewModel
 import dev.chopchop.search.theme.ChopChopTheme
@@ -47,6 +49,9 @@ class MainActivity : ComponentActivity() {
                         onCategoryToggled = viewModel::onCategoryToggled,
                         onThemeModeSelected = viewModel::onThemeModeSelected,
                         onDynamicColorToggled = viewModel::onDynamicColorToggled,
+                        onOpenOverlay = {
+                            startActivity(Intent(this@MainActivity, OverlayActivity::class.java))
+                        },
                     )
                 }
             }
