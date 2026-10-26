@@ -1,0 +1,220 @@
+package dev.chopchop.search.search
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.system.measureNanoTime
+
+class FuzzyMatcherTest {
+    @Test
+    fun tier1_exactAndPrefixMatches() {
+        val exact = FuzzyMatcher.match("Chrome", "Chrome")
+        assertNotNull(exact)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, exact?.tier)
+        assertEquals(15_500, exact?.score)
+
+        val prefix = FuzzyMatcher.match("Chrome", "chr")
+        assertNotNull(prefix)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, prefix?.tier)
+        assertTrue(prefix!!.score >= 15_000)
+    }
+
+    @Test
+    fun tier2_acronymAndCamelCaseMatches() {
+        val yt = FuzzyMatcher.match("YouTube", "yt")
+        assertNotNull(yt)
+        assertEquals(MatchTier.ACRONYM, yt?.tier)
+
+        val gm = FuzzyMatcher.match("Google Maps", "gm")
+        assertNotNull(gm)
+        assertEquals(MatchTier.ACRONYM, gm?.tier)
+
+        val wb = FuzzyMatcher.match("WhatsApp Business", "wb")
+        assertNotNull(wb)
+        assertEquals(MatchTier.ACRONYM, wb?.tier)
+
+        val wab = FuzzyMatcher.match("WhatsApp Business", "wab")
+        assertNotNull(wab)
+        assertEquals(MatchTier.ACRONYM, wab?.tier)
+    }
+
+    @Test
+    fun tier3_contiguousSubstringAndSubsequenceMatches() {
+        val substring = FuzzyMatcher.match("YouTube", "tube")
+        assertNotNull(substring)
+        assertEquals(MatchTier.SUBSEQUENCE, substring?.tier)
+
+        val subsequence = FuzzyMatcher.match("YouTube", "tbe")
+        assertNotNull(subsequence)
+        assertEquals(MatchTier.SUBSEQUENCE, subsequence?.tier)
+    }
+
+    @Test
+    fun tier4_damerauLevenshteinTypoToleranceAndGating() {
+        // Query length < 4 is disabled for typo matching (never triggers Tier 4)
+        val shortQuery = FuzzyMatcher.match("Chrome", "cma")
+        assertNull(shortQuery)
+
+        val nonTypoSubsequence = FuzzyMatcher.match("Camera", "cma")
+        assertNotNull(nonTypoSubsequence)
+        assertEquals(MatchTier.SUBSEQUENCE, nonTypoSubsequence?.tier)
+
+        // 4-7 char query allows max 1 edit
+        val transposition = FuzzyMatcher.match("Chrome", "chorme")
+        assertNotNull(transposition)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, transposition?.tier)
+
+        val deletion = FuzzyMatcher.match("Calendar", "calndar")
+        assertNotNull(deletion)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, deletion?.tier)
+
+        val twoEditsOnShortQuery = FuzzyMatcher.match("Chrome", "chxxme")
+        assertNull(twoEditsOnShortQuery)
+
+        // 8+ char query allows max 2 edits
+        val substitution = FuzzyMatcher.match("Calculator", "calculatir")
+        assertNotNull(substitution)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, substitution?.tier)
+
+        val oneDeletion8Plus = FuzzyMatcher.match("Calculator", "calclator")
+        assertNotNull(oneDeletion8Plus)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, oneDeletion8Plus?.tier)
+
+        val twoEdits8Plus = FuzzyMatcher.match("Calculator", "calclatr")
+        assertNotNull(twoEdits8Plus)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, twoEdits8Plus?.tier)
+
+        val threeEdits8Plus = FuzzyMatcher.match("Calculator", "calcxxxtor")
+        assertNull(threeEdits8Plus)
+    }
+
+    @Test
+    fun tier5_multiTokenOutOfOrderMatch() {
+        val multiToken = FuzzyMatcher.match("Google Maps", "maps google")
+        assertNotNull(multiToken)
+        assertEquals(MatchTier.MULTI_TOKEN, multiToken?.tier)
+
+        val wifiSettings = FuzzyMatcher.match("Wi-Fi Settings", "settings wifi")
+        assertNotNull(wifiSettings)
+        assertEquals(MatchTier.MULTI_TOKEN, wifiSettings?.tier)
+    }
+
+    @Test
+    fun tierDominanceInvariant_worstTier4StrictlyOutranksBestTier5() {
+        val tier4Worst =
+            FuzzyMatcher.match(
+                candidate = "Calculator",
+                query = "calclatr",
+                usage = UsageStats(launchCount = 0, lastLaunchedAtMillis = 0L),
+            )
+        assertNotNull(tier4Worst)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, tier4Worst?.tier)
+        assertEquals(5_000, tier4Worst?.score)
+
+        val now = 100_000_000L
+        val tier5Best =
+            FuzzyMatcher.match(
+                candidate = "Google Maps",
+                query = "maps google",
+                usage = UsageStats(launchCount = 1_000, lastLaunchedAtMillis = now - 1_000L),
+                nowMillis = now,
+            )
+        assertNotNull(tier5Best)
+        assertEquals(MatchTier.MULTI_TOKEN, tier5Best?.tier)
+        assertTrue(tier5Best!!.score <= 4_700)
+
+        assertTrue(tier4Worst!!.score > tier5Best.score)
+    }
+
+    @Test
+    fun compositeScore_frequencyAndRecencyOrderingWithinSameTier() {
+        val now = 1_000_000L
+        val candidates =
+            listOf(
+                "App Frequent" to UsageStats(launchCount = 50, lastLaunchedAtMillis = now - 5_000L),
+                "App Infrequent" to UsageStats(launchCount = 0, lastLaunchedAtMillis = 0L),
+            )
+
+        val ranked =
+            FuzzyMatcher.rank(
+                items = candidates,
+                query = "App",
+                labelSelector = { it.first },
+                usageSelector = { it.second },
+                nowMillis = now,
+            )
+
+        assertEquals("App Frequent", ranked[0].item.first)
+        assertEquals("App Infrequent", ranked[1].item.first)
+        assertTrue(ranked[0].score > ranked[1].score)
+    }
+
+    @Test
+    fun performanceBudget_ranks500CandidatesUnder16ms() {
+        val appNames =
+            listOf(
+                "Google Chrome",
+                "YouTube",
+                "Calculator",
+                "Calendar",
+                "Camera",
+                "Clock",
+                "Contacts",
+                "Files",
+                "Gallery",
+                "Settings",
+                "Wi-Fi Settings",
+                "Google Maps",
+                "Gmail",
+                "Drive",
+                "Google Photos",
+                "Play Store",
+                "WhatsApp Business",
+                "Spotify",
+                "Netflix",
+                "Slack",
+            )
+        val candidateApps =
+            (0 until 500).map { i ->
+                val base = appNames[i % appNames.size]
+                "$base #$i"
+            }
+
+        val testQueries = listOf("yt", "calc", "chorme", "maps google", "chr", "wifi")
+
+        // 5 Warmup iterations
+        for (query in testQueries) {
+            repeat(5) {
+                FuzzyMatcher.rank(
+                    items = candidateApps,
+                    query = query,
+                    labelSelector = { it },
+                )
+            }
+        }
+
+        // Measured benchmark over 20 runs
+        val iterations = 20
+        var totalElapsedNanos = 0L
+        for (i in 0 until iterations) {
+            val query = testQueries[i % testQueries.size]
+            val elapsed =
+                measureNanoTime {
+                    val results =
+                        FuzzyMatcher.rank(
+                            items = candidateApps,
+                            query = query,
+                            labelSelector = { it },
+                            maxResults = 8,
+                        )
+                    assertTrue(results.isNotEmpty())
+                }
+            totalElapsedNanos += elapsed
+        }
+
+        val avgMillis = (totalElapsedNanos / iterations.toDouble()) / 1_000_000.0
+        assertTrue("Average ranking time was ${avgMillis}ms, expected < 16ms", avgMillis < 16.0)
+    }
+}
