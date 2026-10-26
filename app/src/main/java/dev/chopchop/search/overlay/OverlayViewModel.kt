@@ -15,6 +15,8 @@ import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileSearchFilter
 import dev.chopchop.search.search.SearchConstants
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -91,6 +94,7 @@ class OverlayViewModel(
     settingsRepository: SettingsRepository,
     private val contactRepository: ContactRepository = EmptyContactRepository,
     private val fileRepository: FileRepository = EmptyFileRepository,
+    searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
 
@@ -160,11 +164,12 @@ class OverlayViewModel(
                     isFilesCategoryEnabled = isFilesEnabled,
                 )
             }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = OverlayUiState(),
-        )
+        }.flowOn(searchDispatcher)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = OverlayUiState(),
+            )
 
     /**
      * Updates the active keystroke query text.
@@ -253,6 +258,7 @@ class OverlayViewModel(
             settingsRepository: SettingsRepository,
             contactRepository: ContactRepository = EmptyContactRepository,
             fileRepository: FileRepository = EmptyFileRepository,
+            searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -262,6 +268,7 @@ class OverlayViewModel(
                         settingsRepository = settingsRepository,
                         contactRepository = contactRepository,
                         fileRepository = fileRepository,
+                        searchDispatcher = searchDispatcher,
                     ) as T
             }
     }

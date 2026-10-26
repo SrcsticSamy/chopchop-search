@@ -30,10 +30,10 @@ class OverlayActivity : ComponentActivity() {
     private var blurListener: Consumer<Boolean>? = null
 
     private val viewModel: OverlayViewModel by viewModels {
-        val appRepository = LauncherAppsRepository(applicationContext)
+        val appRepository = LauncherAppsRepository.getInstance(applicationContext)
         val settingsRepository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
-        val contactRepository = DeviceContactsRepository(applicationContext)
-        val fileRepository = DeviceFileRepository(applicationContext)
+        val contactRepository = DeviceContactsRepository.getInstance(applicationContext)
+        val fileRepository = DeviceFileRepository.getInstance(applicationContext)
         OverlayViewModel.provideFactory(
             appRepository = appRepository,
             settingsRepository = settingsRepository,

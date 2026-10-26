@@ -21,9 +21,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Concrete implementation of [FileRepository] indexing local storage and MediaStore.
+ *
+ * Uses a process-wide singleton cache and lazy [ContentObserver] invalidation so background
+ * file changes consume 0% CPU/battery until the search overlay is opened.
  */
 class DeviceFileRepository(
     private val context: Context,
@@ -32,6 +36,9 @@ class DeviceFileRepository(
     private val _files = MutableStateFlow<List<FileItem>>(emptyList())
     override val files: StateFlow<List<FileItem>> = _files.asStateFlow()
 
+    private val isDirty = AtomicBoolean(true)
+    private val isRefreshing = AtomicBoolean(false)
+    private var lastAccessGranted: Boolean = false
     private var contentObserver: ContentObserver? = null
 
     init {
@@ -39,7 +46,7 @@ class DeviceFileRepository(
             val observer =
                 object : ContentObserver(Handler(Looper.getMainLooper())) {
                     override fun onChange(selfChange: Boolean) {
-                        refreshFiles()
+                        isDirty.set(true)
                     }
                 }
             context.contentResolver.registerContentObserver(
@@ -63,15 +70,26 @@ class DeviceFileRepository(
         }
 
     override fun refreshFiles() {
+        val currentAccess = hasFileAccess()
+        if (!isDirty.get() && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {
+            return
+        }
+        if (!isRefreshing.compareAndSet(false, true)) return
+
         coroutineScope.launch(Dispatchers.IO) {
-            _files.value = queryFiles()
+            try {
+                lastAccessGranted = currentAccess
+                isDirty.set(false)
+                _files.value = queryFiles(currentAccess)
+            } finally {
+                isRefreshing.set(false)
+            }
         }
     }
 
-    private fun queryFiles(): List<FileItem> {
-        val fileMap = mutableMapOf<String, FileItem>()
+    private fun queryFiles(hasBroadAccess: Boolean): List<FileItem> {
+        val fileMap = LinkedHashMap<String, FileItem>(512)
 
-        // 1. MediaStore indexing (up to 2000 recent files)
         runCatching {
             val projection =
                 arrayOf(
@@ -82,13 +100,17 @@ class DeviceFileRepository(
                     MediaStore.Files.FileColumns.SIZE,
                 )
 
+            val selection =
+                "${MediaStore.Files.FileColumns.SIZE} > 0 AND " +
+                    "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL"
             val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+            val externalUri = MediaStore.Files.getContentUri("external")
 
             context.contentResolver
                 .query(
-                    MediaStore.Files.getContentUri("external"),
+                    externalUri,
                     projection,
-                    null,
+                    selection,
                     null,
                     sortOrder,
                 )?.use { cursor ->
@@ -99,37 +121,35 @@ class DeviceFileRepository(
                     val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
 
                     var count = 0
-                    while (cursor.moveToNext() && count < 2000) {
-                        val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
+                    while (cursor.moveToNext() && count < 400) {
                         val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
-                        val displayName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                        if (path.isBlank() || path.contains("/.")) continue
+
+                        val rawName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                        val displayName = rawName.ifBlank { path.substringAfterLast('/') }
+                        if (displayName.isBlank() || displayName.startsWith(".")) continue
+
+                        val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
                         val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
                         val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                        val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
 
-                        if (path.isNotBlank() && !displayName.startsWith(".") && size > 0) {
-                            val file = File(path)
-                            if (!file.isDirectory) {
-                                val parent = file.parentFile?.name ?: ""
-                                val contentUri = "${MediaStore.Files.getContentUri("external")}/$id"
-                                fileMap[path] =
-                                    FileItem(
-                                        id = id,
-                                        displayName = displayName.ifBlank { file.name },
-                                        path = path,
-                                        mimeType = mimeType,
-                                        sizeBytes = size,
-                                        parentDirectory = parent,
-                                        contentUri = contentUri,
-                                    )
-                                count++
-                            }
-                        }
+                        fileMap[path] =
+                            FileItem(
+                                id = id,
+                                displayName = displayName,
+                                path = path,
+                                mimeType = mimeType,
+                                sizeBytes = size,
+                                parentDirectory = parent,
+                                contentUri = "$externalUri/$id",
+                            )
+                        count++
                     }
                 }
         }
 
-        // 2. Direct directory scan for Downloads & Documents if broad file access is granted
-        if (hasFileAccess()) {
+        if (hasBroadAccess) {
             val publicDirs =
                 listOfNotNull(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -137,12 +157,19 @@ class DeviceFileRepository(
                 )
 
             var scannedCount = 0
-            val maxScanFiles = 1500
+            val maxScanFiles = 200
 
             for (dir in publicDirs) {
                 if (scannedCount >= maxScanFiles) break
                 if (dir.exists() && dir.isDirectory) {
-                    scannedCount += scanDirectory(dir, depth = 0, maxDepth = 3, fileMap, maxScanFiles - scannedCount)
+                    scannedCount +=
+                        scanDirectory(
+                            dir = dir,
+                            depth = 0,
+                            maxDepth = 2,
+                            outMap = fileMap,
+                            budget = maxScanFiles - scannedCount,
+                        )
                 }
             }
         }
@@ -163,28 +190,32 @@ class DeviceFileRepository(
         val children = dir.listFiles() ?: return 0
         for (file in children) {
             if (added >= budget) break
-            if (file.name.startsWith(".")) continue
+            val name = file.name
+            if (name.startsWith(".")) continue
 
             if (file.isDirectory) {
                 added += scanDirectory(file, depth + 1, maxDepth, outMap, budget - added)
-            } else if (file.isFile && file.length() > 0) {
+            } else {
                 val path = file.absolutePath
                 if (!outMap.containsKey(path)) {
-                    val ext = file.extension
-                    val resolvedMime =
-                        android.webkit.MimeTypeMap
-                            .getSingleton()
-                            .getMimeTypeFromExtension(ext) ?: ""
-                    outMap[path] =
-                        FileItem(
-                            id = file.hashCode().toLong(),
-                            displayName = file.name,
-                            path = path,
-                            mimeType = resolvedMime,
-                            sizeBytes = file.length(),
-                            parentDirectory = file.parentFile?.name ?: "",
-                        )
-                    added++
+                    val length = file.length()
+                    if (length > 0L) {
+                        val ext = name.substringAfterLast('.', "").lowercase()
+                        val resolvedMime =
+                            android.webkit.MimeTypeMap
+                                .getSingleton()
+                                .getMimeTypeFromExtension(ext) ?: ""
+                        outMap[path] =
+                            FileItem(
+                                id = path.hashCode().toLong(),
+                                displayName = name,
+                                path = path,
+                                mimeType = resolvedMime,
+                                sizeBytes = length,
+                                parentDirectory = dir.name,
+                            )
+                        added++
+                    }
                 }
             }
         }
@@ -220,5 +251,15 @@ class DeviceFileRepository(
             }
             contentObserver = null
         }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: DeviceFileRepository? = null
+
+        fun getInstance(context: Context): DeviceFileRepository =
+            instance ?: synchronized(this) {
+                instance ?: DeviceFileRepository(context.applicationContext).also { instance = it }
+            }
     }
 }

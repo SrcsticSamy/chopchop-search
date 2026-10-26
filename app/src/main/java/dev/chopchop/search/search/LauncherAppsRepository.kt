@@ -147,4 +147,14 @@ class LauncherAppsRepository(
             // Already unregistered or unavailable
         }
     }
+
+    companion object {
+        @Volatile
+        private var instance: LauncherAppsRepository? = null
+
+        fun getInstance(context: Context): LauncherAppsRepository =
+            instance ?: synchronized(this) {
+                instance ?: LauncherAppsRepository(context.applicationContext).also { instance = it }
+            }
+    }
 }

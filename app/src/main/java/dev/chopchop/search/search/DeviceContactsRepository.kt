@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Concrete implementation of [ContactRepository] backed by Android ContactsContract.
@@ -28,6 +29,9 @@ class DeviceContactsRepository(
     private val _contacts = MutableStateFlow<List<ContactItem>>(emptyList())
     override val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
 
+    private val isDirty = AtomicBoolean(true)
+    private val isRefreshing = AtomicBoolean(false)
+    private var lastPermissionGranted = false
     private var contentObserver: ContentObserver? = null
 
     init {
@@ -35,7 +39,7 @@ class DeviceContactsRepository(
             val observer =
                 object : ContentObserver(Handler(Looper.getMainLooper())) {
                     override fun onChange(selfChange: Boolean) {
-                        refreshContacts()
+                        isDirty.set(true)
                     }
                 }
             context.contentResolver.registerContentObserver(
@@ -55,12 +59,25 @@ class DeviceContactsRepository(
         ) == PackageManager.PERMISSION_GRANTED
 
     override fun refreshContacts() {
+        val currentPermission = hasContactsPermission()
+        if (!currentPermission) {
+            lastPermissionGranted = false
+            _contacts.value = emptyList()
+            return
+        }
+        if (!isDirty.get() && _contacts.value.isNotEmpty() && lastPermissionGranted) {
+            return
+        }
+        if (!isRefreshing.compareAndSet(false, true)) return
+
         coroutineScope.launch(Dispatchers.IO) {
-            if (!hasContactsPermission()) {
-                _contacts.value = emptyList()
-                return@launch
+            try {
+                lastPermissionGranted = true
+                isDirty.set(false)
+                _contacts.value = queryContacts()
+            } finally {
+                isRefreshing.set(false)
             }
-            _contacts.value = queryContacts()
         }
     }
 
@@ -184,5 +201,15 @@ class DeviceContactsRepository(
             }
             contentObserver = null
         }
+    }
+
+    companion object {
+        @Volatile
+        private var instance: DeviceContactsRepository? = null
+
+        fun getInstance(context: Context): DeviceContactsRepository =
+            instance ?: synchronized(this) {
+                instance ?: DeviceContactsRepository(context.applicationContext).also { instance = it }
+            }
     }
 }

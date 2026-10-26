@@ -226,6 +226,7 @@ class OverlayViewModelTest {
                 settingsRepository = settingsRepository,
                 contactRepository = contactRepository,
                 fileRepository = fileRepository,
+                searchDispatcher = testDispatcher,
             )
     }
 

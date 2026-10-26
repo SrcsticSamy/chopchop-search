@@ -51,7 +51,11 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,6 +103,13 @@ fun OverlayScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
+    var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
+    LaunchedEffect(uiState.query) {
+        if (uiState.query.isEmpty() && localQuery.isNotEmpty()) {
+            localQuery = ""
+        }
+    }
+
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboardController?.show()
@@ -134,8 +145,11 @@ fun OverlayScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Search Input Pill
                 TextField(
-                    value = uiState.query,
-                    onValueChange = onQueryChanged,
+                    value = localQuery,
+                    onValueChange = { newText ->
+                        localQuery = newText
+                        onQueryChanged(newText)
+                    },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -154,8 +168,11 @@ fun OverlayScreen(
                         )
                     },
                     trailingIcon = {
-                        if (uiState.query.isNotEmpty()) {
-                            IconButton(onClick = onClearQuery) {
+                        if (localQuery.isNotEmpty()) {
+                            IconButton(onClick = {
+                                localQuery = ""
+                                onClearQuery()
+                            }) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Clear search",
@@ -178,7 +195,7 @@ fun OverlayScreen(
                 )
 
                 // Progressive disclosure section
-                if (uiState.query.isBlank()) {
+                if (localQuery.isBlank()) {
                     // Zero-State: 4 quick-launch app icons
                     if (uiState.isAppsCategoryEnabled && uiState.zeroStateApps.isNotEmpty()) {
                         HorizontalDivider(
