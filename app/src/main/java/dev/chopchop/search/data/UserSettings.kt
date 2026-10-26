@@ -1,0 +1,68 @@
+package dev.chopchop.search.data
+
+/**
+ * Physical motion gestures supported for hands-free overlay launch.
+ *
+ * FE Analogy: Similar to custom keyboard shortcut triggers or hardware event enum.
+ */
+enum class GestureType(
+    val label: String,
+    val description: String,
+) {
+    DOUBLE_CHOP("Double Chop", "Two downward chops along the vertical axis"),
+    DOUBLE_WRIST_TWIST("Double Wrist Twist", "Two rapid axial rotations of the wrist"),
+    PHONE_SHAKE("Phone Shake", "Two or three lateral oscillations side to side"),
+    QUICK_FLIP("Quick Flip", "Flip face-down and immediately back face-up"),
+}
+
+/**
+ * Tunable gesture sensitivity thresholds.
+ */
+enum class GestureSensitivity(
+    val label: String,
+    val thresholdValue: Float,
+) {
+    LOW("Low", 28f),
+    MEDIUM("Medium", 22f),
+    HIGH("High", 16f),
+}
+
+/**
+ * Search categories that can be toggled independently.
+ */
+enum class SearchCategory(
+    val label: String,
+) {
+    APPS("Apps"),
+    CONTACTS("Contacts"),
+    FILES("Files"),
+}
+
+/**
+ * Display theme preferences.
+ */
+enum class ThemeMode(
+    val label: String,
+) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+/**
+ * Immutable user preferences representation.
+ *
+ * FE Analogy: Equivalent to an immutable Redux state slice or Zustand store state.
+ */
+data class UserSettings(
+    val selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
+    val sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
+    val enabledCategories: Set<SearchCategory> =
+        setOf(
+            SearchCategory.APPS,
+            SearchCategory.CONTACTS,
+            SearchCategory.FILES,
+        ),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+)
