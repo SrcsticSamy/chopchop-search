@@ -43,7 +43,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * Foreground service that captures accelerometer events to detect trigger gestures.
+ * Foreground service that captures accelerometer and gyroscope events to detect trigger gestures.
  *
  * FE / React Analogy:
  * Analogous to a persistent Web Worker / Service Worker background task that monitors
@@ -59,6 +59,7 @@ class ChopChopMotionService :
 
     private var sensorManager: SensorManager? = null
     private var accelerometerSensor: Sensor? = null
+    private var gyroscopeSensor: Sensor? = null
     private var powerManager: PowerManager? = null
     private var keyguardManager: KeyguardManager? = null
     private var audioManager: AudioManager? = null
@@ -87,6 +88,7 @@ class ChopChopMotionService :
         super.onCreate()
         sensorManager = getSystemService(SensorManager::class.java)
         accelerometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        gyroscopeSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         powerManager = getSystemService(PowerManager::class.java)
         keyguardManager = getSystemService(KeyguardManager::class.java)
         audioManager = getSystemService(AudioManager::class.java)
@@ -145,23 +147,35 @@ class ChopChopMotionService :
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event == null || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        if (event == null) return
         if (selectedGesture != GestureType.DOUBLE_CHOP) return
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
             return
         }
 
-        val detected =
-            doubleChopDetector.onSample(
-                accelX = event.values[0],
-                accelY = event.values[1],
-                accelZ = event.values[2],
+        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            doubleChopDetector.onGyroSample(
+                gyroX = event.values[0],
+                gyroY = event.values[1],
+                gyroZ = event.values[2],
                 timestampNs = event.timestamp,
             )
+            return
+        }
 
-        if (detected) {
-            onGestureTriggered()
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            val detected =
+                doubleChopDetector.onSample(
+                    accelX = event.values[0],
+                    accelY = event.values[1],
+                    accelZ = event.values[2],
+                    timestampNs = event.timestamp,
+                )
+
+            if (detected) {
+                onGestureTriggered()
+            }
         }
     }
 
@@ -197,15 +211,23 @@ class ChopChopMotionService :
                     SensorManager.SENSOR_DELAY_GAME,
                     sensorHandler,
                 )
+                gyroscopeSensor?.let { gyro ->
+                    sensorManager?.registerListener(
+                        this,
+                        gyro,
+                        SensorManager.SENSOR_DELAY_GAME,
+                        sensorHandler,
+                    )
+                }
                 isListening = true
-                Log.d(TAG, "Accelerometer listener registered")
+                Log.d(TAG, "Motion listeners registered (accel + gyro)")
             }
         } else {
             if (isListening) {
                 sensorManager?.unregisterListener(this)
                 doubleChopDetector.reset()
                 isListening = false
-                Log.d(TAG, "Accelerometer listener unregistered")
+                Log.d(TAG, "Motion listeners unregistered")
             }
         }
     }

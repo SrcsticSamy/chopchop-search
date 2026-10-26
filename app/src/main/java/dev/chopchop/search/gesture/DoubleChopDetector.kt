@@ -6,20 +6,27 @@ import kotlin.math.sqrt
 
 /**
  * Directional peak-recoil classifier for physical "Double Chop" motions based on
- * longitudinal Y-axis acceleration dominance and vector projection.
+ * Blade-Plane (X-Y plane) + Gravity-Vector alignment and gyroscope axial roll rejection.
  *
  * FE Analogy:
  * Think of this detector as a high-pass gesture stream filter combining vector projection and a
  * directional state machine (similar to a strict multi-stroke swipe or drag-and-drop recognizer).
  *
  * Detection Flow:
- * 1. Chop 1 Downward: Dynamic linear acceleration along Y-axis exceeds [peakThreshold] (`State.IDLE`).
+ * 1. Chop 1 Downward: Dynamic linear acceleration aligned with vertical gravity within the device's
+ *    blade plane (X-Y) exceeds [peakThreshold] (`State.IDLE`).
  * 2. Recoil Valley: Direction reverses upward (`signedProj <= -recoilThreshold`), confirming Stroke 1 ended (`State.WAIT_FOR_FIRST_RECOIL`).
  * 3. Chop 2 Downward: Second dynamic linear acceleration in the original stroke direction triggers immediately (`State.WAIT_FOR_SECOND_PEAK`).
  *
  * Anti-False-Positive Protections:
- * - Chop-Axis Dominance: Requires `abs(linY) >= linMag * 0.38f` and `abs(linY) >= abs(linX) * 0.80f` to reject lateral wrist twists and flat desk slaps.
- * - Single Swing Immunity: A single hand swing produces only 1 positive peak and 1 braking stop (opposite sign); without a 2nd positive peak, it never triggers.
+ * - Blade-Plane Dominance (`BLADE_PLANE_MIN_RATIO`): Rejects flat Z screen slaps and table drops.
+ * - Gravity-Axis Alignment (`GRAVITY_ALIGNMENT_MIN_RATIO`): Ensures stroke moves vertically along gravity,
+ *   supporting knife-angle (45° diagonal X+Y), side-edge (90° X), and upright (Y) chops, while rejecting
+ *   horizontal shakes and twists.
+ * - Axial Roll Gyro Guard (`onGyroSample`): Doorknob-style wrist twists rotate around the Y-axis (`abs(gyroY) > 4.0`),
+ *   locking out detection for 180ms without blocking genuine knife chops (which hinge around Z or X).
+ * - Single Swing Immunity: A single hand swing produces only 1 positive peak and 1 braking stop (opposite sign);
+ *   without a 2nd positive peak, it never triggers.
  * - Cooldown Guard: Enforces 1.5s silence after a confirmed trigger to prevent multi-launches.
  */
 class DoubleChopDetector(
@@ -37,6 +44,7 @@ class DoubleChopDetector(
     private var firstPeakTimestampNs: Long = 0L
     private var firstPeakMag: Float = 0f
     private var lastTriggerTimestampNs: Long? = null
+    private var lastWristTwistTimestampNs: Long? = null
 
     // Low-pass gravity tracking filter
     private var gravityX: Float = 0f
@@ -48,6 +56,23 @@ class DoubleChopDetector(
     private var dirX: Float = 0f
     private var dirY: Float = 0f
     private var dirZ: Float = 0f
+
+    /**
+     * Processes a gyroscope sample in rad/s.
+     * Rejects doorknob-style axial wrist twists that roll predominantly around the Y-axis.
+     */
+    fun onGyroSample(
+        gyroX: Float,
+        gyroY: Float,
+        gyroZ: Float,
+        timestampNs: Long,
+    ) {
+        val pitchYawMag = sqrt(gyroX * gyroX + gyroZ * gyroZ)
+        if (abs(gyroY) >= WRIST_TWIST_GYRO_Y_MIN && abs(gyroY) > pitchYawMag * WRIST_TWIST_ROLL_DOMINANCE) {
+            lastWristTwistTimestampNs = timestampNs
+            reset()
+        }
+    }
 
     /**
      * Processes a single 3-axis accelerometer sample.
@@ -67,6 +92,13 @@ class DoubleChopDetector(
         // Cooldown guard: silence triggers within cooldownNs of last successful trigger
         val lastTrigger = lastTriggerTimestampNs
         if (lastTrigger != null && timestampNs - lastTrigger < cooldownNs) {
+            return false
+        }
+
+        // Wrist-twist lockout: silence triggers during/shortly after strong axial roll
+        val lastTwist = lastWristTwistTimestampNs
+        if (lastTwist != null && timestampNs - lastTwist in 0L..WRIST_TWIST_LOCKOUT_NS) {
+            reset()
             return false
         }
 
@@ -94,10 +126,20 @@ class DoubleChopDetector(
         val linZ = accelZ - gravityZ
         val linMag = sqrt(linX * linX + linY * linY + linZ * linZ)
 
-        val isChopAxisDominant =
-            linMag > 0.01f &&
-                (abs(linY) >= linMag * CHOP_AXIS_MIN_RATIO) &&
-                (abs(linY) >= abs(linX) * LATERAL_X_REJECT_RATIO)
+        // Blade-plane check: chop motion is in the device's X-Y plane
+        val inPlaneMag = sqrt(linX * linX + linY * linY)
+        val isBladePlaneDominant = linMag > 0.01f && (inPlaneMag >= linMag * BLADE_PLANE_MIN_RATIO)
+
+        // Gravity-alignment check: chop motion moves predominantly vertically along the gravity vector
+        val gMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
+        val gravityDot =
+            if (gMag > 0.1f) {
+                abs(linX * gravityX + linY * gravityY + linZ * gravityZ) / gMag
+            } else {
+                inPlaneMag
+            }
+        val isGravityAligned = linMag > 0.01f && (gravityDot >= linMag * GRAVITY_ALIGNMENT_MIN_RATIO)
+        val isValidChopStroke = isBladePlaneDominant && isGravityAligned
 
         val peakThreshold = sensitivity.thresholdValue
         val recoilThreshold = peakThreshold * RECOIL_RATIO
@@ -105,7 +147,7 @@ class DoubleChopDetector(
 
         return when (state) {
             State.IDLE -> {
-                if (linMag >= peakThreshold && isChopAxisDominant) {
+                if (linMag >= peakThreshold && isValidChopStroke) {
                     firstPeakTimestampNs = timestampNs
                     firstPeakMag = linMag
                     dirX = linX / linMag
@@ -123,7 +165,7 @@ class DoubleChopDetector(
                     false
                 } else {
                     val signedProj = linX * dirX + linY * dirY + linZ * dirZ
-                    if (signedProj > firstPeakMag && isChopAxisDominant) {
+                    if (signedProj > firstPeakMag && isValidChopStroke) {
                         firstPeakMag = signedProj
                         firstPeakTimestampNs = timestampNs
                         dirX = linX / linMag
@@ -146,7 +188,7 @@ class DoubleChopDetector(
                     val isDirectionAligned = linMag > 0.01f && ((signedProj / linMag) >= DIRECTION_ALIGNMENT_MIN)
 
                     if (signedProj >= peakThreshold * SECOND_PEAK_RATIO &&
-                        isChopAxisDominant &&
+                        isValidChopStroke &&
                         isDirectionAligned &&
                         elapsedNs >= minGapNs
                     ) {
@@ -180,6 +222,7 @@ class DoubleChopDetector(
     fun resetAll() {
         reset()
         lastTriggerTimestampNs = null
+        lastWristTwistTimestampNs = null
     }
 
     private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
@@ -200,10 +243,13 @@ class DoubleChopDetector(
         const val GRAVITY_ALPHA: Float = 0.80f
         const val GRAVITY_MIN_MAGNITUDE: Float = 7.0f
         const val GRAVITY_MAX_MAGNITUDE: Float = 12.5f
-        const val CHOP_AXIS_MIN_RATIO: Float = 0.38f
-        const val LATERAL_X_REJECT_RATIO: Float = 0.80f
-        const val RECOIL_RATIO: Float = 0.22f
-        const val SECOND_PEAK_RATIO: Float = 0.80f
-        const val DIRECTION_ALIGNMENT_MIN: Float = 0.55f
+        const val BLADE_PLANE_MIN_RATIO: Float = 0.70f
+        const val GRAVITY_ALIGNMENT_MIN_RATIO: Float = 0.58f
+        const val RECOIL_RATIO: Float = 0.25f
+        const val SECOND_PEAK_RATIO: Float = 0.90f
+        const val DIRECTION_ALIGNMENT_MIN: Float = 0.65f
+        const val WRIST_TWIST_GYRO_Y_MIN: Float = 4.0f
+        const val WRIST_TWIST_ROLL_DOMINANCE: Float = 1.15f
+        const val WRIST_TWIST_LOCKOUT_NS: Long = 180_000_000L
     }
 }
