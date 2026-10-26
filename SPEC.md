@@ -216,8 +216,9 @@ To calibrate thresholds scientifically without guessing, ChopChop Search include
 * **Device Contacts:**
   * Queries `ContactsContract.Contacts` and `ContactsContract.CommonDataKinds.Phone` for display names, custom nicknames (`ContactsContract.CommonDataKinds.Nickname`), and phone numbers.
   * Tapping a contact initiates a call via `Intent.ACTION_DIAL` (which opens the system phone dialer with the number pre-filled and does **not** require the invasive `CALL_PHONE` permission) or opens messaging via `Intent.ACTION_SENDTO` with an `smsto:` URI.
-* **Files & Media:**
-  * Uses `MANAGE_EXTERNAL_STORAGE` ("All files access") to index user-accessible directories (Downloads, Documents, PDFs, code files) combined with queries to `MediaStore.Files`.
+* **Files & Media (Two-Tier Indexing + Deep Storage Search):**
+  * **Tier 1 (Instant In-Memory Index):** Caches up to 800 recent `MediaStore.Files` entries plus 300 top-level `Downloads`/`Documents` files (`maxDepth = 2`) in a singleton memory cache for `< 16ms` keystroke filtering.
+  * **Tier 2 ("Load More / Search All Files" On-Demand Deep Search):** Exposes a button in the overlay (`FILES` footer and empty state) that queries `MediaStore.Files` via SQLite `LIKE '%query%'` and walks 6 user directories (`Download`, `Documents`, `Desktop`, `DCIM`, `Pictures`, `Music`, `maxDepth = 5`) on `Dispatchers.IO`, merging up to 25 deep matches.
   * Files are launched via `Intent.ACTION_VIEW` using content URIs generated securely through an internal `FileProvider`.
 
 ### 7.2 5-Tier Fuzzy Matching Algorithm
@@ -297,7 +298,7 @@ ChopChop Search does not block execution if optional permissions are withheld:
 
 ### 8.3 Settings Hub & Interactive Test Card
 The main settings screen provides complete user control:
-* **Gesture Selection:** Radio selector for Double Chop, Double Wrist Twist, Shake, or Quick Flip.
+* **Gesture Selection:** Radio selector for **Double Chop** and **Double Wrist Twist**.
 * **Interactive Practice Card:** An embedded visual card that reads the real-time sensor stream. Users can practice their gesture and see instant visual confirmation (a checkmark and haptic pulse) when their movement exceeds the selected sensitivity threshold, without launching the actual overlay.
 * **Sensitivity Slider:** Discrete 3-step slider for Low, Medium, and High sensitivity.
 * **Category Toggles:** Independent switches to enable or disable Apps, Contacts, or Files indexing.
@@ -416,24 +417,24 @@ The user interface follows strict Unidirectional Data Flow principles:
 
 ChopChop Search will be developed in eight thin, verifiable, vertical slices:
 
-* [ ] **Milestone 1 — Project Skeleton & Settings Base**
+* [x] **Milestone 1 — Project Skeleton & Settings Base**
   * Setup Gradle version catalog, Material 3 theme, and basic navigation.
   * *Done When:* App launches to a functional Material 3 settings hub displaying placeholder toggle controls.
-* [ ] **Milestone 2 — Overlay Activity & App Search Spike**
+* [x] **Milestone 2 — Overlay Activity & App Search Spike**
   * Build the translucent, chrome-free overlay `Activity` and query installed applications.
   * *Done When:* Manually clicking a button in settings opens the translucent overlay, auto-focuses the soft keyboard, and filters installed apps by prefix.
-* [ ] **Milestone 3 — Pure Kotlin Fuzzy Matcher Engine**
+* [x] **Milestone 3 — Pure Kotlin Fuzzy Matcher Engine**
   * Implement the 5-tier fuzzy matching algorithm and scoring weights with comprehensive JUnit tests.
   * *Done When:* 100% of JUnit test suites pass covering exact, acronym, fzf subsequence, and typo tolerance cases.
-* [ ] **Milestone 4 — Foreground Service & Double Chop Gesture**
+* [x] **Milestone 4 — Foreground Service & Double Chop Gesture**
   * Implement `ChopChopMotionService`, screen-on/unlocked broadcast gating, and the signature Double Chop detector.
   * *Done When:* Shaking the phone with two downward chops while unlocked launches the search overlay from any app within < 100ms.
-* [ ] **Milestone 5 — Contacts & File Search Integrations**
-  * Add indexed `ContactsContract` and `MediaStore` / `MANAGE_EXTERNAL_STORAGE` providers with `FileProvider` launch actions.
-  * *Done When:* Typing a contact name shows call/SMS buttons that launch the dialer, and typing a document name opens the PDF viewer.
-* [ ] **Milestone 6 — Remaining Gestures, Sensitivity & Calibration Tools**
-  * Implement Wrist Twist, Shake, and Flip gestures, the Settings interactive test card, and the developer sensor-recording mode.
-  * *Done When:* Users can switch gestures, adjust sensitivity, test motions interactively in the test card, and export sensor CSV logs.
+* [x] **Milestone 5 — Contacts & File Search Integrations**
+  * Add indexed `ContactsContract` and two-tier `MediaStore` / `MANAGE_EXTERNAL_STORAGE` providers with "Load more / Search all files" deep search and `FileProvider` launch actions.
+  * *Done When:* Typing a contact name shows call/SMS buttons that launch the dialer, and typing a document name opens the file viewer.
+* [x] **Milestone 6 — Wrist Twist Gesture, Sensitivity Calibration & Practice/Recorder Tools**
+  * Calibrate Double Chop (knife-angle + 4-phase recoil + stillness reset), implement Double Wrist Twist (4-phase gyro speed + minimum angle + stillness reset), build the Settings interactive practice card, and add the developer sensor-recording CSV export mode.
+  * *Done When:* Users can switch between Double Chop and Double Wrist Twist, adjust sensitivity, test motions interactively in the practice card without launching the overlay, and record/export sensor CSV logs.
 * [ ] **Milestone 7 — Onboarding Wizard & OEM Battery Guidance**
   * Build the step-by-step permission onboarding carousel with deep links to system settings and brand-specific battery guides.
   * *Done When:* Fresh install cleanly walks through all permissions with working settings redirects and graceful degradation if denied.
@@ -445,14 +446,12 @@ ChopChop Search will be developed in eight thin, verifiable, vertical slices:
 
 ## 12. Open Questions & Calibration Parameters
 
-The following parameters are established with sensible baseline defaults and will be calibrated during Milestone 6 using real-world sensor logs:
+The following parameters have been calibrated on physical hardware (Nothing Phone `A065`) during Milestone 6:
 
-1. **Gesture Acceleration & Angular Velocity Thresholds:**
-   * *Baseline:* Double Chop = 22 m/s² peak; Wrist Twist = 12 rad/s angular velocity; Shake = 18 m/s² lateral delta.
-   * *Calibration:* Replay recorded CSV traces from diverse body types and activities to determine optimal separation between deliberate gestures and routine phone handling.
+1. **Gesture Acceleration, Angular Velocity & Rotation Angle Thresholds (Calibrated):**
+   * *Double Chop (`DoubleChopDetector`):* Linear acceleration peak thresholds calibrated to `8.0 m/s²` (High), `11.5 m/s²` (Medium), and `16.0 m/s²` (Low) with knife-edge blade-plane (`X–Y`) and 3D gravity projection, 4-phase second recoil gate, and 160ms stillness reset.
+   * *Double Wrist Twist (`WristTwistDetector`):* Gyroscope Y-axis thresholds calibrated to `4.8 / 6.5 / 8.5 rad/s` peak angular velocity paired with `0.32 / 0.45 / 0.60 rad` (`18° / 26° / 34°`) minimum integrated rotation angle per stroke and 150ms stillness reset.
 2. **Result Category Caps:**
-   * *Baseline:* 4 Apps (row) or 8 Apps (list), 5 Contacts, 8 Files.
-   * *Calibration:* Evaluate whether 8 files feels overcrowded on smaller physical screen heights when the soft keyboard is fully expanded.
+   * *Baseline:* 4 Apps (row) or 8 Apps (list), 5 Contacts, 8 Files (expandable to 25 via "Load more / Search all files").
 3. **Trigger Cooldown Duration:**
    * *Baseline:* 1,500ms.
-   * *Calibration:* Test whether 1,500ms prevents double triggers without feeling unresponsive if a user rapidly closes and re-opens the search bar.

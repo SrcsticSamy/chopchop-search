@@ -2,6 +2,8 @@ package dev.chopchop.search.settings
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,10 +21,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
@@ -35,6 +40,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -44,10 +50,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,17 +67,11 @@ import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
+import dev.chopchop.search.service.PracticeTriggerEvent
 import dev.chopchop.search.theme.ChopChopTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Main Settings screen for configuring ChopChop Search.
- *
- * FE Analogy: Settings page component displaying controlled form components
- * connected to store dispatchers via props (UDF pattern).
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -85,8 +86,23 @@ fun SettingsScreen(
     onToggleService: (Boolean) -> Unit = {},
     onRequestOverlayPermission: () -> Unit = {},
     onOpenOverlay: () -> Unit = {},
+    isPracticeMode: Boolean = false,
+    livePracticeReading: Float = 0f,
+    lastPracticeTrigger: PracticeTriggerEvent? = null,
+    onTogglePracticeMode: (Boolean) -> Unit = {},
+    onSimulatePracticeTrigger: () -> Unit = {},
+    isRecordingCsv: Boolean = false,
+    recordedSampleCount: Int = 0,
+    onStartCsvRecording: () -> Unit = {},
+    onStopAndShareCsv: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
+
+    DisposableEffect(Unit) {
+        onDispose {
+            onTogglePracticeMode(false)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -136,9 +152,15 @@ fun SettingsScreen(
                 selectedGesture = uiState.userSettings.selectedGesture,
             )
 
-            // Section 4: Interactive Practice Card (Placeholder per M1)
-            PracticePlaceholderCard(
+            // Section 4: Live Interactive Practice Card (Milestone 6)
+            PracticeCard(
                 currentGesture = uiState.userSettings.selectedGesture,
+                sensitivity = uiState.userSettings.sensitivity,
+                isPracticeMode = isPracticeMode,
+                livePracticeReading = livePracticeReading,
+                lastPracticeTrigger = lastPracticeTrigger,
+                onTogglePracticeMode = onTogglePracticeMode,
+                onSimulatePracticeTrigger = onSimulatePracticeTrigger,
             )
 
             // Section 5: Search Categories
@@ -147,7 +169,7 @@ fun SettingsScreen(
                 onCategoryToggled = onCategoryToggled,
             )
 
-            // Section 5: Theming & Appearance
+            // Section 6: Theming & Appearance
             AppearanceCard(
                 themeMode = uiState.userSettings.themeMode,
                 dynamicColor = uiState.userSettings.dynamicColor,
@@ -155,8 +177,13 @@ fun SettingsScreen(
                 onDynamicColorToggled = onDynamicColorToggled,
             )
 
-            // Section 6: App Info
-            AppInfoFooter()
+            // Section 7: App Info & 7-Tap Hidden Developer Sensor Recorder
+            AppInfoFooter(
+                isRecordingCsv = isRecordingCsv,
+                recordedSampleCount = recordedSampleCount,
+                onStartCsvRecording = onStartCsvRecording,
+                onStopAndShareCsv = onStopAndShareCsv,
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -198,10 +225,10 @@ private fun GestureSelectionCard(
             }
 
             Text(
-                text = "Select the physical motion that summons the search overlay.",
+                text = "Choose which physical motion triggers the search overlay",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
             Column(modifier = Modifier.selectableGroup()) {
@@ -221,11 +248,11 @@ private fun GestureSelectionCard(
                             selected = (gesture == selectedGesture),
                             onClick = null,
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = gesture.label,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
@@ -246,14 +273,6 @@ private fun SensitivityCard(
     selectedSensitivity: GestureSensitivity,
     onSensitivityChanged: (GestureSensitivity) -> Unit,
 ) {
-    val sliderValue =
-        when (selectedSensitivity) {
-            GestureSensitivity.LOW -> 0f
-            GestureSensitivity.MEDIUM -> 1f
-            GestureSensitivity.HIGH -> 2f
-        }
-    var dragValue by remember(selectedSensitivity) { mutableStateOf(sliderValue) }
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors =
@@ -277,32 +296,36 @@ private fun SensitivityCard(
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "Chop Sensitivity",
+                    text = "Gesture Sensitivity",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
 
             Text(
-                text = "Higher sensitivity triggers with a lighter chop. Lower sensitivity requires a firmer chop.",
+                text = "Adjust threshold to prevent accidental triggers",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
+            val currentStep =
+                when (selectedSensitivity) {
+                    GestureSensitivity.LOW -> 0f
+                    GestureSensitivity.MEDIUM -> 1f
+                    GestureSensitivity.HIGH -> 2f
+                }
+
             Slider(
-                value = dragValue,
+                value = currentStep,
                 onValueChange = { value ->
-                    dragValue = value
                     val newSensitivity =
                         when (value.roundToInt()) {
                             0 -> GestureSensitivity.LOW
                             1 -> GestureSensitivity.MEDIUM
                             else -> GestureSensitivity.HIGH
                         }
-                    if (newSensitivity != selectedSensitivity) {
-                        onSensitivityChanged(newSensitivity)
-                    }
+                    onSensitivityChanged(newSensitivity)
                 },
                 valueRange = 0f..2f,
                 steps = 1,
@@ -314,27 +337,21 @@ private fun SensitivityCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 GestureSensitivity.entries.forEach { sensitivity ->
-                    val isSelected = sensitivity == selectedSensitivity
-                    val labelText =
-                        when (sensitivity) {
-                            GestureSensitivity.LOW -> "Low (Firm)"
-                            GestureSensitivity.MEDIUM -> "Medium"
-                            GestureSensitivity.HIGH -> "High (Light)"
-                        }
                     Text(
-                        text = labelText,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        text = sensitivity.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight =
+                            if (sensitivity == selectedSensitivity) {
+                                FontWeight.Bold
+                            } else {
+                                FontWeight.Normal
+                            },
                         color =
-                            if (isSelected) {
+                            if (sensitivity == selectedSensitivity) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                        modifier =
-                            Modifier
-                                .clickable { onSensitivityChanged(sensitivity) }
-                                .padding(vertical = 4.dp, horizontal = 8.dp),
                     )
                 }
             }
@@ -348,13 +365,13 @@ private fun OverlayLaunchCard(
     onToggleService: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onOpenOverlay: () -> Unit,
-    selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
+    selectedGesture: GestureType,
 ) {
-    ElevatedCard(
+    Card(
         modifier = Modifier.fillMaxWidth(),
         colors =
-            CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
+            CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
     ) {
         Column(
@@ -362,6 +379,7 @@ private fun OverlayLaunchCard(
                 Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -370,28 +388,23 @@ private fun OverlayLaunchCard(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "Test Search Overlay",
+                    text = "Gesture Service & Overlay",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
 
             Text(
-                text = "Open the translucent Spotlight overlay to test app querying, keyboard autofocus, and window blur.",
+                text = "Enable background sensor monitoring to detect ${selectedGesture.label.lowercase()} triggers anytime.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -399,13 +412,17 @@ private fun OverlayLaunchCard(
                     Text(
                         text = "Background Motion Service",
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = if (isServiceRunning) "Running (${selectedGesture.label} active)" else "Stopped",
+                        text = if (isServiceRunning) "Running — listening for gestures" else "Stopped",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                        color =
+                            if (isServiceRunning) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                     )
                 }
                 Switch(
@@ -414,48 +431,56 @@ private fun OverlayLaunchCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider()
 
-            OutlinedButton(
-                onClick = onRequestOverlayPermission,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "Allow Display Over Other Apps",
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+                OutlinedButton(
+                    onClick = onRequestOverlayPermission,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Grant Overlay",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Button(
-                onClick = onOpenOverlay,
-                modifier = Modifier.fillMaxWidth(),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = null,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Open Search Overlay",
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Button(
+                    onClick = onOpenOverlay,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Open Overlay",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PracticePlaceholderCard(currentGesture: GestureType) {
-    var isSimulating by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
+private fun PracticeCard(
+    currentGesture: GestureType,
+    sensitivity: GestureSensitivity,
+    isPracticeMode: Boolean,
+    livePracticeReading: Float,
+    lastPracticeTrigger: PracticeTriggerEvent?,
+    onTogglePracticeMode: (Boolean) -> Unit,
+    onSimulatePracticeTrigger: () -> Unit,
+) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         colors =
@@ -468,6 +493,7 @@ private fun PracticePlaceholderCard(currentGesture: GestureType) {
                 Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -476,10 +502,10 @@ private fun PracticePlaceholderCard(currentGesture: GestureType) {
                 Icon(
                     imageVector = Icons.Default.Vibration,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "Gesture Practice",
+                    text = "Interactive Practice Mode",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -487,54 +513,147 @@ private fun PracticePlaceholderCard(currentGesture: GestureType) {
 
             Text(
                 text =
-                    "Practice your ${currentGesture.label} motion. " +
-                        "Real-time accelerometer stream and haptic calibration will activate in Milestone 6.",
+                    "Practice ${currentGesture.label.lowercase()} motions without launching the search overlay. " +
+                        "Real-time sensor magnitude and peak metrics appear below.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
-            OutlinedButton(
-                onClick = {
-                    isSimulating = true
-                    scope.launch {
-                        delay(1200)
-                        isSimulating = false
-                    }
-                },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !isSimulating,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(if (isSimulating) "Simulating motion trigger..." else "Test Motion Confirmation")
-            }
-
-            AnimatedVisibility(visible = isSimulating) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                Button(
+                    onClick = { onTogglePracticeMode(!isPracticeMode) },
+                    modifier = Modifier.weight(1.3f),
+                    colors =
+                        if (isPracticeMode) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = if (isPracticeMode) Icons.Default.Stop else Icons.Default.PlayArrow,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "${currentGesture.label} confirmed (Peak > 22 m/s²)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
+                        text = if (isPracticeMode) "Stop Practice" else "Start Live Practice",
+                        style = MaterialTheme.typography.labelMedium,
                     )
+                }
+
+                OutlinedButton(
+                    onClick = onSimulatePracticeTrigger,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = "Simulate",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            if (isPracticeMode) {
+                val targetThreshold =
+                    when (currentGesture) {
+                        GestureType.DOUBLE_CHOP -> sensitivity.thresholdMS2
+                        GestureType.DOUBLE_WRIST_TWIST -> sensitivity.thresholdRadS
+                    }
+                val unit =
+                    when (currentGesture) {
+                        GestureType.DOUBLE_CHOP -> "m/s²"
+                        GestureType.DOUBLE_WRIST_TWIST -> "rad/s"
+                    }
+                val progress = (livePracticeReading / (targetThreshold * 1.5f)).coerceIn(0f, 1f)
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(8.dp),
+                    )
+                    Text(
+                        text =
+                            String.format(
+                                Locale.US,
+                                "Live sensor peak: %.1f %s (Target: %.1f %s)",
+                                livePracticeReading,
+                                unit,
+                                targetThreshold,
+                                unit,
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = lastPracticeTrigger != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                lastPracticeTrigger?.let { trigger ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            val formattedPeak = String.format(Locale.US, "%.1f", trigger.peakValue)
+                            val confirmationText =
+                                "${trigger.gesture.label} confirmed! (#${trigger.triggerCount} • $formattedPeak ${trigger.unit})"
+                            Text(
+                                text = confirmationText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+fun PracticePlaceholderCard(currentGesture: GestureType) {
+    PracticeCard(
+        currentGesture = currentGesture,
+        sensitivity = GestureSensitivity.MEDIUM,
+        isPracticeMode = false,
+        livePracticeReading = 0f,
+        lastPracticeTrigger = null,
+        onTogglePracticeMode = {},
+        onSimulatePracticeTrigger = {},
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchCategoriesCard(
     enabledCategories: Set<SearchCategory>,
@@ -570,50 +689,33 @@ private fun SearchCategoriesCard(
             }
 
             Text(
-                text = "Choose which local content categories are indexed by ChopChop.",
+                text = "Select which sources are queried during search",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
 
-            SearchCategory.entries.forEachIndexed { index, category ->
-                val isChecked = enabledCategories.contains(category)
-                val description =
-                    when (category) {
-                        SearchCategory.APPS -> "Installed apps and launcher activities"
-                        SearchCategory.CONTACTS -> "Contacts with direct phone and SMS actions"
-                        SearchCategory.FILES -> "Documents, PDFs, and downloads on storage"
-                    }
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onCategoryToggled(category, !isChecked) }
-                            .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = category.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = isChecked,
-                        onCheckedChange = { onCategoryToggled(category, it) },
-                    )
-                }
-
-                if (index < SearchCategory.entries.size - 1) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchCategory.entries.forEach { category ->
+                    val isSelected = category in enabledCategories
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onCategoryToggled(category, !isSelected) },
+                        label = { Text(category.label) },
+                        leadingIcon =
+                            if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                 }
             }
@@ -658,45 +760,53 @@ private fun AppearanceCard(
             }
 
             Text(
-                text = "Theme mode and Material You dynamic color options.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                text = "Theme mode",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Column(modifier = Modifier.selectableGroup()) {
                 ThemeMode.entries.forEach { mode ->
-                    val isSelected = mode == themeMode
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onThemeModeSelected(mode) },
-                        label = { Text(mode.label) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = (mode == themeMode),
+                                    onClick = { onThemeModeSelected(mode) },
+                                    role = Role.RadioButton,
+                                ).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = (mode == themeMode),
+                            onClick = null,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onDynamicColorToggled(!dynamicColor) }
-                        .padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column {
                     Text(
                         text = "Dynamic Color",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = "Derive theme palette from wallpaper on Android 12+",
+                        text = "Use system wallpaper colors (Android 12+)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -711,12 +821,17 @@ private fun AppearanceCard(
 }
 
 @Composable
-private fun AppInfoFooter() {
-    Card(
+private fun DeveloperSensorRecorderCard(
+    isRecordingCsv: Boolean,
+    recordedSampleCount: Int,
+    onStartCsvRecording: () -> Unit,
+    onStopAndShareCsv: () -> Unit,
+) {
+    ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             ),
     ) {
         Column(
@@ -724,57 +839,143 @@ private fun AppInfoFooter() {
                 Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = Icons.Default.DeveloperMode,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
                 Text(
-                    text = "ChopChop Search v1.0.0",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.outline,
+                    text = "Developer Sensor Recorder (CSV)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+
             Text(
-                text = "Privacy Guarantee: 0% network usage. Zero INTERNET permission.",
+                text = "Records raw accelerometer and gyroscope sensor frames at 50Hz into CSV for calibration and trace replay tests.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
+
+            Text(
+                text = "Recorded samples: $recordedSampleCount (50Hz accel + gyro)",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+
+            Button(
+                onClick = {
+                    if (isRecordingCsv) {
+                        onStopAndShareCsv()
+                    } else {
+                        onStartCsvRecording()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors =
+                    if (isRecordingCsv) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiary,
+                        )
+                    },
+            ) {
+                Icon(
+                    imageVector = if (isRecordingCsv) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = null,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isRecordingCsv) "Stop & Export CSV" else "Start Recording CSV",
+                )
+            }
         }
     }
 }
 
-@Preview(name = "Light Mode", showBackground = true)
 @Composable
-private fun SettingsScreenPreviewLight() {
-    ChopChopTheme(themeMode = ThemeMode.LIGHT) {
-        SettingsScreen(
-            uiState = SettingsUiState(userSettings = UserSettings()),
-            onGestureSelected = {},
-            onSensitivityChanged = {},
-            onCategoryToggled = { _, _ -> },
-            onThemeModeSelected = {},
-            onDynamicColorToggled = {},
-            onOpenOverlay = {},
+private fun AppInfoFooter(
+    isRecordingCsv: Boolean = false,
+    recordedSampleCount: Int = 0,
+    onStartCsvRecording: () -> Unit = {},
+    onStopAndShareCsv: () -> Unit = {},
+) {
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var isDevModeUnlocked by remember { mutableStateOf(false) }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (isDevModeUnlocked || isRecordingCsv) {
+            DeveloperSensorRecorderCard(
+                isRecordingCsv = isRecordingCsv,
+                recordedSampleCount = recordedSampleCount,
+                onStartCsvRecording = onStartCsvRecording,
+                onStopAndShareCsv = onStopAndShareCsv,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier =
+                Modifier.clickable {
+                    versionTapCount++
+                    if (versionTapCount >= 7) {
+                        isDevModeUnlocked = true
+                    }
+                },
+        ) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = null,
+                modifier = Modifier.height(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "ChopChop Search v1.0.0",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Text(
+            text =
+                if (isDevModeUnlocked) {
+                    "Developer Mode Unlocked • CSV Recorder Enabled"
+                } else if (versionTapCount > 2) {
+                    "${7 - versionTapCount} taps to unlock developer mode"
+                } else {
+                    "Moto-style chop-chop gesture search"
+                },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
         )
     }
 }
 
-@Preview(
-    name = "Dark Mode",
-    showBackground = true,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-)
+@Preview(name = "Light Mode", showBackground = true)
+@Preview(name = "Dark Mode", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
-private fun SettingsScreenPreviewDark() {
-    ChopChopTheme(themeMode = ThemeMode.DARK) {
+private fun SettingsScreenPreview() {
+    ChopChopTheme {
         SettingsScreen(
             uiState = SettingsUiState(userSettings = UserSettings()),
             onGestureSelected = {},
@@ -782,7 +983,6 @@ private fun SettingsScreenPreviewDark() {
             onCategoryToggled = { _, _ -> },
             onThemeModeSelected = {},
             onDynamicColorToggled = {},
-            onOpenOverlay = {},
         )
     }
 }

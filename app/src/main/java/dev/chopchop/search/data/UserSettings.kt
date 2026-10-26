@@ -23,6 +23,17 @@ enum class GestureSensitivity(
     LOW("Low", 16.0f),
     MEDIUM("Medium", 11.5f),
     HIGH("High", 8.0f),
+    ;
+
+    val thresholdMS2: Float get() = thresholdValue
+
+    val thresholdRadS: Float
+        get() =
+            when (this) {
+                LOW -> 8.5f
+                MEDIUM -> 6.5f
+                HIGH -> 4.8f
+            }
 }
 
 /**

@@ -29,6 +29,29 @@ class DoubleChopDetector(
     sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
     private val cooldownNs: Long = DEFAULT_COOLDOWN_NS,
 ) {
+    private var onChopDetectedCallback: (() -> Unit)? = null
+
+    constructor(
+        thresholdMS2: Float,
+        onChopDetected: (() -> Unit)? = null,
+    ) : this(
+        sensitivity =
+            when {
+                thresholdMS2 <= 9.0f -> GestureSensitivity.HIGH
+                thresholdMS2 <= 13.0f -> GestureSensitivity.MEDIUM
+                else -> GestureSensitivity.LOW
+            },
+    ) {
+        this.onChopDetectedCallback = onChopDetected
+    }
+
+    fun onSensorChanged(
+        accelX: Float,
+        accelY: Float,
+        accelZ: Float,
+        timestampNs: Long,
+    ): Boolean = onSample(accelX, accelY, accelZ, timestampNs)
+
     @Volatile
     var sensitivity: GestureSensitivity = sensitivity
         set(value) {
@@ -193,6 +216,7 @@ class DoubleChopDetector(
                     } else if (signedProj <= -recoilThreshold) {
                         lastTriggerTimestampNs = timestampNs
                         reset()
+                        onChopDetectedCallback?.invoke()
                         true
                     } else {
                         false

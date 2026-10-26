@@ -14,6 +14,22 @@ import kotlin.math.hypot
 class WristTwistDetector(
     var sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
 ) {
+    private var onTwistDetectedCallback: (() -> Unit)? = null
+
+    constructor(
+        thresholdRadS: Float,
+        onTwistDetected: (() -> Unit)? = null,
+    ) : this(
+        sensitivity =
+            when {
+                thresholdRadS <= 5.5f -> GestureSensitivity.HIGH
+                thresholdRadS <= 7.5f -> GestureSensitivity.MEDIUM
+                else -> GestureSensitivity.LOW
+            },
+    ) {
+        this.onTwistDetectedCallback = onTwistDetected
+    }
+
     enum class State {
         IDLE,
         WAIT_FOR_FIRST_RETURN,
@@ -167,6 +183,7 @@ class WristTwistDetector(
                 } else if (signedGyro <= -returnThreshold && isAxialRollDominant) {
                     if (currentStrokeAngleRad >= minTwistAngleRad * 0.85f) {
                         reset()
+                        onTwistDetectedCallback?.invoke()
                         return true
                     } else {
                         reset()
