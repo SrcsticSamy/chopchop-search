@@ -1,7 +1,9 @@
 package dev.chopchop.search
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -14,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.overlay.OverlayActivity
+import dev.chopchop.search.service.ChopChopMotionService
 import dev.chopchop.search.settings.SettingsScreen
 import dev.chopchop.search.settings.SettingsViewModel
 import dev.chopchop.search.theme.ChopChopTheme
@@ -31,8 +34,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching {
+            ChopChopMotionService.start(this)
+        }
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val isServiceRunning by ChopChopMotionService.isRunning.collectAsStateWithLifecycle()
 
             ChopChopTheme(
                 themeMode = uiState.userSettings.themeMode,
@@ -44,6 +51,22 @@ class MainActivity : ComponentActivity() {
                 ) {
                     SettingsScreen(
                         uiState = uiState,
+                        isServiceRunning = isServiceRunning,
+                        onToggleService = { enabled ->
+                            if (enabled) {
+                                ChopChopMotionService.start(this@MainActivity)
+                            } else {
+                                ChopChopMotionService.stop(this@MainActivity)
+                            }
+                        },
+                        onRequestOverlayPermission = {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName"),
+                                ),
+                            )
+                        },
                         onGestureSelected = viewModel::onGestureSelected,
                         onSensitivityChanged = viewModel::onSensitivityChanged,
                         onCategoryToggled = viewModel::onCategoryToggled,

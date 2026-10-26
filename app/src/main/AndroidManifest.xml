@@ -3,6 +3,12 @@
 
     <!-- Privacy Guarantee: Strictly zero INTERNET permission declared -->
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Scoped app discovery without QUERY_ALL_PACKAGES -->
     <queries>
         <intent>
@@ -37,6 +43,16 @@
             android:taskAffinity=""
             android:theme="@style/Theme.ChopChopSearch.Overlay"
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
+        <service
+            android:name=".service.ChopChopMotionService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitors hardware motion sensors while screen is unlocked to launch the ChopChop quick search overlay hands-free." />
+        </service>
     </application>
 
 </manifest>

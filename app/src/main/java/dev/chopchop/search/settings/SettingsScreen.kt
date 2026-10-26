@@ -80,6 +80,9 @@ fun SettingsScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onDynamicColorToggled: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    isServiceRunning: Boolean = false,
+    onToggleService: (Boolean) -> Unit = {},
+    onRequestOverlayPermission: () -> Unit = {},
     onOpenOverlay: () -> Unit = {},
 ) {
     val scrollState = rememberScrollState()
@@ -125,6 +128,9 @@ fun SettingsScreen(
 
             // Section 3: Quick Launch Search Overlay (Milestone 2)
             OverlayLaunchCard(
+                isServiceRunning = isServiceRunning,
+                onToggleService = onToggleService,
+                onRequestOverlayPermission = onRequestOverlayPermission,
                 onOpenOverlay = onOpenOverlay,
             )
 
@@ -321,7 +327,12 @@ private fun SensitivityCard(
 }
 
 @Composable
-private fun OverlayLaunchCard(onOpenOverlay: () -> Unit) {
+private fun OverlayLaunchCard(
+    isServiceRunning: Boolean,
+    onToggleService: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
+    onOpenOverlay: () -> Unit,
+) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         colors =
@@ -358,6 +369,47 @@ private fun OverlayLaunchCard(onOpenOverlay: () -> Unit) {
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
+
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Background Motion Service",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = if (isServiceRunning) "Running (Double chop active)" else "Stopped",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    )
+                }
+                Switch(
+                    checked = isServiceRunning,
+                    onCheckedChange = onToggleService,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = onRequestOverlayPermission,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Allow Display Over Other Apps",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Button(
                 onClick = onOpenOverlay,
