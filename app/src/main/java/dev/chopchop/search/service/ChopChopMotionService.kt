@@ -31,6 +31,7 @@ import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.gesture.DoubleChopDetector
+import dev.chopchop.search.gesture.WristTwistDetector
 import dev.chopchop.search.overlay.OverlayActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,17 +46,15 @@ import kotlinx.coroutines.launch
 /**
  * Foreground service that captures accelerometer and gyroscope events to detect trigger gestures.
  *
- * FE / React Analogy:
- * Analogous to a persistent Web Worker / Service Worker background task that monitors
- * window `devicemotion` events, but pauses and unregisters event listeners whenever
- * `document.visibilityState === 'hidden'` (display off or lockscreen active) to guarantee
- * zero standby battery drain.
+ * Supports both [GestureType.DOUBLE_CHOP] (accelerometer + gyro guard) and
+ * [GestureType.DOUBLE_WRIST_TWIST] (gyroscope axial roll detector).
  */
 class ChopChopMotionService :
     Service(),
     SensorEventListener {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val doubleChopDetector = DoubleChopDetector()
+    private val wristTwistDetector = WristTwistDetector()
 
     private var sensorManager: SensorManager? = null
     private var accelerometerSensor: Sensor? = null
@@ -148,34 +147,57 @@ class ChopChopMotionService :
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null) return
-        if (selectedGesture != GestureType.DOUBLE_CHOP) return
+
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
+            wristTwistDetector.reset()
             return
         }
 
-        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
-            doubleChopDetector.onGyroSample(
-                gyroX = event.values[0],
-                gyroY = event.values[1],
-                gyroZ = event.values[2],
-                timestampNs = event.timestamp,
-            )
-            return
-        }
+        when (selectedGesture) {
+            GestureType.DOUBLE_CHOP -> {
+                if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+                    doubleChopDetector.onGyroSample(
+                        gyroX = event.values[0],
+                        gyroY = event.values[1],
+                        gyroZ = event.values[2],
+                        timestampNs = event.timestamp,
+                    )
+                    return
+                }
 
-        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            val detected =
-                doubleChopDetector.onSample(
-                    accelX = event.values[0],
-                    accelY = event.values[1],
-                    accelZ = event.values[2],
-                    timestampNs = event.timestamp,
-                )
+                if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                    val detected =
+                        doubleChopDetector.onSample(
+                            accelX = event.values[0],
+                            accelY = event.values[1],
+                            accelZ = event.values[2],
+                            timestampNs = event.timestamp,
+                        )
 
-            if (detected) {
-                onGestureTriggered()
+                    if (detected) {
+                        onGestureTriggered()
+                    }
+                }
             }
+
+            GestureType.DOUBLE_WRIST_TWIST -> {
+                if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+                    val detected =
+                        wristTwistDetector.onSample(
+                            gyroX = event.values[0],
+                            gyroY = event.values[1],
+                            gyroZ = event.values[2],
+                            timestampNs = event.timestamp,
+                        )
+
+                    if (detected) {
+                        onGestureTriggered()
+                    }
+                }
+            }
+
+            else -> Unit
         }
     }
 
@@ -190,8 +212,13 @@ class ChopChopMotionService :
             repository.userSettings.collectLatest { settings ->
                 sensorHandler?.post {
                     doubleChopDetector.sensitivity = settings.sensitivity
-                    selectedGesture = settings.selectedGesture
-                    Log.i(TAG, "Sensitivity updated to ${settings.sensitivity} (${settings.sensitivity.thresholdValue} m/s²)")
+                    wristTwistDetector.sensitivity = settings.sensitivity
+                    if (selectedGesture != settings.selectedGesture) {
+                        doubleChopDetector.reset()
+                        wristTwistDetector.reset()
+                        selectedGesture = settings.selectedGesture
+                    }
+                    Log.i(TAG, "Settings updated: gesture=$selectedGesture, sensitivity=${settings.sensitivity}")
                     updateSensorRegistration()
                 }
             }
@@ -201,16 +228,21 @@ class ChopChopMotionService :
     private fun updateSensorRegistration() {
         val isInteractive = powerManager?.isInteractive == true
         val isUnlocked = keyguardManager?.isKeyguardLocked == false
-        val shouldListen = isInteractive && isUnlocked && (selectedGesture == GestureType.DOUBLE_CHOP)
+        val isGestureSupported =
+            selectedGesture == GestureType.DOUBLE_CHOP ||
+                selectedGesture == GestureType.DOUBLE_WRIST_TWIST
+        val shouldListen = isInteractive && isUnlocked && isGestureSupported
 
         if (shouldListen) {
-            if (!isListening && accelerometerSensor != null) {
-                sensorManager?.registerListener(
-                    this,
-                    accelerometerSensor,
-                    SensorManager.SENSOR_DELAY_GAME,
-                    sensorHandler,
-                )
+            if (!isListening) {
+                accelerometerSensor?.let { accel ->
+                    sensorManager?.registerListener(
+                        this,
+                        accel,
+                        SensorManager.SENSOR_DELAY_GAME,
+                        sensorHandler,
+                    )
+                }
                 gyroscopeSensor?.let { gyro ->
                     sensorManager?.registerListener(
                         this,
@@ -220,12 +252,13 @@ class ChopChopMotionService :
                     )
                 }
                 isListening = true
-                Log.d(TAG, "Motion listeners registered (accel + gyro)")
+                Log.d(TAG, "Motion listeners registered (gesture=$selectedGesture)")
             }
         } else {
             if (isListening) {
                 sensorManager?.unregisterListener(this)
                 doubleChopDetector.reset()
+                wristTwistDetector.reset()
                 isListening = false
                 Log.d(TAG, "Motion listeners unregistered")
             }
@@ -235,6 +268,7 @@ class ChopChopMotionService :
     private fun onGestureTriggered() {
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
+            wristTwistDetector.reset()
             return
         }
 
@@ -270,7 +304,7 @@ class ChopChopMotionService :
                     "ChopChop Motion Detection",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Monitors double chop gesture to launch search overlay"
+                    description = "Monitors double chop or double wrist twist to launch search overlay"
                     setShowBadge(false)
                 }
             val manager = getSystemService(NotificationManager::class.java)
@@ -290,7 +324,7 @@ class ChopChopMotionService :
         return NotificationCompat
             .Builder(this, CHANNEL_ID)
             .setContentTitle("ChopChop Search active")
-            .setContentText("Double chop your phone to search apps, contacts, and files")
+            .setContentText("Trigger your gesture to search apps, contacts, and files")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(pendingIntent)

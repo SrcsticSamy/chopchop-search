@@ -133,6 +133,7 @@ fun SettingsScreen(
                 onToggleService = onToggleService,
                 onRequestOverlayPermission = onRequestOverlayPermission,
                 onOpenOverlay = onOpenOverlay,
+                selectedGesture = uiState.userSettings.selectedGesture,
             )
 
             // Section 4: Interactive Practice Card (Placeholder per M1)
@@ -347,6 +348,7 @@ private fun OverlayLaunchCard(
     onToggleService: (Boolean) -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onOpenOverlay: () -> Unit,
+    selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
 ) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -401,7 +403,7 @@ private fun OverlayLaunchCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Text(
-                        text = if (isServiceRunning) "Running (Double chop active)" else "Stopped",
+                        text = if (isServiceRunning) "Running (${selectedGesture.label} active)" else "Stopped",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                     )
