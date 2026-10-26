@@ -22,9 +22,9 @@ enum class GestureSensitivity(
     val label: String,
     val thresholdValue: Float,
 ) {
-    LOW("Low", 28f),
-    MEDIUM("Medium", 22f),
-    HIGH("High", 16f),
+    LOW("Low", 30f),
+    MEDIUM("Medium", 18f),
+    HIGH("High", 10f),
 }
 
 /**
