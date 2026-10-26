@@ -31,6 +31,7 @@ import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.gesture.DoubleChopDetector
+import dev.chopchop.search.gesture.QuickFlipDetector
 import dev.chopchop.search.gesture.WristTwistDetector
 import dev.chopchop.search.overlay.OverlayActivity
 import kotlinx.coroutines.CoroutineScope
@@ -46,8 +47,9 @@ import kotlinx.coroutines.launch
 /**
  * Foreground service that captures accelerometer and gyroscope events to detect trigger gestures.
  *
- * Supports both [GestureType.DOUBLE_CHOP] (accelerometer + gyro guard) and
- * [GestureType.DOUBLE_WRIST_TWIST] (gyroscope axial roll detector).
+ * Supports [GestureType.DOUBLE_CHOP] (accelerometer + gyro guard),
+ * [GestureType.DOUBLE_WRIST_TWIST] (gyroscope axial roll detector), and
+ * [GestureType.QUICK_FLIP] (accelerometer gravitational inversion classifier).
  */
 class ChopChopMotionService :
     Service(),
@@ -55,6 +57,7 @@ class ChopChopMotionService :
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val doubleChopDetector = DoubleChopDetector()
     private val wristTwistDetector = WristTwistDetector()
+    private val quickFlipDetector = QuickFlipDetector()
 
     private var sensorManager: SensorManager? = null
     private var accelerometerSensor: Sensor? = null
@@ -151,6 +154,7 @@ class ChopChopMotionService :
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
             wristTwistDetector.reset()
+            quickFlipDetector.reset()
             return
         }
 
@@ -197,7 +201,21 @@ class ChopChopMotionService :
                 }
             }
 
-            else -> Unit
+            GestureType.QUICK_FLIP -> {
+                if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                    val detected =
+                        quickFlipDetector.onSample(
+                            accelX = event.values[0],
+                            accelY = event.values[1],
+                            accelZ = event.values[2],
+                            timestampNs = event.timestamp,
+                        )
+
+                    if (detected) {
+                        onGestureTriggered()
+                    }
+                }
+            }
         }
     }
 
@@ -213,9 +231,11 @@ class ChopChopMotionService :
                 sensorHandler?.post {
                     doubleChopDetector.sensitivity = settings.sensitivity
                     wristTwistDetector.sensitivity = settings.sensitivity
+                    quickFlipDetector.sensitivity = settings.sensitivity
                     if (selectedGesture != settings.selectedGesture) {
                         doubleChopDetector.reset()
                         wristTwistDetector.reset()
+                        quickFlipDetector.reset()
                         selectedGesture = settings.selectedGesture
                     }
                     Log.i(TAG, "Settings updated: gesture=$selectedGesture, sensitivity=${settings.sensitivity}")
@@ -228,10 +248,7 @@ class ChopChopMotionService :
     private fun updateSensorRegistration() {
         val isInteractive = powerManager?.isInteractive == true
         val isUnlocked = keyguardManager?.isKeyguardLocked == false
-        val isGestureSupported =
-            selectedGesture == GestureType.DOUBLE_CHOP ||
-                selectedGesture == GestureType.DOUBLE_WRIST_TWIST
-        val shouldListen = isInteractive && isUnlocked && isGestureSupported
+        val shouldListen = isInteractive && isUnlocked
 
         if (shouldListen) {
             if (!isListening) {
@@ -259,6 +276,7 @@ class ChopChopMotionService :
                 sensorManager?.unregisterListener(this)
                 doubleChopDetector.reset()
                 wristTwistDetector.reset()
+                quickFlipDetector.reset()
                 isListening = false
                 Log.d(TAG, "Motion listeners unregistered")
             }
@@ -269,6 +287,7 @@ class ChopChopMotionService :
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
             wristTwistDetector.reset()
+            quickFlipDetector.reset()
             return
         }
 
@@ -304,7 +323,7 @@ class ChopChopMotionService :
                     "ChopChop Motion Detection",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Monitors double chop or double wrist twist to launch search overlay"
+                    description = "Monitors motion gestures to launch search overlay"
                     setShowBadge(false)
                 }
             val manager = getSystemService(NotificationManager::class.java)

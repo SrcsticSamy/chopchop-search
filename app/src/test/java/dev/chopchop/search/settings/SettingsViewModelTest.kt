@@ -114,10 +114,10 @@ class SettingsViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onGestureSelected(GestureType.PHONE_SHAKE)
+            viewModel.onGestureSelected(GestureType.QUICK_FLIP)
             advanceUntilIdle()
 
-            assertEquals(GestureType.PHONE_SHAKE, viewModel.uiState.value.userSettings.selectedGesture)
+            assertEquals(GestureType.QUICK_FLIP, viewModel.uiState.value.userSettings.selectedGesture)
         }
 
     @Test

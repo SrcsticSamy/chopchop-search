@@ -11,7 +11,6 @@ enum class GestureType(
 ) {
     DOUBLE_CHOP("Double Chop", "Two downward chops along the vertical axis"),
     DOUBLE_WRIST_TWIST("Double Wrist Twist", "Two rapid axial rotations of the wrist"),
-    PHONE_SHAKE("Phone Shake", "Two or three lateral oscillations side to side"),
     QUICK_FLIP("Quick Flip", "Flip face-down and immediately back face-up"),
 }
 
