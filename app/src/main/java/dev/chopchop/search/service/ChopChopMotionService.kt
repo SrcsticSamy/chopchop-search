@@ -204,10 +204,22 @@ class ChopChopMotionService :
             GestureType.QUICK_FLIP -> {
                 if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
                     val detected =
-                        quickFlipDetector.onSample(
+                        quickFlipDetector.onAccelSample(
                             accelX = event.values[0],
                             accelY = event.values[1],
                             accelZ = event.values[2],
+                            timestampNs = event.timestamp,
+                        )
+
+                    if (detected) {
+                        onGestureTriggered()
+                    }
+                } else if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+                    val detected =
+                        quickFlipDetector.onGyroSample(
+                            gyroX = event.values[0],
+                            gyroY = event.values[1],
+                            gyroZ = event.values[2],
                             timestampNs = event.timestamp,
                         )
 
