@@ -174,6 +174,10 @@ class FakeOverlaySettingsRepository(
     override suspend fun updateDynamicColor(enabled: Boolean) {
         _userSettings.update { it.copy(dynamicColor = enabled) }
     }
+
+    override suspend fun updateOnboardingCompleted(completed: Boolean) {
+        _userSettings.update { it.copy(hasCompletedOnboarding = completed) }
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
