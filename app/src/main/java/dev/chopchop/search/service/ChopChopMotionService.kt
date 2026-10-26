@@ -17,6 +17,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
@@ -60,6 +62,8 @@ class ChopChopMotionService :
     private var powerManager: PowerManager? = null
     private var keyguardManager: KeyguardManager? = null
     private var audioManager: AudioManager? = null
+    private var sensorThread: HandlerThread? = null
+    private var sensorHandler: Handler? = null
 
     private var selectedGesture: GestureType = GestureType.DOUBLE_CHOP
     private var isListening = false
@@ -86,6 +90,10 @@ class ChopChopMotionService :
         powerManager = getSystemService(PowerManager::class.java)
         keyguardManager = getSystemService(KeyguardManager::class.java)
         audioManager = getSystemService(AudioManager::class.java)
+
+        val thread = HandlerThread("ChopChopSensorThread").apply { start() }
+        sensorThread = thread
+        sensorHandler = Handler(thread.looper)
 
         createNotificationChannel()
 
@@ -127,6 +135,9 @@ class ChopChopMotionService :
         runCatching { unregisterReceiver(screenReceiver) }
         sensorManager?.unregisterListener(this)
         isListening = false
+        sensorThread?.quitSafely()
+        sensorThread = null
+        sensorHandler = null
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -136,6 +147,10 @@ class ChopChopMotionService :
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
         if (selectedGesture != GestureType.DOUBLE_CHOP) return
+        if (OverlayActivity.isVisible) {
+            doubleChopDetector.reset()
+            return
+        }
 
         val detected =
             doubleChopDetector.onSample(
@@ -177,6 +192,7 @@ class ChopChopMotionService :
                     this,
                     accelerometerSensor,
                     SensorManager.SENSOR_DELAY_GAME,
+                    sensorHandler,
                 )
                 isListening = true
                 Log.d(TAG, "Accelerometer listener registered")
@@ -192,6 +208,11 @@ class ChopChopMotionService :
     }
 
     private fun onGestureTriggered() {
+        if (OverlayActivity.isVisible) {
+            doubleChopDetector.reset()
+            return
+        }
+
         val mode = audioManager?.mode
         if (mode == AudioManager.MODE_IN_CALL ||
             mode == AudioManager.MODE_IN_COMMUNICATION ||

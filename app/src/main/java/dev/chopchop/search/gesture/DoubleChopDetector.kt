@@ -4,14 +4,23 @@ import dev.chopchop.search.data.GestureSensitivity
 import kotlin.math.sqrt
 
 /**
- * Pure Kotlin digital signal processing (DSP) classifier for physical "Double Chop" motions.
+ * Gravity-compensated directional peak-recoil classifier for physical "Double Chop" motions.
  *
  * FE Analogy:
- * Think of this detector as a stateful, debounced custom gesture hook (e.g., `useDoubleChopGesture`)
- * or an RxJS buffered stream pipe `scan()` over 50Hz sensor frames. Just as a double-click / double-tap
- * listener in UI programming transitions from `IDLE -> FIRST_DOWN -> UP_VALLEY -> SECOND_DOWN` with
- * strict timing windows to reject dragging or resting fingers, this classifier processes acceleration vectors
- * through a 3-state Peak-Valley-Peak finite state machine before emitting a trigger event.
+ * Think of this detector as a high-pass gesture stream filter combining vector projection and a
+ * directional state machine (similar to a strict multi-stroke swipe or drag-and-drop recognizer).
+ *
+ * Why gravity compensation and signed recoil matter:
+ * Raw accelerometer magnitude includes ~9.81 m/s² of static gravity. In a single hand swing,
+ * starting the swing generates positive acceleration (+a) and stopping generates negative acceleration (-a).
+ * If magnitude sqrt(x² + y² + z²) is used naively, the start (+a) and stop (-a) both look positive,
+ * tricking a simple peak-valley detector into registering a single hand movement as a double chop!
+ *
+ * This detector eliminates false triggers by:
+ * 1. Tracking and subtracting gravity via a low-pass filter to isolate pure dynamic linear acceleration.
+ * 2. Enforcing Chop-Plane dominance (X/Y vertical motion) to reject Z-axis table drops and screen taps.
+ * 3. Projecting motion onto the first chop's directional unit vector and requiring genuine opposite-sign
+ *    recoil before and after each peak: (Chop 1 Down -> Recoil Up -> Chop 2 Down -> Recoil Up).
  */
 class DoubleChopDetector(
     sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
@@ -25,7 +34,19 @@ class DoubleChopDetector(
 
     private var state: State = State.IDLE
     private var firstPeakTimestampNs: Long = 0L
+    private var secondPeakTimestampNs: Long = 0L
     private var lastTriggerTimestampNs: Long? = null
+
+    // Gravity tracking low-pass filter
+    private var gravityX: Float = 0f
+    private var gravityY: Float = 9.81f
+    private var gravityZ: Float = 0f
+    private var gravityInitialized: Boolean = false
+
+    // Chop 1 directional unit vector
+    private var dirX: Float = 0f
+    private var dirY: Float = 0f
+    private var dirZ: Float = 0f
 
     /**
      * Processes a single 3-axis accelerometer sample.
@@ -48,27 +69,59 @@ class DoubleChopDetector(
             return false
         }
 
-        val magnitude = sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ)
-        val peakThreshold = sensitivity.thresholdValue
-        val valleyThreshold = peakThreshold * VALLEY_RATIO
+        val rawMag = sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ)
+
+        // Gravity filter initialization & update
+        if (!gravityInitialized) {
+            if (rawMag in 7.0f..12.5f) {
+                gravityX = accelX
+                gravityY = accelY
+                gravityZ = accelZ
+            } else {
+                gravityX = 0f
+                gravityY = 9.81f
+                gravityZ = 0f
+            }
+            gravityInitialized = true
+        } else if (state == State.IDLE && rawMag in GRAVITY_MIN_MAGNITUDE..GRAVITY_MAX_MAGNITUDE) {
+            // Update gravity smoothly during steady resting orientation (rawMag ~ 1G)
+            gravityX = GRAVITY_ALPHA * gravityX + (1f - GRAVITY_ALPHA) * accelX
+            gravityY = GRAVITY_ALPHA * gravityY + (1f - GRAVITY_ALPHA) * accelY
+            gravityZ = GRAVITY_ALPHA * gravityZ + (1f - GRAVITY_ALPHA) * accelZ
+        }
+
+        // Linear dynamic acceleration
+        val linX = accelX - gravityX
+        val linY = accelY - gravityY
+        val linZ = accelZ - gravityZ
+        val linMag = sqrt(linX * linX + linY * linY + linZ * linZ)
+        val chopPlaneMag = sqrt(linX * linX + linY * linY)
+
+        val peakThreshold = sensitivity.thresholdValue * PEAK_THRESHOLD_SCALE
+        val recoilThreshold = peakThreshold * RECOIL_RATIO
         val (minGapNs, maxGapNs) = getTimingWindow(sensitivity)
 
         return when (state) {
             State.IDLE -> {
-                if (magnitude >= peakThreshold) {
+                val isChopPlaneDominant = linMag > 0.01f && (chopPlaneMag >= linMag * CHOP_PLANE_MIN_RATIO)
+                if (linMag >= peakThreshold && isChopPlaneDominant) {
                     firstPeakTimestampNs = timestampNs
-                    state = State.WAIT_FOR_VALLEY
+                    dirX = linX / linMag
+                    dirY = linY / linMag
+                    dirZ = linZ / linMag
+                    state = State.WAIT_FOR_FIRST_RECOIL
                 }
                 false
             }
 
-            State.WAIT_FOR_VALLEY -> {
+            State.WAIT_FOR_FIRST_RECOIL -> {
                 val elapsedNs = timestampNs - firstPeakTimestampNs
                 if (elapsedNs > maxGapNs) {
                     reset()
                     false
                 } else {
-                    if (magnitude <= valleyThreshold) {
+                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
+                    if (signedProj <= -recoilThreshold) {
                         state = State.WAIT_FOR_SECOND_PEAK
                     }
                     false
@@ -78,41 +131,60 @@ class DoubleChopDetector(
             State.WAIT_FOR_SECOND_PEAK -> {
                 val elapsedNs = timestampNs - firstPeakTimestampNs
                 if (elapsedNs > maxGapNs) {
-                    if (magnitude >= peakThreshold) {
-                        firstPeakTimestampNs = timestampNs
-                        state = State.WAIT_FOR_VALLEY
-                    } else {
-                        reset()
+                    reset()
+                    false
+                } else {
+                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
+                    val isChopPlaneDominant = linMag > 0.01f && (chopPlaneMag >= linMag * CHOP_PLANE_MIN_RATIO)
+                    val isDirectionAligned = linMag > 0.01f && ((signedProj / linMag) >= 0.70f)
+
+                    if (signedProj >= peakThreshold && isChopPlaneDominant && isDirectionAligned) {
+                        if (elapsedNs >= minGapNs) {
+                            secondPeakTimestampNs = timestampNs
+                            state = State.WAIT_FOR_SECOND_RECOIL
+                        }
                     }
                     false
-                } else if (magnitude >= peakThreshold) {
-                    if (elapsedNs >= minGapNs) {
+                }
+            }
+
+            State.WAIT_FOR_SECOND_RECOIL -> {
+                val strokeDurationNs = timestampNs - secondPeakTimestampNs
+                if (strokeDurationNs > MAX_STROKE_DURATION_NS) {
+                    reset()
+                    false
+                } else {
+                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
+                    val hasOppositeRecoil = signedProj <= -recoilThreshold
+                    val hasSettled = strokeDurationNs >= MIN_SETTLE_NS && linMag <= peakThreshold * 0.30f
+
+                    if (hasOppositeRecoil || hasSettled) {
                         lastTriggerTimestampNs = timestampNs
                         reset()
                         true
                     } else {
-                        // Premature bounce before minGapNs: re-wait for valley
-                        state = State.WAIT_FOR_VALLEY
                         false
                     }
-                } else {
-                    false
                 }
             }
         }
     }
 
     /**
-     * Resets the stroke detection state back to IDLE.
-     * Preserves cooldown state so rapid shaking cannot bypass cooldown.
+     * Resets stroke detection state back to IDLE.
+     * Preserves cooldown and gravity baselines.
      */
     fun reset() {
         state = State.IDLE
         firstPeakTimestampNs = 0L
+        secondPeakTimestampNs = 0L
+        dirX = 0f
+        dirY = 0f
+        dirZ = 0f
     }
 
     /**
-     * Resets both stroke detection and cooldown state.
+     * Resets stroke detection and clears cooldown timestamp.
      */
     fun resetAll() {
         reset()
@@ -121,19 +193,27 @@ class DoubleChopDetector(
 
     private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
         when (sensitivity) {
-            GestureSensitivity.LOW -> Pair(200_000_000L, 500_000_000L)
-            GestureSensitivity.MEDIUM -> Pair(200_000_000L, 550_000_000L)
-            GestureSensitivity.HIGH -> Pair(180_000_000L, 600_000_000L)
+            GestureSensitivity.LOW -> Pair(160_000_000L, 500_000_000L)
+            GestureSensitivity.MEDIUM -> Pair(150_000_000L, 550_000_000L)
+            GestureSensitivity.HIGH -> Pair(140_000_000L, 600_000_000L)
         }
 
     private enum class State {
         IDLE,
-        WAIT_FOR_VALLEY,
+        WAIT_FOR_FIRST_RECOIL,
         WAIT_FOR_SECOND_PEAK,
+        WAIT_FOR_SECOND_RECOIL,
     }
 
     companion object {
         const val DEFAULT_COOLDOWN_NS: Long = 1_500_000_000L
-        const val VALLEY_RATIO: Float = 0.60f
+        const val GRAVITY_ALPHA: Float = 0.80f
+        const val GRAVITY_MIN_MAGNITUDE: Float = 7.0f
+        const val GRAVITY_MAX_MAGNITUDE: Float = 12.5f
+        const val CHOP_PLANE_MIN_RATIO: Float = 0.70f
+        const val PEAK_THRESHOLD_SCALE: Float = 0.90f
+        const val RECOIL_RATIO: Float = 0.35f
+        const val MAX_STROKE_DURATION_NS: Long = 180_000_000L
+        const val MIN_SETTLE_NS: Long = 25_000_000L
     }
 }

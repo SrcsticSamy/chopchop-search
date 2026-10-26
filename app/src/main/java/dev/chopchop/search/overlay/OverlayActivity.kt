@@ -159,6 +159,16 @@ class OverlayActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isVisible = true
+    }
+
+    override fun onPause() {
+        isVisible = false
+        super.onPause()
+    }
+
     override fun finish() {
         super.finish()
         suppressExitTransitions()
@@ -175,5 +185,10 @@ class OverlayActivity : ComponentActivity() {
             }
         }
         super.onDestroy()
+    }
+
+    companion object {
+        @Volatile
+        var isVisible: Boolean = false
     }
 }
