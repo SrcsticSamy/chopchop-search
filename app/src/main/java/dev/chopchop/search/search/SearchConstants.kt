@@ -11,4 +11,10 @@ object SearchConstants {
 
     /** Maximum number of app search results displayed in expanded state. */
     const val MAX_SEARCH_APPS = 8
+
+    /** Maximum number of contact search results displayed in expanded state. */
+    const val MAX_SEARCH_CONTACTS = 5
+
+    /** Maximum number of file search results displayed in expanded state. */
+    const val MAX_SEARCH_FILES = 8
 }

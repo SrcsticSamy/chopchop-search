@@ -1,0 +1,74 @@
+package dev.chopchop.search.search
+
+/**
+ * Pure Kotlin search filter ranking [ContactItem] entries by query.
+ *
+ * Evaluates display name and nickname using [FuzzyMatcher], with phone number
+ * substring fallback for numeric queries.
+ */
+object ContactSearchFilter {
+    fun filter(
+        contacts: List<ContactItem>,
+        query: String,
+        maxResults: Int = SearchConstants.MAX_SEARCH_CONTACTS,
+    ): List<ContactItem> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+
+        val results = mutableListOf<FuzzyMatchResult<ContactItem>>()
+        val queryDigits = q.filter { it.isDigit() }
+
+        for (contact in contacts) {
+            val nameResult = FuzzyMatcher.match(contact.displayName, q)
+            val nickResult =
+                if (!contact.nickname.isNullOrBlank()) {
+                    FuzzyMatcher.match(contact.nickname, q)
+                } else {
+                    null
+                }
+
+            val bestFuzzy =
+                when {
+                    nameResult != null && nickResult != null -> {
+                        if (nickResult.score > nameResult.score) nickResult else nameResult
+                    }
+                    nameResult != null -> nameResult
+                    nickResult != null -> nickResult
+                    else -> null
+                }
+
+            val matchedResult =
+                if (bestFuzzy != null) {
+                    FuzzyMatchResult(
+                        item = contact,
+                        tier = bestFuzzy.tier,
+                        score = bestFuzzy.score,
+                    )
+                } else if (queryDigits.isNotEmpty()) {
+                    val phoneDigits = contact.phoneNumber.filter { it.isDigit() }
+                    if (phoneDigits.contains(queryDigits)) {
+                        FuzzyMatchResult(
+                            item = contact,
+                            tier = MatchTier.SUBSEQUENCE,
+                            score = MatchTier.SUBSEQUENCE.baseScore + 100,
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+
+            if (matchedResult != null) {
+                results.add(matchedResult)
+            }
+        }
+
+        return results
+            .sortedWith(
+                compareByDescending<FuzzyMatchResult<ContactItem>> { it.score }
+                    .thenBy { it.item.displayName },
+            ).take(maxResults)
+            .map { it.item }
+    }
+}
