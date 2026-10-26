@@ -8,6 +8,11 @@ import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.AppRepository
+import dev.chopchop.search.search.ContactItem
+import dev.chopchop.search.search.ContactRepository
+import dev.chopchop.search.search.FileItem
+import dev.chopchop.search.search.FileRepository
+import dev.chopchop.search.search.FileType
 import dev.chopchop.search.search.SearchConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +66,68 @@ class FakeAppRepository(
 }
 
 /**
+ * Fake implementation of [ContactRepository] for pure JVM unit tests.
+ */
+class FakeContactRepository(
+    initialContacts: List<ContactItem> = emptyList(),
+) : ContactRepository {
+    private val _contacts = MutableStateFlow(initialContacts)
+    override val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
+
+    val dialedContacts = mutableListOf<ContactItem>()
+    val messagedContacts = mutableListOf<ContactItem>()
+    var refreshCount = 0
+
+    fun setContacts(contacts: List<ContactItem>) {
+        _contacts.value = contacts
+    }
+
+    override fun dialContact(contact: ContactItem): Boolean {
+        dialedContacts.add(contact)
+        return true
+    }
+
+    override fun messageContact(contact: ContactItem): Boolean {
+        messagedContacts.add(contact)
+        return true
+    }
+
+    override fun refreshContacts() {
+        refreshCount++
+    }
+
+    override fun hasContactsPermission(): Boolean = true
+}
+
+/**
+ * Fake implementation of [FileRepository] for pure JVM unit tests.
+ */
+class FakeFileRepository(
+    initialFiles: List<FileItem> = emptyList(),
+) : FileRepository {
+    private val _files = MutableStateFlow(initialFiles)
+    override val files: StateFlow<List<FileItem>> = _files.asStateFlow()
+
+    val openedFiles = mutableListOf<FileItem>()
+    var refreshCount = 0
+
+    fun setFiles(files: List<FileItem>) {
+        _files.value = files
+    }
+
+    override fun openFile(fileItem: FileItem): Boolean {
+        openedFiles.add(fileItem)
+        return true
+    }
+
+    override fun refreshFiles() {
+        refreshCount++
+    }
+
+    override fun hasFileAccess(): Boolean = true
+}
+
+/**
  * Fake implementation of [SettingsRepository] for pure JVM unit tests.
  */
 class FakeOverlaySettingsRepository(
@@ -101,6 +168,8 @@ class FakeOverlaySettingsRepository(
 class OverlayViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var appRepository: FakeAppRepository
+    private lateinit var contactRepository: FakeContactRepository
+    private lateinit var fileRepository: FakeFileRepository
     private lateinit var settingsRepository: FakeOverlaySettingsRepository
     private lateinit var viewModel: OverlayViewModel
 
@@ -115,12 +184,49 @@ class OverlayViewModelTest {
             AppItem(label = "Clock", packageName = "com.google.android.deskclock", className = "DeskClock"),
         )
 
+    private val sampleContacts =
+        listOf(
+            ContactItem(id = 1L, displayName = "Alice Smith", phoneNumber = "+15551234567"),
+            ContactItem(id = 2L, displayName = "Bob Jones", phoneNumber = "+15559876543", nickname = "Bobby"),
+            ContactItem(id = 3L, displayName = "Charlie Brown", phoneNumber = "+15555551212"),
+        )
+
+    private val sampleFiles =
+        listOf(
+            FileItem(
+                id = 1L,
+                displayName = "Resume.pdf",
+                path = "/sdcard/Documents/Resume.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 250_000L,
+                parentDirectory = "Documents",
+                fileType = FileType.PDF,
+            ),
+            FileItem(
+                id = 2L,
+                displayName = "Report.docx",
+                path = "/sdcard/Documents/Report.docx",
+                mimeType = "application/msword",
+                sizeBytes = 500_000L,
+                parentDirectory = "Documents",
+                fileType = FileType.DOCUMENT,
+            ),
+        )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         appRepository = FakeAppRepository(sampleApps)
+        contactRepository = FakeContactRepository(sampleContacts)
+        fileRepository = FakeFileRepository(sampleFiles)
         settingsRepository = FakeOverlaySettingsRepository()
-        viewModel = OverlayViewModel(appRepository, settingsRepository)
+        viewModel =
+            OverlayViewModel(
+                appRepository = appRepository,
+                settingsRepository = settingsRepository,
+                contactRepository = contactRepository,
+                fileRepository = fileRepository,
+            )
     }
 
     @After
@@ -145,8 +251,12 @@ class OverlayViewModelTest {
             assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateApps.size)
             assertEquals(4, state.zeroStateApps.size)
             assertTrue(state.searchResults.isEmpty())
+            assertTrue(state.contactResults.isEmpty())
+            assertTrue(state.fileResults.isEmpty())
             assertNull(state.topHit)
             assertTrue(state.isAppsCategoryEnabled)
+            assertTrue(state.isContactsCategoryEnabled)
+            assertTrue(state.isFilesCategoryEnabled)
         }
 
     @Test
@@ -172,6 +282,27 @@ class OverlayViewModelTest {
             // Top hit should be the first prefix match
             assertNotNull(state.topHit)
             assertEquals("Chrome", state.topHit?.label)
+        }
+
+    @Test
+    fun searchFiltering_populatesContactAndFileResults() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("Alice")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, state.contactResults.size)
+            assertEquals("Alice Smith", state.contactResults[0].displayName)
+
+            viewModel.onQueryChanged("Resume")
+            advanceUntilIdle()
+
+            val fileState = viewModel.uiState.value
+            assertEquals(1, fileState.fileResults.size)
+            assertEquals("Resume.pdf", fileState.fileResults[0].displayName)
         }
 
     @Test
@@ -234,6 +365,114 @@ class OverlayViewModelTest {
         }
 
     @Test
+    fun settingsToggle_disablingContactsAndFilesIndependentlyHidesSections() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("Alice")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isContactsCategoryEnabled)
+            assertEquals(1, viewModel.uiState.value.contactResults.size)
+
+            // Toggle contacts off
+            settingsRepository.toggleCategory(SearchCategory.CONTACTS, false)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isContactsCategoryEnabled)
+            assertTrue(
+                viewModel.uiState.value.contactResults
+                    .isEmpty(),
+            )
+
+            // Toggle contacts on
+            settingsRepository.toggleCategory(SearchCategory.CONTACTS, true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isContactsCategoryEnabled)
+            assertEquals(1, viewModel.uiState.value.contactResults.size)
+
+            // Query file
+            viewModel.onQueryChanged("Resume")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isFilesCategoryEnabled)
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+
+            // Toggle files off
+            settingsRepository.toggleCategory(SearchCategory.FILES, false)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isFilesCategoryEnabled)
+            assertTrue(
+                viewModel.uiState.value.fileResults
+                    .isEmpty(),
+            )
+
+            // Toggle files on
+            settingsRepository.toggleCategory(SearchCategory.FILES, true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isFilesCategoryEnabled)
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+        }
+
+    @Test
+    fun onContactDialClicked_invokesDialAndTriggersDismissal() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val contact = sampleContacts[0]
+            viewModel.onContactDialClicked(contact)
+            advanceUntilIdle()
+
+            assertEquals(1, contactRepository.dialedContacts.size)
+            assertEquals(contact, contactRepository.dialedContacts[0])
+            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+        }
+
+    @Test
+    fun onContactMessageClicked_invokesMessageAndTriggersDismissal() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val contact = sampleContacts[0]
+            viewModel.onContactMessageClicked(contact)
+            advanceUntilIdle()
+
+            assertEquals(1, contactRepository.messagedContacts.size)
+            assertEquals(contact, contactRepository.messagedContacts[0])
+            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+        }
+
+    @Test
+    fun onFileClicked_invokesOpenFileAndTriggersDismissal() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val file = sampleFiles[0]
+            viewModel.onFileClicked(file)
+            advanceUntilIdle()
+
+            assertEquals(1, fileRepository.openedFiles.size)
+            assertEquals(file, fileRepository.openedFiles[0])
+            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+        }
+
+    @Test
+    fun refreshSources_invokesAllRepositories() =
+        runTest(testDispatcher) {
+            viewModel.refreshSources()
+            assertEquals(1, appRepository.refreshCount)
+            assertEquals(1, contactRepository.refreshCount)
+            assertEquals(1, fileRepository.refreshCount)
+        }
+
+    @Test
     fun onImeGoTriggered_launchesTopHitAndTriggersDismissal() =
         runTest(testDispatcher) {
             subscribeUiState()
@@ -268,6 +507,43 @@ class OverlayViewModelTest {
 
             assertEquals(1, appRepository.launchedApps.size)
             assertEquals("Google Chrome", appRepository.launchedApps[0].label)
+            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+        }
+
+    @Test
+    fun onImeGoTriggered_fallsBackToContactWhenNoAppMatches() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("Alice")
+            advanceUntilIdle()
+
+            viewModel.onImeGoTriggered()
+            advanceUntilIdle()
+
+            assertEquals(0, appRepository.launchedApps.size)
+            assertEquals(1, contactRepository.dialedContacts.size)
+            assertEquals("Alice Smith", contactRepository.dialedContacts[0].displayName)
+            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+        }
+
+    @Test
+    fun onImeGoTriggered_fallsBackToFileWhenNoAppOrContactMatches() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("Resume")
+            advanceUntilIdle()
+
+            viewModel.onImeGoTriggered()
+            advanceUntilIdle()
+
+            assertEquals(0, appRepository.launchedApps.size)
+            assertEquals(0, contactRepository.dialedContacts.size)
+            assertEquals(1, fileRepository.openedFiles.size)
+            assertEquals("Resume.pdf", fileRepository.openedFiles[0].displayName)
             assertEquals(1, viewModel.dismissEvent.replayCache.size)
         }
 

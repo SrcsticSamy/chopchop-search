@@ -14,6 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.data.settingsDataStore
+import dev.chopchop.search.search.DeviceContactsRepository
+import dev.chopchop.search.search.DeviceFileRepository
 import dev.chopchop.search.search.LauncherAppsRepository
 import dev.chopchop.search.theme.ChopChopTheme
 import java.util.function.Consumer
@@ -30,7 +32,14 @@ class OverlayActivity : ComponentActivity() {
     private val viewModel: OverlayViewModel by viewModels {
         val appRepository = LauncherAppsRepository(applicationContext)
         val settingsRepository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
-        OverlayViewModel.provideFactory(appRepository, settingsRepository)
+        val contactRepository = DeviceContactsRepository(applicationContext)
+        val fileRepository = DeviceFileRepository(applicationContext)
+        OverlayViewModel.provideFactory(
+            appRepository = appRepository,
+            settingsRepository = settingsRepository,
+            contactRepository = contactRepository,
+            fileRepository = fileRepository,
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +75,9 @@ class OverlayActivity : ComponentActivity() {
                     onAppClicked = viewModel::onAppClicked,
                     onImeGoTriggered = viewModel::onImeGoTriggered,
                     onDismiss = { finish() },
+                    onContactDialClicked = viewModel::onContactDialClicked,
+                    onContactMessageClicked = viewModel::onContactMessageClicked,
+                    onFileClicked = viewModel::onFileClicked,
                 )
             }
         }
@@ -162,6 +174,7 @@ class OverlayActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isVisible = true
+        viewModel.refreshSources()
     }
 
     override fun onPause() {

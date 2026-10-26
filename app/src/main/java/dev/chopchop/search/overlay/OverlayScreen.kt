@@ -14,17 +14,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -54,6 +69,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import dev.chopchop.search.search.AppItem
+import dev.chopchop.search.search.ContactItem
+import dev.chopchop.search.search.FileItem
+import dev.chopchop.search.search.FileType
+import dev.chopchop.search.search.formatFileSize
 import dev.chopchop.search.theme.ChopChopTheme
 
 /**
@@ -71,6 +90,9 @@ fun OverlayScreen(
     onImeGoTriggered: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onContactDialClicked: (ContactItem) -> Unit = {},
+    onContactMessageClicked: (ContactItem) -> Unit = {},
+    onFileClicked: (FileItem) -> Unit = {},
 ) {
     val scrimInteractionSource = remember { MutableInteractionSource() }
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -120,7 +142,7 @@ fun OverlayScreen(
                             .focusRequester(focusRequester),
                     placeholder = {
                         Text(
-                            text = "Search apps...",
+                            text = "Search apps, contacts, files...",
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     },
@@ -179,23 +201,34 @@ fun OverlayScreen(
                         }
                     }
                 } else {
-                    // Expanded State: Top hit + Apps search results
+                    // Expanded State: Top hit + Apps + Contacts + Files
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                     )
 
-                    if (!uiState.isAppsCategoryEnabled) {
-                        EmptyStateNotice(message = "App search is disabled in settings.")
-                    } else if (uiState.searchResults.isEmpty()) {
-                        EmptyStateNotice(message = "No matching apps found for \"${uiState.query}\".")
+                    val allCategoriesDisabled =
+                        !uiState.isAppsCategoryEnabled &&
+                            !uiState.isContactsCategoryEnabled &&
+                            !uiState.isFilesCategoryEnabled
+
+                    if (allCategoriesDisabled) {
+                        EmptyStateNotice(message = "All search categories are disabled in settings.")
+                    } else if (
+                        uiState.searchResults.isEmpty() &&
+                        uiState.contactResults.isEmpty() &&
+                        uiState.fileResults.isEmpty()
+                    ) {
+                        EmptyStateNotice(message = "No matching results found for \"${uiState.query}\".")
                     } else {
                         Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
+                                    .heightIn(max = 420.dp)
+                                    .verticalScroll(rememberScrollState())
                                     .padding(vertical = 8.dp),
                         ) {
-                            // Highlighted Top Hit
+                            // 1. Top Hit Card (SPEC §4.2)
                             uiState.topHit?.let { topHit ->
                                 TopHitCard(
                                     app = topHit,
@@ -204,41 +237,83 @@ fun OverlayScreen(
                                 )
                             }
 
-                            // Apps Section Header
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Apps,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
+                            // 2. Apps Section (SPEC §4.2)
+                            if (uiState.isAppsCategoryEnabled && uiState.searchResults.isNotEmpty()) {
+                                SectionHeader(
+                                    icon = Icons.Default.Apps,
+                                    title = "APPS (${uiState.searchResults.size})",
                                 )
-                                Text(
-                                    text = "APPS (${uiState.searchResults.size})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                uiState.searchResults.forEach { app ->
+                                    SearchResultRow(
+                                        app = app,
+                                        onClick = { onAppClicked(app) },
+                                    )
+                                }
                             }
 
-                            // Search Result Rows
-                            uiState.searchResults.forEach { app ->
-                                SearchResultRow(
-                                    app = app,
-                                    onClick = { onAppClicked(app) },
+                            // 3. Contacts Section (SPEC §4.2)
+                            if (uiState.isContactsCategoryEnabled && uiState.contactResults.isNotEmpty()) {
+                                SectionHeader(
+                                    icon = Icons.Default.Person,
+                                    title = "CONTACTS (${uiState.contactResults.size})",
                                 )
+                                uiState.contactResults.forEach { contact ->
+                                    ContactResultRow(
+                                        contact = contact,
+                                        onClick = { onContactDialClicked(contact) },
+                                        onDialClick = { onContactDialClicked(contact) },
+                                        onMessageClick = { onContactMessageClicked(contact) },
+                                    )
+                                }
+                            }
+
+                            // 4. Files Section (SPEC §4.2)
+                            if (uiState.isFilesCategoryEnabled && uiState.fileResults.isNotEmpty()) {
+                                SectionHeader(
+                                    icon = Icons.Default.Description,
+                                    title = "FILES (${uiState.fileResults.size})",
+                                )
+                                uiState.fileResults.forEach { file ->
+                                    FileResultRow(
+                                        file = file,
+                                        onClick = { onFileClicked(file) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
@@ -406,6 +481,131 @@ private fun SearchResultRow(
             )
             Text(
                 text = app.packageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContactResultRow(
+    contact: ContactItem,
+    onClick: () -> Unit,
+    onDialClick: () -> Unit,
+    onMessageClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(38.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = contact.monogram,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = contact.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = contact.phoneNumber,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onDialClick) {
+            Icon(
+                imageVector = Icons.Default.Call,
+                contentDescription = "Call ${contact.displayName}",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(onClick = onMessageClick) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Message,
+                contentDescription = "Message ${contact.displayName}",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FileResultRow(
+    file: FileItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fileIcon =
+        when (file.fileType) {
+            FileType.PDF -> Icons.Default.PictureAsPdf
+            FileType.IMAGE -> Icons.Default.Image
+            FileType.AUDIO -> Icons.Default.AudioFile
+            FileType.VIDEO -> Icons.Default.VideoFile
+            FileType.CODE -> Icons.Default.Code
+            FileType.ARCHIVE -> Icons.Default.FolderZip
+            FileType.DOCUMENT, FileType.OTHER -> Icons.Default.Description
+        }
+
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(38.dp),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = fileIcon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = file.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${formatFileSize(file.sizeBytes)} • ${file.parentDirectory}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
