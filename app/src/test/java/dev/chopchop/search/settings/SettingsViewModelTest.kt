@@ -28,7 +28,7 @@ class FakeSettingsRepository(
     override val userSettings: Flow<UserSettings> = _userSettings
 
     override suspend fun updateGesture(gesture: GestureType) {
-        _userSettings.value = _userSettings.value.copy(gestureType = gesture)
+        _userSettings.value = _userSettings.value.copy(selectedGesture = gesture)
     }
 
     override suspend fun updateSensitivity(sensitivity: GestureSensitivity) {
@@ -87,7 +87,7 @@ class SettingsViewModelTest {
     fun onGestureSelected_updatesSelectedGesture() =
         runTest {
             viewModel.onGestureSelected(GestureType.DOUBLE_WRIST_TWIST)
-            assertEquals(GestureType.DOUBLE_WRIST_TWIST, viewModel.uiState.value.userSettings.gestureType)
+            assertEquals(GestureType.DOUBLE_WRIST_TWIST, viewModel.uiState.value.userSettings.selectedGesture)
         }
 
     @Test

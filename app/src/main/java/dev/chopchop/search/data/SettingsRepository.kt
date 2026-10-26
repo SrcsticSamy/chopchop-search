@@ -141,7 +141,7 @@ class DataStoreSettingsRepository(
         val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
 
         return UserSettings(
-            gestureType = gesture,
+            selectedGesture = gesture,
             sensitivity = sensitivity,
             enabledCategories = enabledCategories,
             themeMode = themeMode,

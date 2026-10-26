@@ -134,7 +134,7 @@ fun SettingsScreen(
 
             item {
                 MotionAndSensitivityCard(
-                    selectedGesture = uiState.userSettings.gestureType,
+                    selectedGesture = uiState.userSettings.selectedGesture,
                     selectedSensitivity = uiState.userSettings.sensitivity,
                     onGestureSelected = onGestureSelected,
                     onSensitivityChanged = onSensitivityChanged,
@@ -143,7 +143,7 @@ fun SettingsScreen(
 
             item {
                 PracticeCard(
-                    gestureType = uiState.userSettings.gestureType,
+                    gestureType = uiState.userSettings.selectedGesture,
                     sensitivity = uiState.userSettings.sensitivity,
                     isPracticeMode = isPracticeMode,
                     livePracticeReading = livePracticeReading,

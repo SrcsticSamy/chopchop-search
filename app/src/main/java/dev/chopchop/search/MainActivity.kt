@@ -24,15 +24,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.onboarding.OemBatteryGuideResolver
 import dev.chopchop.search.onboarding.OnboardingScreen
 import dev.chopchop.search.onboarding.PermissionStatus
-import dev.chopchop.search.service.ChopChopService
+import dev.chopchop.search.overlay.OverlayActivity
+import dev.chopchop.search.service.ChopChopMotionService
 import dev.chopchop.search.settings.SettingsScreen
 import dev.chopchop.search.settings.SettingsViewModel
-import dev.chopchop.search.ui.theme.ChopChopTheme
+import dev.chopchop.search.theme.ChopChopTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
@@ -59,12 +61,12 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsState()
             val permissionStatus by permissionStatusFlow.collectAsState()
 
-            val isServiceRunning by ChopChopService.isRunning.collectAsState()
-            val isPracticeMode by ChopChopService.isPracticeMode.collectAsState()
-            val liveReading by ChopChopService.liveReading.collectAsState()
-            val lastTrigger by ChopChopService.lastTrigger.collectAsState()
-            val isRecordingCsv by ChopChopService.isRecordingCsv.collectAsState()
-            val recordedSampleCount by ChopChopService.recordedSampleCount.collectAsState()
+            val isServiceRunning by ChopChopMotionService.isRunning.collectAsState()
+            val isPracticeMode by ChopChopMotionService.isPracticeMode.collectAsState()
+            val liveReading by ChopChopMotionService.livePracticeReading.collectAsState()
+            val lastTrigger by ChopChopMotionService.lastPracticeTrigger.collectAsState()
+            val isRecordingCsv by ChopChopMotionService.isRecordingCsv.collectAsState()
+            val recordedSampleCount by ChopChopMotionService.recordedSampleCount.collectAsState()
 
             val darkTheme =
                 when (uiState.userSettings.themeMode) {
@@ -91,10 +93,6 @@ class MainActivity : ComponentActivity() {
                         OnboardingScreen(
                             permissionStatus = permissionStatus,
                             oemGuide = oemGuide,
-                            selectedGesture = uiState.userSettings.gestureType,
-                            selectedSensitivity = uiState.userSettings.sensitivity,
-                            onGestureSelected = viewModel::onGestureSelected,
-                            onSensitivityChanged = viewModel::onSensitivityChanged,
                             onRequestOverlayPermission = {
                                 startActivity(
                                     Intent(
@@ -158,9 +156,9 @@ class MainActivity : ComponentActivity() {
                             isServiceRunning = isServiceRunning,
                             onToggleService = { enabled ->
                                 if (enabled) {
-                                    ChopChopService.start(this@MainActivity)
+                                    ChopChopMotionService.start(this@MainActivity)
                                 } else {
-                                    ChopChopService.stop(this@MainActivity)
+                                    ChopChopMotionService.stop(this@MainActivity)
                                 }
                             },
                             onRequestOverlayPermission = {
@@ -172,7 +170,11 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onOpenOverlay = {
-                                ChopChopService.showOverlay(this@MainActivity)
+                                val intent =
+                                    Intent(this@MainActivity, OverlayActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    }
+                                startActivity(intent)
                             },
                             onOpenOnboarding = {
                                 showOnboardingManual = true
@@ -182,18 +184,36 @@ class MainActivity : ComponentActivity() {
                             livePracticeReading = liveReading,
                             lastPracticeTrigger = lastTrigger,
                             onTogglePracticeMode = { enabled ->
-                                ChopChopService.togglePracticeMode(enabled)
+                                ChopChopMotionService.setPracticeMode(enabled)
                             },
                             onSimulatePracticeTrigger = {
-                                ChopChopService.simulateTrigger()
+                                ChopChopMotionService.simulatePracticeTrigger(
+                                    gesture = uiState.userSettings.selectedGesture,
+                                    sensitivity = uiState.userSettings.sensitivity,
+                                )
                             },
                             isRecordingCsv = isRecordingCsv,
                             recordedSampleCount = recordedSampleCount,
                             onStartCsvRecording = {
-                                ChopChopService.startRecordingCsv(this@MainActivity)
+                                ChopChopMotionService.startCsvRecording()
                             },
                             onStopAndShareCsv = {
-                                ChopChopService.stopAndShareCsv(this@MainActivity)
+                                val csvFile = ChopChopMotionService.stopAndExportCsv(this@MainActivity)
+                                if (csvFile != null && csvFile.exists()) {
+                                    val uri =
+                                        FileProvider.getUriForFile(
+                                            this@MainActivity,
+                                            "$packageName.fileprovider",
+                                            csvFile,
+                                        )
+                                    val shareIntent =
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/csv"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    startActivity(Intent.createChooser(shareIntent, "Share Sensor CSV"))
+                                }
                             },
                         )
                     }
