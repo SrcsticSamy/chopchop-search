@@ -4,7 +4,18 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chopchop.search.data.DataStoreSettingsRepository
+import dev.chopchop.search.data.UserSettings
+import dev.chopchop.search.data.settingsDataStore
+import dev.chopchop.search.search.LauncherAppsRepository
+import dev.chopchop.search.theme.ChopChopTheme
 import java.util.function.Consumer
 
 /**
@@ -16,11 +27,48 @@ import java.util.function.Consumer
 class OverlayActivity : ComponentActivity() {
     private var blurListener: Consumer<Boolean>? = null
 
+    private val viewModel: OverlayViewModel by viewModels {
+        val appRepository = LauncherAppsRepository(applicationContext)
+        val settingsRepository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
+        OverlayViewModel.provideFactory(appRepository, settingsRepository)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         suppressEnterTransitions()
         super.onCreate(savedInstanceState)
 
         setupWindowAppearance()
+
+        setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val settingsRepository =
+                remember {
+                    DataStoreSettingsRepository(applicationContext.settingsDataStore)
+                }
+            val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(
+                initialValue = UserSettings(),
+            )
+
+            LaunchedEffect(Unit) {
+                viewModel.dismissEvent.collect {
+                    finish()
+                }
+            }
+
+            ChopChopTheme(
+                themeMode = userSettings.themeMode,
+                dynamicColor = userSettings.dynamicColor,
+            ) {
+                OverlayScreen(
+                    uiState = uiState,
+                    onQueryChanged = viewModel::onQueryChanged,
+                    onClearQuery = viewModel::onClearQuery,
+                    onAppClicked = viewModel::onAppClicked,
+                    onImeGoTriggered = viewModel::onImeGoTriggered,
+                    onDismiss = { finish() },
+                )
+            }
+        }
     }
 
     /**
@@ -51,7 +99,6 @@ class OverlayActivity : ComponentActivity() {
         try {
             windowManager.addCrossWindowBlurEnabledListener(listener)
         } catch (_: Exception) {
-            // In headless/unsupported environments, fall back to dim
             setupDimFallback()
         }
 
