@@ -21,6 +21,7 @@ import kotlin.math.sqrt
  * Anti-False-Positive Protections:
  * - Axial Y-Roll Dominance: Requires `abs(gyroY) >= pitchYawMag * AXIAL_ROLL_MIN_RATIO`, rejecting knife chops and pitching swings.
  * - Symmetrical Return Requirement: A single out-and-back twist stops after Phase 2 and never triggers Phase 3/4.
+ * - Rest Pause Reset: Any 90ms stillness pause (`abs(gyroY) < 1.0 rad/s`) between strokes resets to `IDLE`.
  * - Cooldown Guard: Enforces 1.5s silence after a confirmed trigger to prevent multi-launches.
  */
 class WristTwistDetector(
@@ -38,6 +39,8 @@ class WristTwistDetector(
     private var twistSign: Float = 1f
     private var firstPeakTimestampNs: Long = 0L
     private var firstPeakMag: Float = 0f
+    private var firstReturnTimestampNs: Long = 0L
+    private var quietSinceTimestampNs: Long? = null
     private var secondPeakTimestampNs: Long = 0L
     private var secondPeakMag: Float = 0f
     private var lastTriggerTimestampNs: Long? = null
@@ -83,7 +86,7 @@ class WristTwistDetector(
 
             State.WAIT_FOR_FIRST_RETURN -> {
                 val elapsedNs = timestampNs - firstPeakTimestampNs
-                if (elapsedNs > maxGapNs) {
+                if (elapsedNs > MAX_FIRST_RETURN_WAIT_NS) {
                     reset()
                     false
                 } else {
@@ -92,6 +95,8 @@ class WristTwistDetector(
                         firstPeakMag = signedGyro
                         firstPeakTimestampNs = timestampNs
                     } else if (signedGyro <= -returnThreshold && isAxialRollDominant) {
+                        firstReturnTimestampNs = timestampNs
+                        quietSinceTimestampNs = null
                         state = State.WAIT_FOR_SECOND_TWIST
                     }
                     false
@@ -100,10 +105,22 @@ class WristTwistDetector(
 
             State.WAIT_FOR_SECOND_TWIST -> {
                 val elapsedNs = timestampNs - firstPeakTimestampNs
-                if (elapsedNs > maxGapNs) {
+                val sinceFirstReturnNs = timestampNs - firstReturnTimestampNs
+                if (sinceFirstReturnNs > MAX_RETURN_TO_SECOND_TWIST_NS || elapsedNs > maxGapNs) {
                     reset()
                     false
                 } else {
+                    // Dead-stop / rest reset: if wrist rotation stops still for 90ms, cancel armed double-twist
+                    if (abs(gyroY) < REST_GYRO_MAX) {
+                        val quietStart = quietSinceTimestampNs ?: timestampNs.also { quietSinceTimestampNs = it }
+                        if (timestampNs - quietStart >= REST_RESET_DURATION_NS) {
+                            reset()
+                            return false
+                        }
+                    } else {
+                        quietSinceTimestampNs = null
+                    }
+
                     val signedGyro = gyroY * twistSign
                     if (signedGyro >= peakThreshold * SECOND_TWIST_RATIO &&
                         isAxialRollDominant &&
@@ -149,6 +166,8 @@ class WristTwistDetector(
         twistSign = 1f
         firstPeakTimestampNs = 0L
         firstPeakMag = 0f
+        firstReturnTimestampNs = 0L
+        quietSinceTimestampNs = null
         secondPeakTimestampNs = 0L
         secondPeakMag = 0f
     }
@@ -170,9 +189,9 @@ class WristTwistDetector(
 
     private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
         when (sensitivity) {
-            GestureSensitivity.LOW -> Pair(110_000_000L, 750_000_000L)
-            GestureSensitivity.MEDIUM -> Pair(100_000_000L, 800_000_000L)
-            GestureSensitivity.HIGH -> Pair(90_000_000L, 850_000_000L)
+            GestureSensitivity.LOW -> Pair(105_000_000L, 480_000_000L)
+            GestureSensitivity.MEDIUM -> Pair(95_000_000L, 520_000_000L)
+            GestureSensitivity.HIGH -> Pair(85_000_000L, 560_000_000L)
         }
 
     private enum class State {
@@ -187,6 +206,10 @@ class WristTwistDetector(
         const val AXIAL_ROLL_MIN_RATIO: Float = 0.90f
         const val RETURN_RATIO: Float = 0.45f
         const val SECOND_TWIST_RATIO: Float = 0.85f
-        const val MAX_RETURN_WAIT_NS: Long = 350_000_000L
+        const val MAX_FIRST_RETURN_WAIT_NS: Long = 260_000_000L
+        const val MAX_RETURN_TO_SECOND_TWIST_NS: Long = 260_000_000L
+        const val REST_GYRO_MAX: Float = 1.0f
+        const val REST_RESET_DURATION_NS: Long = 90_000_000L
+        const val MAX_RETURN_WAIT_NS: Long = 260_000_000L
     }
 }

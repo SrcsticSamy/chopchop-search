@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Unit tests for [WristTwistDetector] verifying axial Y-roll state transitions,
  * bidirectional twist sign handling, 4-phase return gating, timing windows,
- * pitch/yaw rejection, and cooldown guards.
+ * pitch/yaw rejection, cooldown guards, and 90ms stillness rest resets.
  */
 class WristTwistDetectorTest {
     private fun msToNs(ms: Long): Long = ms * 1_000_000L
@@ -23,10 +23,10 @@ class WristTwistDetectorTest {
         // Return 1 Inward at 80ms (-3.0 rad/s Y <= -2.25 rad/s return threshold)
         assertFalse(detector.onSample(0f, -3.0f, 0f, msToNs(80)))
 
-        // Twist 2 Outward at 220ms (+5.0 rad/s Y >= 4.25 rad/s, within 100ms..800ms)
+        // Twist 2 Outward at 220ms (+5.0 rad/s Y >= 4.25 rad/s, 140ms since return 1 <= 260ms)
         assertFalse(detector.onSample(0f, 5.0f, 0f, msToNs(220)))
 
-        // Return 2 Inward at 300ms (-3.0 rad/s Y <= -2.25 rad/s within 350ms of peak 2)
+        // Return 2 Inward at 300ms (-3.0 rad/s Y <= -2.25 rad/s within 260ms of peak 2)
         val triggered = detector.onSample(0f, -3.0f, 0f, msToNs(300))
         assertTrue("Expected double wrist twist to trigger on second inward return at 300ms", triggered)
     }
@@ -47,6 +47,25 @@ class WristTwistDetectorTest {
         // Return 2 Inward in positive direction at 300ms (+3.0 rad/s Y)
         val triggered = detector.onSample(0f, 3.0f, 0f, msToNs(300))
         assertTrue("Expected double wrist twist to trigger for negative starting flick direction", triggered)
+    }
+
+    @Test
+    fun twoSeparateSingleTwistsWithPauseBetween_neverTriggers() {
+        val detector = WristTwistDetector(sensitivity = GestureSensitivity.MEDIUM)
+
+        // Single Twist 1: Outward at 0ms and Inward at 80ms
+        assertFalse(detector.onSample(0f, 6.0f, 0f, msToNs(0)))
+        assertFalse(detector.onSample(0f, -3.0f, 0f, msToNs(80)))
+
+        // Wrist pauses rotation / comes to stillness (abs(gyroY) < 1.0 rad/s for >= 90ms)
+        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(120))) // Stillness starts
+        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(180)))
+        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(230))) // 110ms stillness -> reset to IDLE!
+
+        // Much later at 380ms, user executes another single twist
+        assertFalse(detector.onSample(0f, 6.0f, 0f, msToNs(380)))
+        val secondStrokeReturn = detector.onSample(0f, -3.0f, 0f, msToNs(460))
+        assertFalse("Second twist after rest pause must act as Twist 1, never completing double-twist", secondStrokeReturn)
     }
 
     @Test
@@ -142,10 +161,10 @@ class WristTwistDetectorTest {
         // Twist 2 at 200ms
         assertFalse(detector.onSample(0f, 5.0f, 0f, msToNs(200)))
 
-        // Return 2 delayed until 600ms (400ms after twist 2 > 350ms MAX_RETURN_WAIT_NS)
-        assertFalse(detector.onSample(0f, -3.0f, 0f, msToNs(600)))
+        // Return 2 delayed until 500ms (300ms after twist 2 > 260ms MAX_RETURN_WAIT_NS)
+        assertFalse(detector.onSample(0f, -3.0f, 0f, msToNs(500)))
 
-        // State should have reset to IDLE, so returning inward at 620ms produces false
-        assertFalse(detector.onSample(0f, -3.0f, 0f, msToNs(620)))
+        // State should have reset to IDLE, so returning inward at 520ms produces false
+        assertFalse(detector.onSample(0f, -3.0f, 0f, msToNs(520)))
     }
 }
