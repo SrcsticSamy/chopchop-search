@@ -28,4 +28,13 @@ interface FileRepository {
      * Returns true if file access permission (MANAGE_EXTERNAL_STORAGE or READ_EXTERNAL_STORAGE) is granted.
      */
     fun hasFileAccess(): Boolean
+
+    /**
+     * Executes an on-demand deep search across all MediaStore entries and user directories
+     * when the user taps "Load more / Search all files".
+     */
+    suspend fun searchMoreFiles(
+        query: String,
+        maxResults: Int = SearchConstants.MAX_DEEP_SEARCH_FILES,
+    ): List<FileItem> = FileSearchFilter.filter(files.value, query, maxResults)
 }

@@ -78,6 +78,7 @@ class OverlayActivity : ComponentActivity() {
                     onContactDialClicked = viewModel::onContactDialClicked,
                     onContactMessageClicked = viewModel::onContactMessageClicked,
                     onFileClicked = viewModel::onFileClicked,
+                    onLoadMoreFilesClicked = viewModel::onLoadMoreFilesClicked,
                 )
             }
         }

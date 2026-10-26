@@ -110,6 +110,7 @@ class FakeFileRepository(
 
     val openedFiles = mutableListOf<FileItem>()
     var refreshCount = 0
+    var deepFiles = mutableListOf<FileItem>()
 
     fun setFiles(files: List<FileItem>) {
         _files.value = files
@@ -125,6 +126,17 @@ class FakeFileRepository(
     }
 
     override fun hasFileAccess(): Boolean = true
+
+    override suspend fun searchMoreFiles(
+        query: String,
+        maxResults: Int,
+    ): List<FileItem> =
+        if (deepFiles.isNotEmpty()) {
+            dev.chopchop.search.search.FileSearchFilter
+                .filter(deepFiles, query, maxResults)
+        } else {
+            super.searchMoreFiles(query, maxResults)
+        }
 }
 
 /**
@@ -581,5 +593,39 @@ class OverlayViewModelTest {
             assertEquals(4, state.zeroStateApps.size)
             assertTrue(state.searchResults.isEmpty())
             assertNull(state.topHit)
+        }
+
+    @Test
+    fun onLoadMoreFilesClicked_triggersDeepFileSearchAndUpdatesState() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val deepPdf =
+                FileItem(
+                    id = 99L,
+                    displayName = "DeepArchivedResume.pdf",
+                    path = "/sdcard/Archive/DeepArchivedResume.pdf",
+                    mimeType = "application/pdf",
+                    sizeBytes = 1_000_000L,
+                    parentDirectory = "Archive",
+                    fileType = FileType.PDF,
+                )
+            fileRepository.deepFiles.add(deepPdf)
+
+            viewModel.onQueryChanged("Resume")
+            advanceUntilIdle()
+
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+            assertFalse(viewModel.uiState.value.hasSearchedMoreFiles)
+
+            viewModel.onLoadMoreFilesClicked()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.hasSearchedMoreFiles)
+            assertFalse(state.isSearchingMoreFiles)
+            assertEquals(1, state.fileResults.size)
+            assertEquals("DeepArchivedResume.pdf", state.fileResults[0].displayName)
         }
 }

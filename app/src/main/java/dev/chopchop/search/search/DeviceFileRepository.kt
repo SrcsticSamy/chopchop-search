@@ -20,14 +20,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Concrete implementation of [FileRepository] indexing local storage and MediaStore.
  *
- * Uses a process-wide singleton cache and lazy [ContentObserver] invalidation so background
- * file changes consume 0% CPU/battery until the search overlay is opened.
+ * Uses a two-tier architecture:
+ * 1. Hot in-memory window (~1,100 recent files) for <1ms zero-I/O keystroke filtering.
+ * 2. On-demand [searchMoreFiles] deep query across full MediaStore SQLite + user directories
+ *    when the user taps "Load more / Search all files".
  */
 class DeviceFileRepository(
     private val context: Context,
@@ -80,15 +83,124 @@ class DeviceFileRepository(
             try {
                 lastAccessGranted = currentAccess
                 isDirty.set(false)
-                _files.value = queryFiles(currentAccess)
+                _files.value = queryHotFiles(currentAccess)
             } finally {
                 isRefreshing.set(false)
             }
         }
     }
 
-    private fun queryFiles(hasBroadAccess: Boolean): List<FileItem> {
-        val fileMap = LinkedHashMap<String, FileItem>(512)
+    override suspend fun searchMoreFiles(
+        query: String,
+        maxResults: Int,
+    ): List<FileItem> =
+        withContext(Dispatchers.IO) {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return@withContext emptyList()
+
+            val combinedMap = LinkedHashMap<String, FileItem>(512)
+            for (item in _files.value) {
+                combinedMap[item.path] = item
+            }
+
+            // 1. Indexed SQLite LIKE query across all of MediaStore
+            runCatching {
+                val projection =
+                    arrayOf(
+                        MediaStore.Files.FileColumns._ID,
+                        MediaStore.Files.FileColumns.DISPLAY_NAME,
+                        MediaStore.Files.FileColumns.DATA,
+                        MediaStore.Files.FileColumns.MIME_TYPE,
+                        MediaStore.Files.FileColumns.SIZE,
+                    )
+                val selection =
+                    "${MediaStore.Files.FileColumns.SIZE} > 0 AND " +
+                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
+                val selectionArgs = arrayOf("%$trimmed%")
+                val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+                val externalUri = MediaStore.Files.getContentUri("external")
+
+                context.contentResolver
+                    .query(
+                        externalUri,
+                        projection,
+                        selection,
+                        selectionArgs,
+                        sortOrder,
+                    )?.use { cursor ->
+                        val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                        val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                        val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                        val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                        val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+
+                        var count = 0
+                        while (cursor.moveToNext() && count < 250) {
+                            val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                            if (path.isBlank() || path.contains("/.")) continue
+
+                            val rawName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                            val displayName = rawName.ifBlank { path.substringAfterLast('/') }
+                            if (displayName.isBlank() || displayName.startsWith(".")) continue
+
+                            val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
+                            val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                            val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                            val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
+
+                            combinedMap[path] =
+                                FileItem(
+                                    id = id,
+                                    displayName = displayName,
+                                    path = path,
+                                    mimeType = mimeType,
+                                    sizeBytes = size,
+                                    parentDirectory = parent,
+                                    contentUri = "$externalUri/$id",
+                                )
+                            count++
+                        }
+                    }
+            }
+
+            // 2. Deep directory walk across all standard user folders if broad access is granted
+            if (hasFileAccess()) {
+                val deepDirs =
+                    listOfNotNull(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                    )
+                var matchedCount = 0
+                val maxDeepMatches = 250
+                for (dir in deepDirs) {
+                    if (matchedCount >= maxDeepMatches) break
+                    if (dir.exists() && dir.isDirectory) {
+                        matchedCount +=
+                            scanDirectory(
+                                dir = dir,
+                                depth = 0,
+                                maxDepth = 5,
+                                outMap = combinedMap,
+                                budget = maxDeepMatches - matchedCount,
+                                nameFilter = trimmed,
+                            )
+                    }
+                }
+            }
+
+            FileSearchFilter.filter(
+                files = combinedMap.values.toList(),
+                query = trimmed,
+                maxResults = maxResults,
+            )
+        }
+
+    private fun queryHotFiles(hasBroadAccess: Boolean): List<FileItem> {
+        val fileMap = LinkedHashMap<String, FileItem>(1024)
 
         runCatching {
             val projection =
@@ -121,7 +233,7 @@ class DeviceFileRepository(
                     val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
 
                     var count = 0
-                    while (cursor.moveToNext() && count < 400) {
+                    while (cursor.moveToNext() && count < 800) {
                         val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
                         if (path.isBlank() || path.contains("/.")) continue
 
@@ -157,7 +269,7 @@ class DeviceFileRepository(
                 )
 
             var scannedCount = 0
-            val maxScanFiles = 200
+            val maxScanFiles = 300
 
             for (dir in publicDirs) {
                 if (scannedCount >= maxScanFiles) break
@@ -166,7 +278,7 @@ class DeviceFileRepository(
                         scanDirectory(
                             dir = dir,
                             depth = 0,
-                            maxDepth = 2,
+                            maxDepth = 3,
                             outMap = fileMap,
                             budget = maxScanFiles - scannedCount,
                         )
@@ -183,6 +295,7 @@ class DeviceFileRepository(
         maxDepth: Int,
         outMap: MutableMap<String, FileItem>,
         budget: Int,
+        nameFilter: String? = null,
     ): Int {
         if (depth > maxDepth || budget <= 0) return 0
         var added = 0
@@ -194,8 +307,11 @@ class DeviceFileRepository(
             if (name.startsWith(".")) continue
 
             if (file.isDirectory) {
-                added += scanDirectory(file, depth + 1, maxDepth, outMap, budget - added)
+                added += scanDirectory(file, depth + 1, maxDepth, outMap, budget - added, nameFilter)
             } else {
+                if (nameFilter != null && !name.contains(nameFilter, ignoreCase = true)) {
+                    continue
+                }
                 val path = file.absolutePath
                 if (!outMap.containsKey(path)) {
                     val length = file.length()

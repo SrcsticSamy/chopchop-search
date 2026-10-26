@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -97,6 +98,7 @@ fun OverlayScreen(
     onContactDialClicked: (ContactItem) -> Unit = {},
     onContactMessageClicked: (ContactItem) -> Unit = {},
     onFileClicked: (FileItem) -> Unit = {},
+    onLoadMoreFilesClicked: () -> Unit = {},
 ) {
     val scrimInteractionSource = remember { MutableInteractionSource() }
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -235,7 +237,27 @@ fun OverlayScreen(
                         uiState.contactResults.isEmpty() &&
                         uiState.fileResults.isEmpty()
                     ) {
-                        EmptyStateNotice(message = "No matching results found for \"${uiState.query}\".")
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            EmptyStateNotice(message = "No matching results found for \"${uiState.query}\".")
+                            if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
+                                TextButton(
+                                    onClick = onLoadMoreFilesClicked,
+                                    modifier = Modifier.padding(bottom = 12.dp),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (uiState.isSearchingMoreFiles) {
+                                                "Searching all device files..."
+                                            } else {
+                                                "Search all device files"
+                                            },
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         Column(
                             modifier =
@@ -294,6 +316,25 @@ fun OverlayScreen(
                                     FileResultRow(
                                         file = file,
                                         onClick = { onFileClicked(file) },
+                                    )
+                                }
+                            }
+
+                            if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
+                                TextButton(
+                                    onClick = onLoadMoreFilesClicked,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (uiState.isSearchingMoreFiles) {
+                                                "Searching all device files..."
+                                            } else {
+                                                "Load more files (search entire storage)"
+                                            },
                                     )
                                 }
                             }

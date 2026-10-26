@@ -17,4 +17,7 @@ object SearchConstants {
 
     /** Maximum number of file search results displayed in expanded state. */
     const val MAX_SEARCH_FILES = 8
+
+    /** Maximum number of file search results displayed after tapping "Load more / Search all files". */
+    const val MAX_DEEP_SEARCH_FILES = 25
 }

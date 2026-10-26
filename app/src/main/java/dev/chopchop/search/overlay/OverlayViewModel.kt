@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Empty/no-op default implementation of [ContactRepository].
@@ -58,18 +59,6 @@ internal object EmptyFileRepository : FileRepository {
 
 /**
  * Immutable UI state for the ChopChop Spotlight search overlay.
- *
- * FE Analogy: Single source of truth state record for the search overlay component.
- *
- * @param query The active keystroke search text.
- * @param zeroStateApps Quick-launch app candidates displayed before the user types.
- * @param searchResults Filtered applications matching the current query.
- * @param contactResults Filtered device contacts matching the current query.
- * @param fileResults Filtered storage files matching the current query.
- * @param topHit Best prefix candidate highlighted as a featured card.
- * @param isAppsCategoryEnabled Whether the APPS category is toggled on in settings.
- * @param isContactsCategoryEnabled Whether the CONTACTS category is toggled on in settings.
- * @param isFilesCategoryEnabled Whether the FILES category is toggled on in settings.
  */
 data class OverlayUiState(
     val query: String = "",
@@ -81,22 +70,28 @@ data class OverlayUiState(
     val isAppsCategoryEnabled: Boolean = true,
     val isContactsCategoryEnabled: Boolean = true,
     val isFilesCategoryEnabled: Boolean = true,
+    val isSearchingMoreFiles: Boolean = false,
+    val hasSearchedMoreFiles: Boolean = false,
+)
+
+private data class DeepFileSearchState(
+    val query: String = "",
+    val results: List<FileItem>? = null,
+    val isSearching: Boolean = false,
 )
 
 /**
  * ViewModel managing search overlay UI state and user interactions (UDF pattern).
- *
- * FE Analogy: React custom hook or Redux controller managing controlled input state,
- * useMemo filtering, and action dispatchers.
  */
 class OverlayViewModel(
     private val appRepository: AppRepository,
     settingsRepository: SettingsRepository,
     private val contactRepository: ContactRepository = EmptyContactRepository,
     private val fileRepository: FileRepository = EmptyFileRepository,
-    searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
+    private val deepFileSearchFlow = MutableStateFlow(DeepFileSearchState())
 
     private val _dismissEvent =
         MutableSharedFlow<Unit>(
@@ -115,12 +110,17 @@ class OverlayViewModel(
      */
     val uiState: StateFlow<OverlayUiState> =
         combine(
-            queryFlow,
-            appRepository.installedApps,
-            contactRepository.contacts,
-            fileRepository.files,
-            settingsRepository.userSettings,
-        ) { query, apps, contacts, files, settings ->
+            combine(
+                queryFlow,
+                appRepository.installedApps,
+                contactRepository.contacts,
+            ) { q, a, c -> Triple(q, a, c) },
+            combine(
+                fileRepository.files,
+                settingsRepository.userSettings,
+                deepFileSearchFlow,
+            ) { f, s, d -> Triple(f, s, d) },
+        ) { (query, apps, contacts), (files, settings, deepState) ->
             val isAppsEnabled = settings.enabledCategories.contains(SearchCategory.APPS)
             val isContactsEnabled = settings.enabledCategories.contains(SearchCategory.CONTACTS)
             val isFilesEnabled = settings.enabledCategories.contains(SearchCategory.FILES)
@@ -143,14 +143,21 @@ class OverlayViewModel(
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
+                    isSearchingMoreFiles = false,
+                    hasSearchedMoreFiles = false,
                 )
             } else {
                 val searchResults = if (isAppsEnabled) AppSearchFilter.filter(apps, trimmed) else emptyList()
                 val topHit = if (isAppsEnabled) AppSearchFilter.findTopHit(apps, trimmed) else null
                 val contactResults =
                     if (isContactsEnabled) ContactSearchFilter.filter(contacts, trimmed) else emptyList()
+                val hasDeepMatch = isFilesEnabled && deepState.query == trimmed && deepState.results != null
                 val fileResults =
-                    if (isFilesEnabled) FileSearchFilter.filter(files, trimmed) else emptyList()
+                    when {
+                        !isFilesEnabled -> emptyList()
+                        hasDeepMatch -> deepState.results.orEmpty()
+                        else -> FileSearchFilter.filter(files, trimmed)
+                    }
 
                 OverlayUiState(
                     query = query,
@@ -162,6 +169,8 @@ class OverlayViewModel(
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
+                    isSearchingMoreFiles = isFilesEnabled && deepState.query == trimmed && deepState.isSearching,
+                    hasSearchedMoreFiles = hasDeepMatch,
                 )
             }
         }.flowOn(searchDispatcher)
@@ -183,6 +192,27 @@ class OverlayViewModel(
      */
     fun onClearQuery() {
         queryFlow.value = ""
+        deepFileSearchFlow.value = DeepFileSearchState()
+    }
+
+    /**
+     * Triggers an on-demand deep file search across MediaStore SQLite and user folders.
+     */
+    fun onLoadMoreFilesClicked() {
+        val trimmed = queryFlow.value.trim()
+        if (trimmed.isEmpty()) return
+        deepFileSearchFlow.value = DeepFileSearchState(query = trimmed, results = null, isSearching = true)
+        viewModelScope.launch(searchDispatcher) {
+            val deepResults = fileRepository.searchMoreFiles(trimmed, SearchConstants.MAX_DEEP_SEARCH_FILES)
+            if (queryFlow.value.trim() == trimmed) {
+                deepFileSearchFlow.value =
+                    DeepFileSearchState(
+                        query = trimmed,
+                        results = deepResults,
+                        isSearching = false,
+                    )
+            }
+        }
     }
 
     /**
