@@ -165,19 +165,33 @@ For developers with a background in modern web technologies (TypeScript, React, 
 ## 6. Motion Gesture Detection Engine
 
 ### 6.1 Supported Gestures
-Users can select their preferred trigger gesture from the following options:
-1. **Double Chop (Signature):** Two sharp, rapid downward chopping strokes along the device's vertical Y-axis.
-2. **Double Wrist Twist:** Two rapid axial rotations of the forearm (similar to turning a doorknob back and forth).
-3. **Phone Shake:** Two or three firm, deliberate lateral oscillations along the horizontal X-axis.
-4. **Quick Flip:** Flipping the phone face-down and immediately snapping it back face-up within a tight time window.
+Users can select their preferred trigger gesture from two ergonomic, conflict-free options:
+1. **Double Chop (Signature):** Two crisp downward chopping strokes in the phone's blade plane (`X–Y`, supporting upright `Y`, 45° angled knife-chop, and 90° cleaver holds) aligned with 3D gravity.
+2. **Double Wrist Twist:** Two rapid axial rotations of the forearm around the phone's longitudinal Y-axis (similar to turning a doorknob back and forth).
+
+> [!NOTE]
+> **Why Phone Shake and Quick Flip Were Removed:**
+> * **Phone Shake** was removed because lateral shaking triggers built-in "Shake to report a bug / send feedback" dialogs in popular third-party apps.
+> * **Quick Flip** was removed because turnover gestures depend heavily on initial grip orientation (flat vs. upright vs. sideways) and overlap with single wrist twists.
 
 ### 6.2 State Machine, Thresholds & Calibration
-* **Sensor Pipeline:** Samples the hardware `TYPE_ACCELEROMETER` and `TYPE_GYROSCOPE` sensors at `SENSOR_DELAY_GAME` (~50Hz / 20ms intervals) into a lightweight, in-memory circular ring buffer holding the most recent 1,500ms of sensor data.
-* **Gesture Classifier Logic:** Pure Kotlin state machines evaluate peak-to-peak acceleration, angular velocity thresholds, and zero-crossing reversals within strict timing windows.
-  * *Example Double Chop Thresholds (Tunable):*
-    * **Low Sensitivity:** Primary peak acceleration > 28 m/s²; secondary stroke within 200–500ms.
-    * **Medium Sensitivity (Default):** Primary peak acceleration > 22 m/s²; secondary stroke within 200–550ms.
-    * **High Sensitivity:** Primary peak acceleration > 16 m/s²; secondary stroke within 180–600ms.
+* **Sensor Pipeline:** Samples the hardware `TYPE_ACCELEROMETER` and `TYPE_GYROSCOPE` sensors at `SENSOR_DELAY_GAME` (~50Hz / 20ms intervals) on a dedicated `HandlerThread`.
+* **Gesture Classifier Logic:** Pure Kotlin 4-phase state machines evaluate directional peaks, opposite recoil valleys, stillness resets, and integrated rotation angles within strict timing windows:
+  * **Double Chop (`DoubleChopDetector`) — Calibrated 4-Phase State Machine:**
+    * **4 Required Phases:** Stroke 1 Peak (`+dir`) → Stroke 1 Recoil Valley (`-dir`) → Stroke 2 Peak (`+dir`) → Stroke 2 Recoil Valley (`-dir`). Requiring the 4th recoil phase rejects single-chop braking deceleration (which has only 3 phases).
+    * **Knife-Angle & Gravity Alignment:** Enforces blade-plane dominance ($\sqrt{a_x^2 + a_y^2} \ge 0.70 \|\vec{a}\|$) and 3D gravity alignment ($|\vec{a} \cdot \hat{g}| \ge 0.58 \|\vec{a}\|$), plus an axial gyroscope roll guard ($|\omega_y| \ge 4.0\text{ rad/s}$ and $|\omega_y| > 1.15 \sqrt{\omega_x^2 + \omega_z^2}$) that locks out wrist twists for 180ms.
+    * **Stillness Reset:** Resets from `WAIT_FOR_SECOND_PEAK` to `IDLE` if the phone rests quietly ($\|\vec{a}\| < 2.2\text{ m/s}^2$) for $\ge 160\text{ms}$ so two separate single chops never combine.
+    * **Calibrated Sensitivity Thresholds:**
+      * **Low Sensitivity:** Peak linear acceleration $\ge 16.0\text{ m/s}^2$; stroke 2 window `130–650ms`.
+      * **Medium Sensitivity (Default):** Peak linear acceleration $\ge 11.5\text{ m/s}^2$; stroke 2 window `120–700ms`.
+      * **High Sensitivity:** Peak linear acceleration $\ge 8.0\text{ m/s}^2$; stroke 2 window `110–750ms`.
+  * **Double Wrist Twist (`WristTwistDetector`) — Calibrated 4-Phase Angular & Velocity State Machine:**
+    * **4 Required Phases:** Twist 1 Out (`sign`) → Twist 1 Return (`-sign`) → Twist 2 Out (`sign`) → Twist 2 Return (`-sign`), enforcing Y-axis roll dominance ($|\omega_y| \ge 1.35 \sqrt{\omega_x^2 + \omega_z^2}$).
+    * **Dual Speed + Integrated Angle Gate:** Each stroke must exceed both peak angular velocity **and** minimum integrated rotation angle ($\int |\omega_y| \, dt$) to reject micro-twitches:
+      * **Low Sensitivity:** Peak $\ge 8.5\text{ rad/s}$ and angle $\ge 0.60\text{ rad}$ ($\approx 34^\circ$ per stroke).
+      * **Medium Sensitivity (Default):** Peak $\ge 6.5\text{ rad/s}$ and angle $\ge 0.45\text{ rad}$ ($\approx 26^\circ$ per stroke).
+      * **High Sensitivity:** Peak $\ge 4.8\text{ rad/s}$ and angle $\ge 0.32\text{ rad}$ ($\approx 18^\circ$ per stroke).
+    * **Stillness Reset:** Resets to `IDLE` if $|\omega_y| < 0.8\text{ rad/s}$ for $\ge 150\text{ms}$ between twists.
 * **False-Positive Target:** **≤ 1 false trigger per hour** of normal active use (walking with phone in hand, sitting down, placing the device on a desk).
 * **Execution Guards & Invalidation:**
   * **Cooldown Period:** A mandatory **1.5s cooldown** is enforced immediately following a confirmed trigger to prevent multiple launches.

@@ -114,10 +114,10 @@ class SettingsViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onGestureSelected(GestureType.QUICK_FLIP)
+            viewModel.onGestureSelected(GestureType.DOUBLE_WRIST_TWIST)
             advanceUntilIdle()
 
-            assertEquals(GestureType.QUICK_FLIP, viewModel.uiState.value.userSettings.selectedGesture)
+            assertEquals(GestureType.DOUBLE_WRIST_TWIST, viewModel.uiState.value.userSettings.selectedGesture)
         }
 
     @Test
