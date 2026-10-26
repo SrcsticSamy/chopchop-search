@@ -15,32 +15,25 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/**
- * UI State for the Settings screen.
- *
- * FE Analogy: Root state interface for a Redux/Zustand slice.
- */
 data class SettingsUiState(
     val userSettings: UserSettings = UserSettings(),
     val isLoading: Boolean = false,
 )
 
-/**
- * ViewModel managing settings screen state via Unidirectional Data Flow (UDF).
- *
- * FE Analogy: Custom React Hook combining useReducer/Zustand store with async dispatch actions.
- */
 class SettingsViewModel(
     private val repository: SettingsRepository,
 ) : ViewModel() {
     val uiState: StateFlow<SettingsUiState> =
         repository.userSettings
             .map { settings ->
-                SettingsUiState(userSettings = settings, isLoading = false)
+                SettingsUiState(
+                    userSettings = settings,
+                    isLoading = false,
+                )
             }.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000L),
-                initialValue = SettingsUiState(isLoading = true),
+                started = SharingStarted.Eagerly,
+                initialValue = SettingsUiState(isLoading = false),
             )
 
     fun onGestureSelected(gesture: GestureType) {
@@ -76,11 +69,28 @@ class SettingsViewModel(
         }
     }
 
+    fun onCompleteOnboarding() {
+        viewModelScope.launch {
+            repository.updateOnboardingCompleted(true)
+        }
+    }
+
+    fun onReopenOnboarding() {
+        viewModelScope.launch {
+            repository.updateOnboardingCompleted(false)
+        }
+    }
+
     companion object {
         fun provideFactory(repository: SettingsRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T = SettingsViewModel(repository) as T
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
+                        return SettingsViewModel(repository) as T
+                    }
+                    throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+                }
             }
     }
 }

@@ -16,12 +16,6 @@ import java.io.IOException
 
 val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_settings")
 
-/**
- * Repository interface contract for reading and mutating user settings.
- *
- * FE Analogy: Repository acts as a reactive storage adapter / service layer,
- * exposing observables (Flow) and async setter actions.
- */
 interface SettingsRepository {
     val userSettings: Flow<UserSettings>
 
@@ -37,25 +31,28 @@ interface SettingsRepository {
     suspend fun updateThemeMode(themeMode: ThemeMode)
 
     suspend fun updateDynamicColor(enabled: Boolean)
-}
 
-/**
- * Jetpack DataStore implementation of [SettingsRepository].
- *
- * FE Analogy: Like wrapping localStorage or IndexedDB with RxJS Observables
- * to push state changes to subscribers reactively.
- */
-class DataStoreSettingsRepository(
-    private val dataStore: DataStore<Preferences>,
-) : SettingsRepository {
-    private object Keys {
+    suspend fun updateOnboardingCompleted(completed: Boolean)
+
+    object Keys {
         val GESTURE_TYPE = stringPreferencesKey("gesture_type")
-        val SENSITIVITY = stringPreferencesKey("sensitivity")
+        val GESTURE_SENSITIVITY = stringPreferencesKey("gesture_sensitivity")
         val ENABLED_CATEGORIES = stringSetPreferencesKey("enabled_categories")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
     }
 
+    companion object {
+        fun create(context: Context): SettingsRepository = DataStoreSettingsRepository(context.settingsDataStore)
+    }
+}
+
+fun SettingsRepository(dataStore: DataStore<Preferences>): SettingsRepository = DataStoreSettingsRepository(dataStore)
+
+class DataStoreSettingsRepository(
+    private val dataStore: DataStore<Preferences>,
+) : SettingsRepository {
     override val userSettings: Flow<UserSettings> =
         dataStore.data
             .catch { exception ->
@@ -70,13 +67,13 @@ class DataStoreSettingsRepository(
 
     override suspend fun updateGesture(gesture: GestureType) {
         dataStore.edit { preferences ->
-            preferences[Keys.GESTURE_TYPE] = gesture.name
+            preferences[SettingsRepository.Keys.GESTURE_TYPE] = gesture.name
         }
     }
 
     override suspend fun updateSensitivity(sensitivity: GestureSensitivity) {
         dataStore.edit { preferences ->
-            preferences[Keys.SENSITIVITY] = sensitivity.name
+            preferences[SettingsRepository.Keys.GESTURE_SENSITIVITY] = sensitivity.name
         }
     }
 
@@ -85,73 +82,71 @@ class DataStoreSettingsRepository(
         enabled: Boolean,
     ) {
         dataStore.edit { preferences ->
-            val currentRaw = preferences[Keys.ENABLED_CATEGORIES]
-            val currentSet =
-                if (currentRaw == null) {
-                    SearchCategory.entries.map { it.name }.toMutableSet()
+            val currentCategories =
+                preferences[SettingsRepository.Keys.ENABLED_CATEGORIES]
+                    ?: SearchCategory.entries.map { it.name }.toSet()
+            val updated =
+                if (enabled) {
+                    currentCategories + category.name
                 } else {
-                    currentRaw.toMutableSet()
+                    currentCategories - category.name
                 }
-
-            if (enabled) {
-                currentSet.add(category.name)
-            } else {
-                currentSet.remove(category.name)
-            }
-            preferences[Keys.ENABLED_CATEGORIES] = currentSet
+            preferences[SettingsRepository.Keys.ENABLED_CATEGORIES] = updated
         }
     }
 
     override suspend fun updateThemeMode(themeMode: ThemeMode) {
         dataStore.edit { preferences ->
-            preferences[Keys.THEME_MODE] = themeMode.name
+            preferences[SettingsRepository.Keys.THEME_MODE] = themeMode.name
         }
     }
 
     override suspend fun updateDynamicColor(enabled: Boolean) {
         dataStore.edit { preferences ->
-            preferences[Keys.DYNAMIC_COLOR] = enabled
+            preferences[SettingsRepository.Keys.DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    override suspend fun updateOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] = completed
         }
     }
 
     private fun mapPreferencesToUserSettings(preferences: Preferences): UserSettings {
-        val gestureName = preferences[Keys.GESTURE_TYPE]
         val gesture =
-            gestureName?.let {
-                runCatching { GestureType.valueOf(it) }.getOrNull()
+            preferences[SettingsRepository.Keys.GESTURE_TYPE]?.let { name ->
+                runCatching { GestureType.valueOf(name) }.getOrNull()
             } ?: GestureType.DOUBLE_CHOP
 
-        val sensitivityName = preferences[Keys.SENSITIVITY]
         val sensitivity =
-            sensitivityName?.let {
-                runCatching { GestureSensitivity.valueOf(it) }.getOrNull()
+            preferences[SettingsRepository.Keys.GESTURE_SENSITIVITY]?.let { name ->
+                runCatching { GestureSensitivity.valueOf(name) }.getOrNull()
             } ?: GestureSensitivity.MEDIUM
 
-        val categoriesRaw = preferences[Keys.ENABLED_CATEGORIES]
-        val categories =
-            if (categoriesRaw != null) {
-                categoriesRaw
+        val enabledCategories =
+            preferences[SettingsRepository.Keys.ENABLED_CATEGORIES]?.let { names ->
+                names
                     .mapNotNull { name ->
                         runCatching { SearchCategory.valueOf(name) }.getOrNull()
                     }.toSet()
-            } else {
-                setOf(SearchCategory.APPS, SearchCategory.CONTACTS, SearchCategory.FILES)
-            }
+            } ?: SearchCategory.entries.toSet()
 
-        val themeName = preferences[Keys.THEME_MODE]
         val themeMode =
-            themeName?.let {
-                runCatching { ThemeMode.valueOf(it) }.getOrNull()
+            preferences[SettingsRepository.Keys.THEME_MODE]?.let { name ->
+                runCatching { ThemeMode.valueOf(name) }.getOrNull()
             } ?: ThemeMode.SYSTEM
 
-        val dynamicColor = preferences[Keys.DYNAMIC_COLOR] ?: true
+        val dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true
+        val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
 
         return UserSettings(
-            selectedGesture = gesture,
+            gestureType = gesture,
             sensitivity = sensitivity,
-            enabledCategories = categories,
+            enabledCategories = enabledCategories,
             themeMode = themeMode,
             dynamicColor = dynamicColor,
+            hasCompletedOnboarding = hasCompletedOnboarding,
         )
     }
 }

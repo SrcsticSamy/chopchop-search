@@ -435,7 +435,7 @@ ChopChop Search will be developed in eight thin, verifiable, vertical slices:
 * [x] **Milestone 6 — Wrist Twist Gesture, Sensitivity Calibration & Practice/Recorder Tools**
   * Calibrate Double Chop (knife-angle + 4-phase recoil + stillness reset), implement Double Wrist Twist (4-phase gyro speed + minimum angle + stillness reset), build the Settings interactive practice card, and add the developer sensor-recording CSV export mode.
   * *Done When:* Users can switch between Double Chop and Double Wrist Twist, adjust sensitivity, test motions interactively in the practice card without launching the overlay, and record/export sensor CSV logs.
-* [ ] **Milestone 7 — Onboarding Wizard & OEM Battery Guidance**
+* [x] **Milestone 7 — Onboarding Wizard & OEM Battery Guidance**
   * Build the step-by-step permission onboarding carousel with deep links to system settings and brand-specific battery guides.
   * *Done When:* Fresh install cleanly walks through all permissions with working settings redirects and graceful degradation if denied.
 * [ ] **Milestone 8 — Performance Optimization, Benchmarks & Polish**
