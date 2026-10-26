@@ -13,7 +13,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.chopchop.search.data.SettingsRepository
-import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.onboarding.OemBatteryGuideResolver
 import dev.chopchop.search.onboarding.OnboardingScreen
 import dev.chopchop.search.onboarding.PermissionStatus
@@ -68,15 +66,8 @@ class MainActivity : ComponentActivity() {
             val isRecordingCsv by ChopChopMotionService.isRecordingCsv.collectAsState()
             val recordedSampleCount by ChopChopMotionService.recordedSampleCount.collectAsState()
 
-            val darkTheme =
-                when (uiState.userSettings.themeMode) {
-                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                    ThemeMode.LIGHT -> false
-                    ThemeMode.DARK -> true
-                }
-
             ChopChopTheme(
-                darkTheme = darkTheme,
+                themeMode = uiState.userSettings.themeMode,
                 dynamicColor = uiState.userSettings.dynamicColor,
             ) {
                 Surface(
