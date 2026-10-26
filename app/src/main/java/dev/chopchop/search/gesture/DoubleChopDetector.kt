@@ -12,11 +12,15 @@ import kotlin.math.sqrt
  * Think of this detector as a high-pass gesture stream filter combining vector projection and a
  * directional state machine (similar to a strict multi-stroke swipe or drag-and-drop recognizer).
  *
- * Detection Flow:
+ * Detection Flow (4-Phase Double Chop):
  * 1. Chop 1 Downward: Dynamic linear acceleration aligned with vertical gravity within the device's
  *    blade plane (X-Y) exceeds [peakThreshold] (`State.IDLE`).
- * 2. Recoil Valley: Direction reverses upward (`signedProj <= -recoilThreshold`), confirming Stroke 1 ended (`State.WAIT_FOR_FIRST_RECOIL`).
- * 3. Chop 2 Downward: Second dynamic linear acceleration in the original stroke direction triggers immediately (`State.WAIT_FOR_SECOND_PEAK`).
+ * 2. Recoil Valley 1: Direction reverses upward at bottom of stroke (`signedProj <= -recoilThreshold`),
+ *    confirming Stroke 1 ended (`State.WAIT_FOR_FIRST_RECOIL`).
+ * 3. Chop 2 Downward: Second downward acceleration exceeds `peakThreshold * SECOND_PEAK_RATIO`
+ *    (`State.WAIT_FOR_SECOND_PEAK`).
+ * 4. Recoil Valley 2: Direction reverses upward again at bottom of Stroke 2 (`signedProj <= -recoilThreshold`),
+ *    confirming Stroke 2 actually finished and rejecting 3-phase single-chop braking stops (`State.WAIT_FOR_SECOND_RECOIL`).
  *
  * Anti-False-Positive Protections:
  * - Blade-Plane Dominance (`BLADE_PLANE_MIN_RATIO`): Rejects flat Z screen slaps and table drops.
@@ -25,8 +29,8 @@ import kotlin.math.sqrt
  *   horizontal shakes and twists.
  * - Axial Roll Gyro Guard (`onGyroSample`): Doorknob-style wrist twists rotate around the Y-axis (`abs(gyroY) > 4.0`),
  *   locking out detection for 180ms without blocking genuine knife chops (which hinge around Z or X).
- * - Single Swing Immunity: A single hand swing produces only 1 positive peak and 1 braking stop (opposite sign);
- *   without a 2nd positive peak, it never triggers.
+ * - Single Swing Immunity: A single hand swing down and back up produces only 1 downward peak, 1 bottom reversal,
+ *   and 1 upward braking stop; without a second bottom reversal valley, it never triggers.
  * - Cooldown Guard: Enforces 1.5s silence after a confirmed trigger to prevent multi-launches.
  */
 class DoubleChopDetector(
@@ -43,6 +47,8 @@ class DoubleChopDetector(
     private var state: State = State.IDLE
     private var firstPeakTimestampNs: Long = 0L
     private var firstPeakMag: Float = 0f
+    private var secondPeakTimestampNs: Long = 0L
+    private var secondPeakMag: Float = 0f
     private var lastTriggerTimestampNs: Long? = null
     private var lastWristTwistTimestampNs: Long? = null
 
@@ -192,6 +198,26 @@ class DoubleChopDetector(
                         isDirectionAligned &&
                         elapsedNs >= minGapNs
                     ) {
+                        secondPeakTimestampNs = timestampNs
+                        secondPeakMag = signedProj
+                        state = State.WAIT_FOR_SECOND_RECOIL
+                    }
+                    false
+                }
+            }
+
+            State.WAIT_FOR_SECOND_RECOIL -> {
+                val sinceSecondPeakNs = timestampNs - secondPeakTimestampNs
+                if (sinceSecondPeakNs > MAX_SECOND_RECOIL_WAIT_NS) {
+                    reset()
+                    false
+                } else {
+                    val signedProj = linX * dirX + linY * dirY + linZ * dirZ
+                    if (signedProj > secondPeakMag && isValidChopStroke) {
+                        secondPeakMag = signedProj
+                        secondPeakTimestampNs = timestampNs
+                        false
+                    } else if (signedProj <= -recoilThreshold) {
                         lastTriggerTimestampNs = timestampNs
                         reset()
                         true
@@ -211,6 +237,8 @@ class DoubleChopDetector(
         state = State.IDLE
         firstPeakTimestampNs = 0L
         firstPeakMag = 0f
+        secondPeakTimestampNs = 0L
+        secondPeakMag = 0f
         dirX = 0f
         dirY = 0f
         dirZ = 0f
@@ -236,6 +264,7 @@ class DoubleChopDetector(
         IDLE,
         WAIT_FOR_FIRST_RECOIL,
         WAIT_FOR_SECOND_PEAK,
+        WAIT_FOR_SECOND_RECOIL,
     }
 
     companion object {
@@ -251,5 +280,6 @@ class DoubleChopDetector(
         const val WRIST_TWIST_GYRO_Y_MIN: Float = 4.0f
         const val WRIST_TWIST_ROLL_DOMINANCE: Float = 1.15f
         const val WRIST_TWIST_LOCKOUT_NS: Long = 180_000_000L
+        const val MAX_SECOND_RECOIL_WAIT_NS: Long = 250_000_000L
     }
 }

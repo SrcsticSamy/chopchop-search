@@ -26,9 +26,12 @@ class DoubleChopDetectorTest {
         // Chop 1: Upward recoil at 100ms (0 m/s² Y, linear dynamic = -9.81 m/s² <= -2.875 m/s²)
         assertFalse(detector.onSample(0f, 0f, 0f, msToNs(100)))
 
-        // Chop 2: Downward peak at 300ms (+24 m/s² Y, within 105ms..750ms window) -> triggers immediately!
-        val triggered = detector.onSample(0f, 24f, 0f, msToNs(300))
-        assertTrue("Expected double-chop to trigger immediately on confirmed second downward peak at 300ms", triggered)
+        // Chop 2: Downward peak at 300ms (+24 m/s² Y, within 105ms..750ms window) -> enters WAIT_FOR_SECOND_RECOIL
+        assertFalse(detector.onSample(0f, 24f, 0f, msToNs(300)))
+
+        // Chop 2: Upward recoil at 350ms (0 m/s² Y) -> confirms true double chop!
+        val triggered = detector.onSample(0f, 0f, 0f, msToNs(350))
+        assertTrue("Expected double-chop to trigger on confirmed second stroke upward recoil at 350ms", triggered)
     }
 
     @Test
@@ -36,14 +39,19 @@ class DoubleChopDetectorTest {
         val detector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
         detector.onSample(0f, 9.81f, 0f, msToNs(-100))
 
-        // Single peak at 0ms followed by recoil at 100ms
-        assertFalse(detector.onSample(0f, 24f, 0f, msToNs(0)))
-        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(100)))
+        // Phase 1: Downward acceleration of single chop at 0ms (+25 m/s² Y)
+        assertFalse(detector.onSample(0f, 25f, 0f, msToNs(0)))
 
-        // Followed by normal gravity rest up to 1000ms
-        for (ms in 120L..1000L step 20L) {
+        // Phase 2: Bottom reversal upward at 80ms (0 m/s² Y)
+        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(80)))
+
+        // Phase 3: Top braking deceleration stop at 200ms (+25 m/s² Y)
+        assertFalse(detector.onSample(0f, 25f, 0f, msToNs(200)))
+
+        // After braking at the top, the hand comes to rest at 9.81 m/s² (no second bottom reversal occurs)
+        for (ms in 220L..600L step 20L) {
             val triggered = detector.onSample(0f, 9.81f, 0f, msToNs(ms))
-            assertFalse("Single chop without second stroke must never trigger", triggered)
+            assertFalse("Single chop with braking deceleration at top must never trigger", triggered)
         }
     }
 
@@ -66,7 +74,8 @@ class DoubleChopDetectorTest {
         earlyDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
         earlyDetector.onSample(0f, 24f, 0f, msToNs(0))
         earlyDetector.onSample(0f, 0f, 0f, msToNs(40))
-        val earlyTrigger = earlyDetector.onSample(0f, 24f, 0f, msToNs(80))
+        earlyDetector.onSample(0f, 24f, 0f, msToNs(80))
+        val earlyTrigger = earlyDetector.onSample(0f, 0f, 0f, msToNs(100))
         assertFalse("Second stroke at 80ms (< 105ms) must not trigger", earlyTrigger)
 
         // Case B: Too late (> 750ms)
@@ -74,7 +83,8 @@ class DoubleChopDetectorTest {
         lateDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
         lateDetector.onSample(0f, 24f, 0f, msToNs(0))
         lateDetector.onSample(0f, 0f, 0f, msToNs(100))
-        val lateTrigger = lateDetector.onSample(0f, 24f, 0f, msToNs(850))
+        lateDetector.onSample(0f, 24f, 0f, msToNs(850))
+        val lateTrigger = lateDetector.onSample(0f, 0f, 0f, msToNs(900))
         assertFalse("Second stroke at 850ms (> 750ms) must not trigger", lateTrigger)
     }
 
@@ -83,22 +93,25 @@ class DoubleChopDetectorTest {
         val detector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
         detector.onSample(0f, 9.81f, 0f, msToNs(-100))
 
-        // First valid double chop: 0ms -> 100ms -> 300ms
+        // First valid double chop: 0ms -> 100ms -> 300ms -> 350ms
         detector.onSample(0f, 24f, 0f, msToNs(0))
         detector.onSample(0f, 0f, 0f, msToNs(100))
-        val firstTrigger = detector.onSample(0f, 24f, 0f, msToNs(300))
-        assertTrue("First double-chop at 300ms must trigger", firstTrigger)
+        detector.onSample(0f, 24f, 0f, msToNs(300))
+        val firstTrigger = detector.onSample(0f, 0f, 0f, msToNs(350))
+        assertTrue("First double-chop at 350ms must trigger", firstTrigger)
 
-        // Second double chop attempted at 800ms..1100ms (within 1500ms cooldown: 300ms + 1500ms = 1800ms)
+        // Second double chop attempted at 800ms..1150ms (within 1500ms cooldown: 350ms + 1500ms = 1850ms)
         detector.onSample(0f, 24f, 0f, msToNs(800))
         detector.onSample(0f, 0f, 0f, msToNs(900))
-        val secondTrigger = detector.onSample(0f, 24f, 0f, msToNs(1100))
+        detector.onSample(0f, 24f, 0f, msToNs(1100))
+        val secondTrigger = detector.onSample(0f, 0f, 0f, msToNs(1150))
         assertFalse("Second double-chop within cooldown must be suppressed", secondTrigger)
 
-        // Third double chop attempted at 1900ms..2200ms (after cooldown expiration)
+        // Third double chop attempted at 1900ms..2250ms (after cooldown expiration)
         detector.onSample(0f, 24f, 0f, msToNs(1900))
         detector.onSample(0f, 0f, 0f, msToNs(2000))
-        val thirdTrigger = detector.onSample(0f, 24f, 0f, msToNs(2200))
+        detector.onSample(0f, 24f, 0f, msToNs(2200))
+        val thirdTrigger = detector.onSample(0f, 0f, 0f, msToNs(2250))
         assertTrue("Third double-chop after cooldown expiration must trigger", thirdTrigger)
     }
 
@@ -109,7 +122,8 @@ class DoubleChopDetectorTest {
         highDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
         highDetector.onSample(0f, 19.5f, 0f, msToNs(0))
         highDetector.onSample(0f, 0f, 0f, msToNs(100))
-        val highTrigger = highDetector.onSample(0f, 19.5f, 0f, msToNs(300))
+        highDetector.onSample(0f, 19.5f, 0f, msToNs(300))
+        val highTrigger = highDetector.onSample(0f, 0f, 0f, msToNs(350))
         assertTrue("HIGH sensitivity must trigger at 19.5 m/s² (9.69 m/s² linear)", highTrigger)
 
         // Medium sensitivity (11.5 m/s² linear threshold) fails with +19.5 m/s² Y (linY = 9.69 m/s²)
@@ -117,7 +131,8 @@ class DoubleChopDetectorTest {
         mediumDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
         mediumDetector.onSample(0f, 19.5f, 0f, msToNs(0))
         mediumDetector.onSample(0f, 0f, 0f, msToNs(100))
-        val mediumFail = mediumDetector.onSample(0f, 19.5f, 0f, msToNs(300))
+        mediumDetector.onSample(0f, 19.5f, 0f, msToNs(300))
+        val mediumFail = mediumDetector.onSample(0f, 0f, 0f, msToNs(350))
         assertFalse("MEDIUM sensitivity must fail at 19.5 m/s² (below 11.5 m/s²)", mediumFail)
 
         // Medium sensitivity triggers with +24 m/s² Y (linY = 14.19 m/s² >= 11.5 m/s²)
@@ -125,7 +140,8 @@ class DoubleChopDetectorTest {
         mediumDetector2.onSample(0f, 9.81f, 0f, msToNs(-100))
         mediumDetector2.onSample(0f, 24f, 0f, msToNs(0))
         mediumDetector2.onSample(0f, 0f, 0f, msToNs(100))
-        val mediumTrigger = mediumDetector2.onSample(0f, 24f, 0f, msToNs(300))
+        mediumDetector2.onSample(0f, 24f, 0f, msToNs(300))
+        val mediumTrigger = mediumDetector2.onSample(0f, 0f, 0f, msToNs(350))
         assertTrue("MEDIUM sensitivity must trigger at 24 m/s²", mediumTrigger)
 
         // Low sensitivity (16.0 m/s² linear threshold) fails with +24 m/s² Y (linY = 14.19 m/s² < 16.0 m/s²)
@@ -133,7 +149,8 @@ class DoubleChopDetectorTest {
         lowDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
         lowDetector.onSample(0f, 24f, 0f, msToNs(0))
         lowDetector.onSample(0f, 0f, 0f, msToNs(100))
-        val lowFail = lowDetector.onSample(0f, 24f, 0f, msToNs(300))
+        lowDetector.onSample(0f, 24f, 0f, msToNs(300))
+        val lowFail = lowDetector.onSample(0f, 0f, 0f, msToNs(350))
         assertFalse("LOW sensitivity must fail at 24 m/s² (below 16.0 m/s²)", lowFail)
 
         // Low sensitivity triggers with +28 m/s² Y (linY = 18.19 m/s² >= 16.0 m/s²)
@@ -141,7 +158,8 @@ class DoubleChopDetectorTest {
         lowDetector2.onSample(0f, 9.81f, 0f, msToNs(-100))
         lowDetector2.onSample(0f, 28f, 0f, msToNs(0))
         lowDetector2.onSample(0f, 0f, 0f, msToNs(100))
-        val lowTrigger = lowDetector2.onSample(0f, 28f, 0f, msToNs(300))
+        lowDetector2.onSample(0f, 28f, 0f, msToNs(300))
+        val lowTrigger = lowDetector2.onSample(0f, 0f, 0f, msToNs(350))
         assertTrue("LOW sensitivity must trigger at 28 m/s²", lowTrigger)
     }
 
@@ -156,7 +174,9 @@ class DoubleChopDetectorTest {
         // Recoil 1 upward along opposite diagonal
         assertFalse(knife45Detector.onSample(6.936f - 3.0f, 6.936f - 3.0f, 0f, msToNs(100)))
         // Downward chop 2
-        val trigger45 = knife45Detector.onSample(6.936f + 10.0f, 6.936f + 10.0f, 0f, msToNs(300))
+        assertFalse(knife45Detector.onSample(6.936f + 10.0f, 6.936f + 10.0f, 0f, msToNs(300)))
+        // Recoil 2 upward
+        val trigger45 = knife45Detector.onSample(6.936f - 3.0f, 6.936f - 3.0f, 0f, msToNs(350))
         assertTrue("45-degree knife angle chop must trigger cleanly", trigger45)
 
         // Part B: 90-degree side-edge cleaver chop (holding phone in landscape-cleaver grip: gravity along X)
@@ -168,7 +188,9 @@ class DoubleChopDetectorTest {
         // Recoil 1 upward
         assertFalse(cleaverDetector.onSample(0f, 0f, 0f, msToNs(100)))
         // Downward chop 2
-        val triggerCleaver = cleaverDetector.onSample(24.0f, 0f, 0f, msToNs(300))
+        assertFalse(cleaverDetector.onSample(24.0f, 0f, 0f, msToNs(300)))
+        // Recoil 2 upward
+        val triggerCleaver = cleaverDetector.onSample(0f, 0f, 0f, msToNs(350))
         assertTrue("90-degree side-edge cleaver chop must trigger cleanly", triggerCleaver)
     }
 
@@ -193,7 +215,8 @@ class DoubleChopDetectorTest {
 
         assertFalse(knifeHingeDetector.onSample(0f, 20f, 0f, msToNs(0)))
         assertFalse(knifeHingeDetector.onSample(0f, 0f, 0f, msToNs(100)))
-        val knifeTriggered = knifeHingeDetector.onSample(0f, 20f, 0f, msToNs(300))
+        assertFalse(knifeHingeDetector.onSample(0f, 20f, 0f, msToNs(300)))
+        val knifeTriggered = knifeHingeDetector.onSample(0f, 0f, 0f, msToNs(350))
         assertTrue("Knife-edge chop with pitch/yaw hinge must trigger cleanly", knifeTriggered)
     }
 
@@ -249,7 +272,8 @@ class DoubleChopDetectorTest {
         assertFalse(detector.onSample(0f, 9.81f, -15f, msToNs(100)))
 
         // Spike 2: Second Z-axis impact
-        val triggered = detector.onSample(0f, 9.81f, 35f, msToNs(300))
+        assertFalse(detector.onSample(0f, 9.81f, 35f, msToNs(300)))
+        val triggered = detector.onSample(0f, 9.81f, -15f, msToNs(350))
 
         assertFalse("Z-axis perpendicular impacts must be rejected by blade-plane filter", triggered)
     }
