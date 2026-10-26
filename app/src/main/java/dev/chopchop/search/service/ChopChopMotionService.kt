@@ -58,8 +58,7 @@ class ChopChopMotionService :
     private val doubleChopDetector = DoubleChopDetector()
 
     private var sensorManager: SensorManager? = null
-    private var linearAccelSensor: Sensor? = null
-    private var gyroscopeSensor: Sensor? = null
+    private var accelerometerSensor: Sensor? = null
     private var powerManager: PowerManager? = null
     private var keyguardManager: KeyguardManager? = null
     private var audioManager: AudioManager? = null
@@ -87,10 +86,7 @@ class ChopChopMotionService :
     override fun onCreate() {
         super.onCreate()
         sensorManager = getSystemService(SensorManager::class.java)
-        linearAccelSensor =
-            sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-                ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        gyroscopeSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        accelerometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         powerManager = getSystemService(PowerManager::class.java)
         keyguardManager = getSystemService(KeyguardManager::class.java)
         audioManager = getSystemService(AudioManager::class.java)
@@ -149,36 +145,23 @@ class ChopChopMotionService :
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event == null) return
+        if (event == null || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
         if (selectedGesture != GestureType.DOUBLE_CHOP) return
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
             return
         }
 
-        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
-            doubleChopDetector.onGyroSample(
-                gyroX = event.values[0],
-                gyroY = event.values[1],
-                gyroZ = event.values[2],
+        val detected =
+            doubleChopDetector.onSample(
+                accelX = event.values[0],
+                accelY = event.values[1],
+                accelZ = event.values[2],
                 timestampNs = event.timestamp,
             )
-            return
-        }
 
-        if (event.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION || event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-            val detected =
-                doubleChopDetector.onSample(
-                    accelX = event.values[0],
-                    accelY = event.values[1],
-                    accelZ = event.values[2],
-                    timestampNs = event.timestamp,
-                    isLinearAcceleration = (event.sensor.type == Sensor.TYPE_LINEAR_ACCELERATION),
-                )
-
-            if (detected) {
-                onGestureTriggered()
-            }
+        if (detected) {
+            onGestureTriggered()
         }
     }
 
@@ -207,30 +190,22 @@ class ChopChopMotionService :
         val shouldListen = isInteractive && isUnlocked && (selectedGesture == GestureType.DOUBLE_CHOP)
 
         if (shouldListen) {
-            if (!isListening && linearAccelSensor != null) {
+            if (!isListening && accelerometerSensor != null) {
                 sensorManager?.registerListener(
                     this,
-                    linearAccelSensor,
+                    accelerometerSensor,
                     SensorManager.SENSOR_DELAY_GAME,
                     sensorHandler,
                 )
-                gyroscopeSensor?.let { gyro ->
-                    sensorManager?.registerListener(
-                        this,
-                        gyro,
-                        SensorManager.SENSOR_DELAY_GAME,
-                        sensorHandler,
-                    )
-                }
                 isListening = true
-                Log.d(TAG, "Motion listeners registered")
+                Log.d(TAG, "Accelerometer listener registered")
             }
         } else {
             if (isListening) {
                 sensorManager?.unregisterListener(this)
                 doubleChopDetector.reset()
                 isListening = false
-                Log.d(TAG, "Motion listeners unregistered")
+                Log.d(TAG, "Accelerometer listener unregistered")
             }
         }
     }

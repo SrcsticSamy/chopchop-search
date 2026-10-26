@@ -251,6 +251,7 @@ private fun SensitivityCard(
             GestureSensitivity.MEDIUM -> 1f
             GestureSensitivity.HIGH -> 2f
         }
+    var dragValue by remember(selectedSensitivity) { mutableStateOf(sliderValue) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -289,15 +290,18 @@ private fun SensitivityCard(
             )
 
             Slider(
-                value = sliderValue,
+                value = dragValue,
                 onValueChange = { value ->
+                    dragValue = value
                     val newSensitivity =
                         when (value.roundToInt()) {
                             0 -> GestureSensitivity.LOW
                             1 -> GestureSensitivity.MEDIUM
                             else -> GestureSensitivity.HIGH
                         }
-                    onSensitivityChanged(newSensitivity)
+                    if (newSensitivity != selectedSensitivity) {
+                        onSensitivityChanged(newSensitivity)
+                    }
                 },
                 valueRange = 0f..2f,
                 steps = 1,
@@ -326,6 +330,10 @@ private fun SensitivityCard(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                        modifier =
+                            Modifier
+                                .clickable { onSensitivityChanged(sensitivity) }
+                                .padding(vertical = 4.dp, horizontal = 8.dp),
                     )
                 }
             }
