@@ -198,7 +198,7 @@ class DoubleChopDetectorTest {
     }
 
     @Test
-    fun cooldownGuard_suppressesRetriggerWithin1500ms() {
+    fun retriggerWithoutCooldown_succeedsImmediately() {
         val detector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
         detector.onSample(0f, 9.81f, 0f, msToNs(-100))
 
@@ -208,17 +208,11 @@ class DoubleChopDetectorTest {
         assertFalse(detector.onSample(0f, 24f, 0f, msToNs(260)))
         assertTrue(detector.onSample(0f, 0f, 0f, msToNs(340)))
 
-        // Immediate 2nd double chop attempt at 600ms (within 1500ms cooldown)
+        // Immediate 2nd double chop attempt at 600ms (no cooldown suppression)
         assertFalse(detector.onSample(0f, 24f, 0f, msToNs(600)))
         assertFalse(detector.onSample(0f, 0f, 0f, msToNs(680)))
         assertFalse(detector.onSample(0f, 24f, 0f, msToNs(860)))
-        assertFalse("Second trigger within 1500ms cooldown must be suppressed", detector.onSample(0f, 0f, 0f, msToNs(940)))
-
-        // 3rd double chop after cooldown expires (at 2000ms > 340ms + 1500ms)
-        assertFalse(detector.onSample(0f, 24f, 0f, msToNs(2000)))
-        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(2080)))
-        assertFalse(detector.onSample(0f, 24f, 0f, msToNs(2260)))
-        assertTrue("Trigger after cooldown expiration must succeed", detector.onSample(0f, 0f, 0f, msToNs(2340)))
+        assertTrue("Second trigger without cooldown must succeed", detector.onSample(0f, 0f, 0f, msToNs(940)))
     }
 
     @Test

@@ -23,11 +23,9 @@ import kotlin.math.sqrt
  * - Gravity Alignment: Linear acceleration must align with vertical gravity axis (`GRAVITY_ALIGNMENT_MIN_RATIO = 0.58f`).
  * - Axial Gyro Lockout: Rejects chops when axial Y-roll (wrist twist) exceeds 4.8 rad/s and dominates pitch/yaw.
  * - Rest Pause Reset: Any 160ms stillness pause (`linMag < 2.2 m/s²`) between strokes resets to `IDLE`.
- * - Cooldown Guard: Enforces 1.5s silence after confirmed trigger to prevent multi-launches.
  */
 class DoubleChopDetector(
     sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
-    private val cooldownNs: Long = DEFAULT_COOLDOWN_NS,
 ) {
     private var onChopDetectedCallback: (() -> Unit)? = null
 
@@ -77,7 +75,6 @@ class DoubleChopDetector(
     private var secondPeakTimestampNs: Long = 0L
     private var secondPeakMag: Float = 0f
 
-    private var lastTriggerTimestampNs: Long? = null
     private var lastWristTwistTimestampNs: Long? = null
 
     /**
@@ -89,12 +86,6 @@ class DoubleChopDetector(
         accelZ: Float,
         timestampNs: Long,
     ): Boolean {
-        // Cooldown guard: silence triggers within cooldownNs of last successful trigger
-        val lastTrigger = lastTriggerTimestampNs
-        if (lastTrigger != null && timestampNs - lastTrigger < cooldownNs) {
-            return false
-        }
-
         // Axial gyro lockout guard: reject chops if phone was rotating around Y-axis (wrist twist)
         val lastTwist = lastWristTwistTimestampNs
         if (lastTwist != null && timestampNs - lastTwist < WRIST_TWIST_LOCKOUT_NS) {
@@ -215,7 +206,6 @@ class DoubleChopDetector(
                         secondPeakTimestampNs = timestampNs
                         false
                     } else if (signedProj <= -recoilThreshold) {
-                        lastTriggerTimestampNs = timestampNs
                         reset()
                         onChopDetectedCallback?.invoke()
                         true
@@ -245,7 +235,7 @@ class DoubleChopDetector(
 
     /**
      * Resets stroke detection state back to IDLE.
-     * Preserves gravity baseline and cooldown timestamp.
+     * Preserves gravity baseline.
      */
     fun reset() {
         state = State.IDLE
@@ -261,11 +251,10 @@ class DoubleChopDetector(
     }
 
     /**
-     * Resets stroke detection, clears cooldown, and resets gravity baseline to resting orientation.
+     * Resets stroke detection and resets gravity baseline to resting orientation.
      */
     fun resetAll() {
         reset()
-        lastTriggerTimestampNs = null
         lastWristTwistTimestampNs = null
         gravityX = 0f
         gravityY = 9.81f
@@ -295,7 +284,6 @@ class DoubleChopDetector(
     }
 
     companion object {
-        const val DEFAULT_COOLDOWN_NS: Long = 1_500_000_000L
         const val GRAVITY_ALPHA: Float = 0.85f
         const val WRIST_TWIST_GYRO_Y_MIN: Float = 4.8f
         const val WRIST_TWIST_ROLL_DOMINANCE: Float = 1.25f
