@@ -6,7 +6,7 @@
 * **Background Architecture:** Persistent Android Foreground Service (`foregroundServiceType="specialUse"`) with a low-priority notification, `POST_NOTIFICATIONS` prompt, and OEM battery optimization exemptions; strictly no `AccessibilityService`.
 * **Latency Budget:** First overlay frame rendered in < 100ms after physical gesture confirmation; soft keyboard (IME) visible in < 350ms with a warm process and in-memory index.
 * **Overlay Architecture:** Translucent, chrome-free `Activity` launched via `SYSTEM_ALERT_WINDOW` background launch exemption rather than a raw `WindowManager` overlay view.
-* **Gesture Accuracy:** Target ≤ 1 false trigger per hour of active use, governed by screen-on/unlocked gating, a 1.5s cooldown, and tunable sensitivity thresholds calibrated with a dev sensor-recording mode.
+* **Gesture Accuracy:** Target ≤ 1 false trigger per hour of active use, governed by screen-on/unlocked gating, ignoring gestures while the overlay is visible to prevent duplicate launches, and tunable sensitivity thresholds calibrated with a dev sensor-recording mode.
 * **Platform & Stack:** Target latest stable SDK with `minSdk 29` (Android 10), built with Kotlin, Jetpack Compose, Material 3, dynamic theming (Android 12+), and window blur with dim fallback.
 * **Fuzzy Matching:** 5-tier matching engine (exact/prefix, acronym/initials, subsequence, bounded Damerau-Levenshtein typo tolerance, out-of-order tokens) combined with usage frequency/recency scoring.
 * **Index Freshness:** In-memory search index built at service startup and synchronized via system `BroadcastReceiver`s, `ContentObserver`s, and periodic file scans, persisting usage stats in Room or DataStore.
@@ -131,7 +131,7 @@ For developers with a background in modern web technologies (TypeScript, React, 
 | ChopChop Foreground Service                               |
 | - Gated by Screen-On & Keyguard Unlocked                 |
 | - In-Memory Sensor Ring Buffer & Classifier               |
-| - Cooldown Guard (1.5s)                                  |
+| - Ignored While Overlay Visible                           |
 +-----------------------------+-----------------------------+
                               | Detected Gesture
                               v
@@ -194,7 +194,7 @@ Users can select their preferred trigger gesture from two ergonomic, conflict-fr
     * **Stillness Reset:** Resets to `IDLE` if $|\omega_y| < 0.8\text{ rad/s}$ for $\ge 150\text{ms}$ between twists.
 * **False-Positive Target:** **≤ 1 false trigger per hour** of normal active use (walking with phone in hand, sitting down, placing the device on a desk).
 * **Execution Guards & Invalidation:**
-  * **Cooldown Period:** A mandatory **1.5s cooldown** is enforced immediately following a confirmed trigger to prevent multiple launches.
+  * **Overlay Visibility Guard:** Duplicate launches are prevented by ignoring gestures while the overlay is visible.
   * **Settings Test Card Invalidation:** Motion triggers to launch the overlay are silenced while the user is actively practicing gestures inside the Settings test card.
   * **Phone Call Invalidation:** Gesture triggers are temporarily silenced while an active telephone or VoIP call is in progress via permissionless `AudioManager` inspection (`audioManager.mode == AudioManager.MODE_IN_CALL || audioManager.mode == AudioManager.MODE_IN_COMMUNICATION`).
   * **Immersive / Full-Screen Mode Guard:** An optional user preference disables gestures when an app is in full-screen immersive mode (e.g., during full-screen games or video playback).
