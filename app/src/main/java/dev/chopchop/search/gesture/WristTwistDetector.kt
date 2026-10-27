@@ -50,6 +50,7 @@ class WristTwistDetector(
     private var restStartTimeNs: Long? = null
     private var lastSampleTimestampNs: Long? = null
     private var currentStrokeAngleRad: Float = 0f
+    private var lastTriggerTimestampNs: Long? = null
 
     val currentState: State
         get() = state
@@ -81,6 +82,9 @@ class WristTwistDetector(
         gyroZ: Float,
         timestampNs: Long,
     ): Boolean {
+        val lastTrigger = lastTriggerTimestampNs
+        if (lastTrigger != null && timestampNs - lastTrigger < COOLDOWN_NS) return false
+
         val dtSec =
             if (lastSampleTimestampNs != null && timestampNs > lastSampleTimestampNs!!) {
                 ((timestampNs - lastSampleTimestampNs!!) / 1_000_000_000f).coerceIn(0.005f, 0.060f)
@@ -183,6 +187,7 @@ class WristTwistDetector(
                 } else if (signedGyro <= -returnThreshold && isAxialRollDominant) {
                     if (currentStrokeAngleRad >= minTwistAngleRad * 0.85f) {
                         reset()
+                        lastTriggerTimestampNs = timestampNs
                         onTwistDetectedCallback?.invoke()
                         return true
                     } else {
@@ -211,6 +216,7 @@ class WristTwistDetector(
     companion object {
         const val AXIAL_ROLL_MIN_RATIO = 1.15f
         const val RETURN_RATIO = 0.55f
+        const val COOLDOWN_NS = 1_500_000_000L
         const val SECOND_TWIST_RATIO = 0.90f
 
         const val MAX_FIRST_RETURN_WAIT_NS = 320_000_000L
