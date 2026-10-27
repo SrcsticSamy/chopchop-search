@@ -58,7 +58,7 @@
             android:name=".overlay.OverlayActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:excludeFromRecents="true"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:theme="@style/Theme.ChopChopSearch.Overlay"
