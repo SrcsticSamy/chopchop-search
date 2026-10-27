@@ -84,10 +84,13 @@ class ChopChopMotionService :
                 intent: Intent?,
             ) {
                 when (intent?.action) {
-                    Intent.ACTION_SCREEN_OFF,
+                    Intent.ACTION_SCREEN_OFF -> updateSensorRegistration()
                     Intent.ACTION_SCREEN_ON,
                     Intent.ACTION_USER_PRESENT,
-                    -> updateSensorRegistration()
+                    -> {
+                        updateSensorRegistration()
+                        sensorHandler?.postDelayed({ updateSensorRegistration() }, 300L)
+                    }
                 }
             }
         }
@@ -113,7 +116,12 @@ class ChopChopMotionService :
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             }
-        registerReceiver(screenReceiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            filter,
+            ContextCompat.RECEIVER_EXPORTED,
+        )
 
         observeSettings()
         _isRunning.value = true

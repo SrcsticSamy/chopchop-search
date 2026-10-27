@@ -348,7 +348,7 @@ class DeviceFileRepository(
                         File(fileItem.path),
                     )
                 }.getOrNull() ?: fileItem.contentUri?.let { Uri.parse(it) }
-                    ?: Uri.fromFile(File(fileItem.path))
+                    ?: return false
 
             val mimeType = fileItem.mimeType.ifBlank { "*/*" }
             val intent =
