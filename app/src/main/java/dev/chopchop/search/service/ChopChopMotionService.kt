@@ -21,7 +21,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -309,9 +308,6 @@ class ChopChopMotionService :
             return
         }
 
-        val nowMs = SystemClock.elapsedRealtime()
-        if (nowMs - lastLaunchMs < LAUNCH_COOLDOWN_MS) return
-
         if (OverlayActivity.isVisible) {
             doubleChopDetector.reset()
             wristTwistDetector.reset()
@@ -326,7 +322,6 @@ class ChopChopMotionService :
             return
         }
 
-        lastLaunchMs = nowMs
         triggerHapticFeedback()
 
         val overlayIntent =
@@ -397,10 +392,6 @@ class ChopChopMotionService :
     companion object {
         const val CHANNEL_ID = "chopchop_motion_channel"
         const val NOTIFICATION_ID = 1001
-        private const val LAUNCH_COOLDOWN_MS = 1_500L
-
-        @Volatile
-        private var lastLaunchMs = -LAUNCH_COOLDOWN_MS
 
         private var practiceTriggerCounter = 0
 
