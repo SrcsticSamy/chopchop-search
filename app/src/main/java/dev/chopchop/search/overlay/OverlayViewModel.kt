@@ -95,7 +95,7 @@ class OverlayViewModel(
 
     private val _dismissEvent =
         MutableSharedFlow<Unit>(
-            replay = 1,
+            replay = 0,
             extraBufferCapacity = 1,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )

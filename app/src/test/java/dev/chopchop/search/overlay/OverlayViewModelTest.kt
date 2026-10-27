@@ -251,7 +251,12 @@ class OverlayViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private var dismissCount = 0
+
     private fun TestScope.subscribeUiState() {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.dismissEvent.collect { dismissCount++ }
+        }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()
         }
@@ -447,7 +452,7 @@ class OverlayViewModelTest {
 
             assertEquals(1, contactRepository.dialedContacts.size)
             assertEquals(contact, contactRepository.dialedContacts[0])
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -462,7 +467,7 @@ class OverlayViewModelTest {
 
             assertEquals(1, contactRepository.messagedContacts.size)
             assertEquals(contact, contactRepository.messagedContacts[0])
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -477,7 +482,7 @@ class OverlayViewModelTest {
 
             assertEquals(1, fileRepository.openedFiles.size)
             assertEquals(file, fileRepository.openedFiles[0])
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -506,7 +511,7 @@ class OverlayViewModelTest {
             assertEquals("Chrome", appRepository.launchedApps[0].label)
 
             // Verify dismissal event was emitted
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -524,7 +529,7 @@ class OverlayViewModelTest {
 
             assertEquals(1, appRepository.launchedApps.size)
             assertEquals("Google Chrome", appRepository.launchedApps[0].label)
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -542,7 +547,7 @@ class OverlayViewModelTest {
             assertEquals(0, appRepository.launchedApps.size)
             assertEquals(1, contactRepository.dialedContacts.size)
             assertEquals("Alice Smith", contactRepository.dialedContacts[0].displayName)
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -561,7 +566,7 @@ class OverlayViewModelTest {
             assertEquals(0, contactRepository.dialedContacts.size)
             assertEquals(1, fileRepository.openedFiles.size)
             assertEquals("Resume.pdf", fileRepository.openedFiles[0].displayName)
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
@@ -576,7 +581,7 @@ class OverlayViewModelTest {
 
             assertEquals(1, appRepository.launchedApps.size)
             assertEquals(targetApp, appRepository.launchedApps[0])
-            assertEquals(1, viewModel.dismissEvent.replayCache.size)
+            assertEquals(1, dismissCount)
         }
 
     @Test
