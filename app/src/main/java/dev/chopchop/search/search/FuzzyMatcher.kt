@@ -45,6 +45,14 @@ object FuzzyMatcher {
         } else if (candidate.startsWith(q, ignoreCase = true)) {
             tier = MatchTier.EXACT_OR_PREFIX
             matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 400).toInt()
+        } else if (
+            candidate
+                .split(Regex("[\\s\\-_]+"))
+                .any { it.isNotEmpty() && it.startsWith(q, ignoreCase = true) }
+        ) {
+            // Word-start prefix (e.g. "chr" -> "Google Chrome"); slightly below a whole-string prefix.
+            tier = MatchTier.EXACT_OR_PREFIX
+            matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 300).toInt()
         }
 
         // Tier 2: ACRONYM
