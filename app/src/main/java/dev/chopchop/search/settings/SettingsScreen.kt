@@ -1,6 +1,9 @@
 package dev.chopchop.search.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,47 +21,46 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.service.PracticeTriggerEvent
+import dev.chopchop.search.theme.ChopChopTheme
+import java.util.Locale
+
+private val NothingRed = Color(0xFFD71921)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,11 +70,11 @@ fun SettingsScreen(
     onSensitivityChanged: (GestureSensitivity) -> Unit,
     onCategoryToggled: (SearchCategory, Boolean) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
-    onDynamicColorToggled: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onDynamicColorToggled: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     isServiceRunning: Boolean = false,
     onToggleService: (Boolean) -> Unit = {},
-    onRequestOverlayPermission: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onRequestOverlayPermission: () -> Unit = {},
     onOpenOverlay: () -> Unit = {},
     onOpenOnboarding: () -> Unit = {},
     degradationWarnings: List<String> = emptyList(),
@@ -86,59 +88,60 @@ fun SettingsScreen(
     onStartCsvRecording: () -> Unit = {},
     onStopAndShareCsv: () -> Unit = {},
 ) {
-    var devModeTapCount by remember { mutableIntStateOf(0) }
-    val isDeveloperMode = devModeTapCount >= 7
+    var devTapCount by rememberSaveable { mutableIntStateOf(0) }
+    var isDeveloperUnlocked by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "ChopChop Settings",
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                actions = {
-                    TextButton(onClick = onOpenOnboarding) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Setup Wizard",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Setup Wizard")
-                    }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         LazyColumn(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 1. Top Editorial Header
             item {
-                ServiceHeroCard(
-                    isServiceRunning = isServiceRunning,
-                    onToggleService = onToggleService,
-                    degradationWarnings = degradationWarnings,
-                    onRequestOverlayPermission = onRequestOverlayPermission,
-                    onOpenOverlay = onOpenOverlay,
+                TopEditorialHeader(
                     onOpenOnboarding = onOpenOnboarding,
                 )
             }
 
+            // 2. Missing Permissions Pill Banner (if any)
+            if (degradationWarnings.isNotEmpty()) {
+                item {
+                    DegradationPillBanner(
+                        warnings = degradationWarnings,
+                        onFixClicked = onOpenOnboarding,
+                    )
+                }
+            }
+
+            // 3. Bento Row 1: Asymmetric 2-Column Hero Grid
             item {
-                MotionAndSensitivityCard(
+                BentoHeroRow(
+                    isServiceRunning = isServiceRunning,
+                    onToggleService = onToggleService,
+                    onOpenOverlay = onOpenOverlay,
+                    themeMode = uiState.userSettings.themeMode,
+                    onThemeModeSelected = onThemeModeSelected,
+                )
+            }
+
+            // 4. Bento Row 2: Search Index 3-Up Quick-Settings Pill Row
+            item {
+                SearchIndexBentoRow(
+                    enabledCategories = uiState.userSettings.enabledCategories,
+                    onCategoryToggled = onCategoryToggled,
+                )
+            }
+
+            // 5. Bento Row 3: Gesture & Sensitivity Module
+            item {
+                GestureAndSensitivityBento(
                     selectedGesture = uiState.userSettings.selectedGesture,
                     selectedSensitivity = uiState.userSettings.sensitivity,
                     onGestureSelected = onGestureSelected,
@@ -146,8 +149,9 @@ fun SettingsScreen(
                 )
             }
 
+            // 6. Bento Row 4: Sensor Lab / Practice & Diagnostics
             item {
-                PracticeCard(
+                SensorLabBento(
                     gestureType = uiState.userSettings.selectedGesture,
                     sensitivity = uiState.userSettings.sensitivity,
                     isPracticeMode = isPracticeMode,
@@ -155,7 +159,7 @@ fun SettingsScreen(
                     lastPracticeTrigger = lastPracticeTrigger,
                     onTogglePracticeMode = onTogglePracticeMode,
                     onSimulatePracticeTrigger = onSimulatePracticeTrigger,
-                    isDeveloperMode = isDeveloperMode,
+                    isDeveloperUnlocked = isDeveloperUnlocked,
                     isRecordingCsv = isRecordingCsv,
                     recordedSampleCount = recordedSampleCount,
                     onStartCsvRecording = onStartCsvRecording,
@@ -163,21 +167,19 @@ fun SettingsScreen(
                 )
             }
 
+            // 7. Minimalist Footer
             item {
-                SearchAndAppearanceCard(
-                    enabledCategories = uiState.userSettings.enabledCategories,
-                    themeMode = uiState.userSettings.themeMode,
-                    dynamicColor = uiState.userSettings.dynamicColor,
-                    onCategoryToggled = onCategoryToggled,
-                    onThemeModeSelected = onThemeModeSelected,
-                    onDynamicColorToggled = onDynamicColorToggled,
-                )
-            }
-
-            item {
-                AppInfoFooter(
+                NothingFooter(
+                    isDeveloperUnlocked = isDeveloperUnlocked,
                     recordedSampleCount = recordedSampleCount,
-                    onTap = { devModeTapCount++ },
+                    onFooterTapped = {
+                        if (!isDeveloperUnlocked) {
+                            devTapCount++
+                            if (devTapCount >= 7) {
+                                isDeveloperUnlocked = true
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -185,282 +187,621 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ServiceHeroCard(
+private fun TopEditorialHeader(
+    onOpenOnboarding: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DotMatrixHeaderGlyph()
+                Text(
+                    text = "NOTHING UTILITY",
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "ChopChop",
+                style =
+                    MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.SansSerif,
+                        letterSpacing = (-1.0).sp,
+                    ),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+
+        Surface(
+            onClick = onOpenOnboarding,
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(NothingRed),
+                )
+                Text(
+                    text = "Setup",
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DegradationPillBanner(
+    warnings: List<String>,
+    onFixClicked: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(NothingRed),
+                )
+                Text(
+                    text = warnings.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Surface(
+                onClick = onFixClicked,
+                shape = RoundedCornerShape(50),
+                color = NothingRed,
+            ) {
+                Text(
+                    text = "Fix",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoHeroRow(
     isServiceRunning: Boolean,
     onToggleService: (Boolean) -> Unit,
-    degradationWarnings: List<String>,
-    onRequestOverlayPermission: () -> Unit,
     onOpenOverlay: () -> Unit,
-    onOpenOnboarding: () -> Unit = {},
+    themeMode: ThemeMode,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Left Tile: Master Motion Engine (Hero Tile)
+        val heroBgColor by animateColorAsState(
+            targetValue = if (isServiceRunning) NothingRed else MaterialTheme.colorScheme.surface,
+            animationSpec = tween(durationMillis = 250),
+            label = "heroBgColor",
+        )
+        val heroContentColor by animateColorAsState(
+            targetValue = if (isServiceRunning) Color.White else MaterialTheme.colorScheme.onSurface,
+            animationSpec = tween(durationMillis = 250),
+            label = "heroContentColor",
+        )
+
+        Surface(
+            modifier =
+                Modifier
+                    .weight(1.15f)
+                    .height(168.dp)
+                    .semantics { role = Role.Switch }
+                    .clickable { onToggleService(!isServiceRunning) },
+            shape = RoundedCornerShape(28.dp),
+            color = heroBgColor,
+            contentColor = heroContentColor,
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(18.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isServiceRunning) {
+                                        Color.White.copy(alpha = 0.22f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.size(20.dp)) {
+                            val dotRadius = 2.2.dp.toPx()
+                            val glyphColor = if (isServiceRunning) Color.White else heroContentColor
+                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.22f, size.height * 0.5f))
+                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.5f, size.height * 0.32f))
+                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.78f, size.height * 0.5f))
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color =
+                            if (isServiceRunning) {
+                                Color.White.copy(alpha = 0.22f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                    ) {
+                        Text(
+                            text = if (isServiceRunning) "ACTIVE" else "STANDBY",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.5.sp,
+                                ),
+                            color = if (isServiceRunning) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Column {
+                    Text(
+                        text = "Motion Engine",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = heroContentColor,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isServiceRunning) "Listening · 0% idle" else "Tap to activate",
+                        fontSize = 12.sp,
+                        color =
+                            if (isServiceRunning) {
+                                Color.White.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
+            }
+        }
+
+        // Right Column: Search Overlay & Theme Cycle Tiles
+        Column(
+            modifier =
+                Modifier
+                    .weight(0.85f)
+                    .height(168.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Top-Right: Quick Search Launcher
+            Surface(
+                onClick = onOpenOverlay,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Search",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Open overlay ↗",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // Bottom-Right: Tap-to-Cycle Appearance Tile
+            Surface(
+                onClick = {
+                    val nextMode =
+                        when (themeMode) {
+                            ThemeMode.SYSTEM -> ThemeMode.DARK
+                            ThemeMode.DARK -> ThemeMode.LIGHT
+                            ThemeMode.LIGHT -> ThemeMode.SYSTEM
+                        }
+                    onThemeModeSelected(nextMode)
+                },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Theme",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(NothingRed),
+                        )
+                        Text(
+                            text = themeMode.label,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchIndexBentoRow(
+    enabledCategories: Set<SearchCategory>,
+    onCategoryToggled: (SearchCategory, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Search Index",
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val categories =
+                listOf(
+                    SearchCategory.APPS to "Apps",
+                    SearchCategory.CONTACTS to "Contacts",
+                    SearchCategory.FILES to "Files",
+                )
+
+            categories.forEach { (cat, title) ->
+                val isChecked = enabledCategories.contains(cat)
+                Surface(
+                    onClick = { onCategoryToggled(cat, !isChecked) },
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .semantics { role = Role.Switch },
+                    shape = RoundedCornerShape(22.dp),
+                    color =
+                        if (isChecked) {
+                            MaterialTheme.colorScheme.surface
+                        } else {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                        },
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isChecked) NothingRed else MaterialTheme.colorScheme.outline),
+                        )
+                        Column {
+                            Text(
+                                text = title,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isChecked) "On" else "Off",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GestureAndSensitivityBento(
+    selectedGesture: GestureType,
+    selectedSensitivity: GestureSensitivity,
+    onGestureSelected: (GestureType) -> Unit,
+    onSensitivityChanged: (GestureSensitivity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val thresholdDisplay =
+        when (selectedGesture) {
+            GestureType.DOUBLE_CHOP ->
+                when (selectedSensitivity) {
+                    GestureSensitivity.LOW -> "16.0 m/s²"
+                    GestureSensitivity.MEDIUM -> "11.5 m/s²"
+                    GestureSensitivity.HIGH -> "8.0 m/s²"
+                }
+            GestureType.DOUBLE_WRIST_TWIST ->
+                when (selectedSensitivity) {
+                    GestureSensitivity.LOW -> "8.5 rad/s"
+                    GestureSensitivity.MEDIUM -> "6.5 rad/s"
+                    GestureSensitivity.HIGH -> "4.8 rad/s"
+                }
+        }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isServiceRunning) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outline
-                                    },
-                                ),
-                    )
-                    Column {
-                        Text(
-                            text = if (isServiceRunning) "Gesture Service Active" else "Gesture Service Stopped",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text =
-                                if (isServiceRunning) {
-                                    "Listening in background for gestures"
-                                } else {
-                                    "Enable to trigger search by gesture"
-                                },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Switch(
-                    checked = isServiceRunning,
-                    onCheckedChange = onToggleService,
-                )
-            }
-
-            if (degradationWarnings.isNotEmpty()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = "Degradation Warning",
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "Background Optimization Needed",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
-                        degradationWarnings.forEach { warning ->
-                            Text(
-                                text = "• $warning",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
-                        TextButton(
-                            onClick = onOpenOnboarding,
-                            modifier = Modifier.align(Alignment.End),
-                        ) {
-                            Text(
-                                text = "Grant Permissions",
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                OutlinedButton(
-                    onClick = onOpenOverlay,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Test Overlay",
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Test Search Overlay")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MotionAndSensitivityCard(
-    selectedGesture: GestureType,
-    selectedSensitivity: GestureSensitivity,
-    onGestureSelected: (GestureType) -> Unit,
-    onSensitivityChanged: (GestureSensitivity) -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = "Motion & Detection",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Trigger Gesture",
-                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = thresholdDisplay,
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = selectedGesture == GestureType.DOUBLE_CHOP,
-                        onClick = { onGestureSelected(GestureType.DOUBLE_CHOP) },
-                        label = { Text("Double Chop") },
-                        leadingIcon =
-                            if (selectedGesture == GestureType.DOUBLE_CHOP) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
+            }
+
+            // 2-Column Gesture Visual Switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val gestures =
+                    listOf(
+                        GestureType.DOUBLE_CHOP to Pair("Double Chop", "Two crisp downward chops"),
+                        GestureType.DOUBLE_WRIST_TWIST to Pair("Wrist Twist", "Two quick wrist rotations"),
+                    )
+
+                gestures.forEach { (gesture, info) ->
+                    val isSelected = selectedGesture == gesture
+                    val (title, desc) = info
+
+                    Surface(
+                        onClick = { onGestureSelected(gesture) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        contentColor =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.surface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = title,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (isSelected) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(NothingRed),
                                     )
                                 }
-                            } else {
-                                null
-                            },
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilterChip(
-                        selected = selectedGesture == GestureType.DOUBLE_WRIST_TWIST,
-                        onClick = { onGestureSelected(GestureType.DOUBLE_WRIST_TWIST) },
-                        label = { Text("Wrist Twist") },
-                        leadingIcon =
-                            if (selectedGesture == GestureType.DOUBLE_WRIST_TWIST) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        modifier = Modifier.weight(1f),
-                    )
+                            }
+                            Text(
+                                text = desc,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider()
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val currentSliderValue =
-                    when (selectedSensitivity) {
-                        GestureSensitivity.LOW -> 0f
-                        GestureSensitivity.MEDIUM -> 1f
-                        GestureSensitivity.HIGH -> 2f
-                    }
-                var dragValue by remember(selectedSensitivity) {
-                    mutableFloatStateOf(currentSliderValue)
-                }
-
+            // Integrated Capsule Sensitivity Track (Nothing OS Brightness-Slider Style)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = "Sensitivity",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text =
-                            when (dragValue.toInt().coerceIn(0, 2)) {
-                                0 -> "Low"
-                                1 -> "Medium (Recommended)"
-                                else -> "High"
-                            },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                    val sensitivities =
+                        listOf(
+                            GestureSensitivity.LOW to "Low",
+                            GestureSensitivity.MEDIUM to "Medium",
+                            GestureSensitivity.HIGH to "High",
+                        )
 
-                Slider(
-                    value = dragValue,
-                    onValueChange = { dragValue = it },
-                    onValueChangeFinished = {
-                        val sensitivity =
-                            when (dragValue.toInt().coerceIn(0, 2)) {
-                                0 -> GestureSensitivity.LOW
-                                1 -> GestureSensitivity.MEDIUM
-                                else -> GestureSensitivity.HIGH
+                    sensitivities.forEach { (sens, label) ->
+                        val isCurrent = selectedSensitivity == sens
+                        Surface(
+                            onClick = { onSensitivityChanged(sens) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color =
+                                if (isCurrent) {
+                                    MaterialTheme.colorScheme.surface
+                                } else {
+                                    Color.Transparent
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (isCurrent) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(NothingRed),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                }
+                                Text(
+                                    text = label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    color =
+                                        if (isCurrent) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
                             }
-                        onSensitivityChanged(sensitivity)
-                    },
-                    valueRange = 0f..2f,
-                    steps = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Low (Firm)", style = MaterialTheme.typography.bodySmall)
-                    Text("Medium", style = MaterialTheme.typography.bodySmall)
-                    Text("High (Light)", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
@@ -468,7 +809,7 @@ private fun MotionAndSensitivityCard(
 }
 
 @Composable
-private fun PracticeCard(
+private fun SensorLabBento(
     gestureType: GestureType,
     sensitivity: GestureSensitivity,
     isPracticeMode: Boolean,
@@ -476,11 +817,12 @@ private fun PracticeCard(
     lastPracticeTrigger: PracticeTriggerEvent?,
     onTogglePracticeMode: (Boolean) -> Unit,
     onSimulatePracticeTrigger: () -> Unit,
-    isDeveloperMode: Boolean = false,
+    isDeveloperUnlocked: Boolean,
     isRecordingCsv: Boolean,
     recordedSampleCount: Int,
     onStartCsvRecording: () -> Unit,
     onStopAndShareCsv: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val targetThreshold =
         when (gestureType) {
@@ -497,142 +839,173 @@ private fun PracticeCard(
                     GestureSensitivity.HIGH -> 4.8f
                 }
         }
+    val unitLabel = if (gestureType == GestureType.DOUBLE_CHOP) "m/s²" else "rad/s"
+    val progress = (livePracticeReading / targetThreshold).coerceIn(0f, 1f)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        text = "Practice & Diagnostics",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(if (isPracticeMode) NothingRed else MaterialTheme.colorScheme.outline),
                     )
-                    Text(
-                        text = "Test motion detection in real time",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column {
+                        Text(
+                            text = "Sensor Lab",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text(
+                            text = "Test chop & twist without opening overlay",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Switch(
                     checked = isPracticeMode,
                     onCheckedChange = onTogglePracticeMode,
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = NothingRed,
+                        ),
                 )
             }
 
             AnimatedVisibility(visible = isPracticeMode) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    HorizontalDivider()
+                    // 24-Column × 3-Row Canvas Dot-Matrix Visualizer
+                    DotMatrixVisualizer(
+                        progress = progress,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
 
+                    // Readout & Trigger Status
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Live Peak Reading",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = "${"%.1f".format(livePracticeReading)} / ${"%.1f".format(targetThreshold)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    val progress = (livePracticeReading / targetThreshold).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                    )
-
-                    lastPracticeTrigger?.let { trigger ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            text = String.format(Locale.US, "%.1f %s", livePracticeReading, unitLabel),
+                            style =
+                                MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
                                 ),
-                        ) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+
+                        if (lastPracticeTrigger != null) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = NothingRed.copy(alpha = 0.15f),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Triggered",
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                    Text(
-                                        text = "Gesture Detected!",
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                }
                                 Text(
-                                    text = "Peak: ${"%.1f".format(trigger.peakValue)}",
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    text = "Triggered!",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = NothingRed,
+                                        ),
                                 )
                             }
+                        } else {
+                            Text(
+                                text = "Ready",
+                                style =
+                                    MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                            )
                         }
                     }
 
+                    // Action Pill Buttons Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         OutlinedButton(
                             onClick = onSimulatePracticeTrigger,
                             modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(50),
                         ) {
-                            Text("Simulate Gesture")
+                            Text(
+                                text = "Simulate Trigger",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
                         }
-                        if (isDeveloperMode || isRecordingCsv) {
+
+                        if (isDeveloperUnlocked) {
                             if (!isRecordingCsv) {
                                 Button(
                                     onClick = onStartCsvRecording,
                                     modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(50),
+                                    colors =
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = NothingRed,
+                                            contentColor = Color.White,
+                                        ),
                                 ) {
-                                    Text("Record CSV")
+                                    Text(
+                                        text = "Record CSV",
+                                        style =
+                                            MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                    )
                                 }
                             } else {
                                 Button(
                                     onClick = onStopAndShareCsv,
                                     modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(50),
                                     colors =
                                         ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.error,
+                                            containerColor = NothingRed,
+                                            contentColor = Color.White,
                                         ),
                                 ) {
-                                    Text("Stop & Share ($recordedSampleCount)")
+                                    Text(
+                                        text = "Stop ($recordedSampleCount)",
+                                        style =
+                                            MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                    )
                                 }
                             }
                         }
@@ -644,108 +1017,42 @@ private fun PracticeCard(
 }
 
 @Composable
-private fun SearchAndAppearanceCard(
-    enabledCategories: Set<SearchCategory>,
-    themeMode: ThemeMode,
-    dynamicColor: Boolean,
-    onCategoryToggled: (SearchCategory, Boolean) -> Unit,
-    onThemeModeSelected: (ThemeMode) -> Unit,
-    onDynamicColorToggled: (Boolean) -> Unit,
+private fun DotMatrixVisualizer(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    activeColor: Color = MaterialTheme.colorScheme.onSurface,
+    inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    accentRed: Color = NothingRed,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+    Canvas(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(28.dp),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = "Search & Appearance",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+        val cols = 24
+        val rows = 3
+        val dotRadius = 2.8.dp.toPx()
+        val totalActiveCols = (progress * cols).toInt().coerceIn(0, cols)
+        val colSpacing = (size.width - 2 * dotRadius) / (cols - 1).coerceAtLeast(1)
+        val rowSpacing = (size.height - 2 * dotRadius) / (rows - 1).coerceAtLeast(1)
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Enabled Search Categories",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SearchCategory.entries.forEach { category ->
-                    val isChecked = enabledCategories.contains(category)
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text =
-                                category.name
-                                    .replace('_', ' ')
-                                    .lowercase()
-                                    .replaceFirstChar { it.uppercase() },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Switch(
-                            checked = isChecked,
-                            onCheckedChange = { onCategoryToggled(category, it) },
-                        )
-                    }
+        for (c in 0 until cols) {
+            val isColActive = c < totalActiveCols
+            val isPeakZone = c >= (cols - 5)
+            val dotColor =
+                when {
+                    !isColActive -> inactiveColor
+                    isPeakZone -> accentRed
+                    else -> activeColor
                 }
-            }
-
-            HorizontalDivider()
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Theme Mode",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = themeMode == mode,
-                            onClick = { onThemeModeSelected(mode) },
-                            label = {
-                                Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Dynamic Color",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "Use Material You wallpaper colors (Android 12+)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = dynamicColor,
-                    onCheckedChange = onDynamicColorToggled,
+            for (r in 0 until rows) {
+                val cx = dotRadius + c * colSpacing
+                val cy = dotRadius + r * rowSpacing
+                drawCircle(
+                    color = dotColor,
+                    radius = dotRadius,
+                    center = Offset(cx, cy),
                 )
             }
         }
@@ -753,35 +1060,77 @@ private fun SearchAndAppearanceCard(
 }
 
 @Composable
-private fun AppInfoFooter(
+private fun DotMatrixHeaderGlyph(
+    modifier: Modifier = Modifier,
+    activeColor: Color = MaterialTheme.colorScheme.onSurface,
+    inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+) {
+    Canvas(modifier = modifier.size(16.dp)) {
+        val rows = 5
+        val cols = 5
+        val dotRadius = 1.3.dp.toPx()
+        val colSpacing = (size.width - 2 * dotRadius) / (cols - 1)
+        val rowSpacing = (size.height - 2 * dotRadius) / (rows - 1)
+
+        // 5x5 iconic glyph: top & bottom bars with open center
+        val pattern =
+            arrayOf(
+                intArrayOf(0, 1, 1, 1, 0),
+                intArrayOf(1, 0, 0, 0, 1),
+                intArrayOf(1, 0, 0, 0, 0),
+                intArrayOf(1, 0, 0, 0, 1),
+                intArrayOf(0, 1, 1, 1, 0),
+            )
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val isActive = pattern[r][c] == 1
+                drawCircle(
+                    color = if (isActive) activeColor else inactiveColor.copy(alpha = 0.35f),
+                    radius = dotRadius,
+                    center = Offset(dotRadius + c * colSpacing, dotRadius + r * rowSpacing),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NothingFooter(
+    isDeveloperUnlocked: Boolean,
     recordedSampleCount: Int,
-    onTap: () -> Unit = {},
+    onFooterTapped: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .clickable(onClick = onTap)
-                .padding(vertical = 12.dp),
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onFooterTapped)
+                .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (isDeveloperUnlocked) {
+            Text(
+                text = "DEV TELEMETRY UNLOCKED · SAMPLES: $recordedSampleCount",
+                style =
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    ),
+                color = NothingRed,
+            )
+        }
         Text(
-            text = "Recorded samples: $recordedSampleCount",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = "Privacy Guarantee: 0% network usage. Zero INTERNET permission.",
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            text = "ChopChop · Nothing OS Edition",
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             textAlign = TextAlign.Center,
-        )
-        Text(
-            text = "ChopChop Search • 100% on-device private index",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.outline,
         )
     }
 }
@@ -789,12 +1138,14 @@ private fun AppInfoFooter(
 @Preview(showBackground = true)
 @Composable
 private fun SettingsScreenPreview() {
-    SettingsScreen(
-        uiState = SettingsUiState(),
-        onGestureSelected = {},
-        onSensitivityChanged = {},
-        onCategoryToggled = { _, _ -> },
-        onThemeModeSelected = {},
-        onDynamicColorToggled = {},
-    )
+    ChopChopTheme {
+        SettingsScreen(
+            uiState = SettingsUiState(),
+            onGestureSelected = {},
+            onSensitivityChanged = {},
+            onCategoryToggled = { _, _ -> },
+            onThemeModeSelected = {},
+            onDynamicColorToggled = {},
+        )
+    }
 }

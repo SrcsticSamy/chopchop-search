@@ -2,30 +2,94 @@ package dev.chopchop.search.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Scheme Colors
-val PrimaryLight = Color(0xFF6750A4)
-val OnPrimaryLight = Color(0xFFFFFFFF)
-val PrimaryContainerLight = Color(0xFFEADDFF)
-val OnPrimaryContainerLight = Color(0xFF21005D)
-val SecondaryLight = Color(0xFF625B71)
-val OnSecondaryLight = Color(0xFFFFFFFF)
-val BackgroundLight = Color(0xFFFEF7FF)
-val OnBackgroundLight = Color(0xFF1D1B20)
-val SurfaceLight = Color(0xFFFEF7FF)
-val OnSurfaceLight = Color(0xFF1D1B20)
-val SurfaceVariantLight = Color(0xFFE7E0EC)
-val OnSurfaceVariantLight = Color(0xFF49454F)
+// ============================================================================
+// Nothing OS 5.0 Core Design System Tokens
+// Aesthetic: Bento Architecture × Dot-Matrix Minimalist
+// Accent: Nothing Signal Red (#D71921)
+// ============================================================================
 
-// Dark Scheme Colors
-val PrimaryDark = Color(0xFFD0BCFF)
-val OnPrimaryDark = Color(0xFF381E72)
-val PrimaryContainerDark = Color(0xFF4F378B)
-val OnPrimaryContainerDark = Color(0xFFEADDFF)
-val SecondaryDark = Color(0xFFCCC2DC)
-val OnSecondaryDark = Color(0xFF332D41)
-val BackgroundDark = Color(0xFF141218)
-val OnBackgroundDark = Color(0xFFE6E0E9)
-val SurfaceDark = Color(0xFF141218)
-val OnSurfaceDark = Color(0xFFE6E0E9)
-val SurfaceVariantDark = Color(0xFF49454F)
-val OnSurfaceVariantDark = Color(0xFFCAC4D0)
+val NothingRed = Color(0xFFD71921)
+val NothingBlack = Color(0xFF000000)
+val NothingDarkTile = Color(0xFF16171A)
+val NothingDarkPill = Color(0xFF222328)
+val NothingLightBg = Color(0xFFF2F2F4)
+val NothingLightTile = Color(0xFFFFFFFF)
+val NothingLightPill = Color(0xFFE6E7EB)
+
+// Dark Scheme Tokens (OLED Black & Bento Graphite)
+val DarkBackground = Color(0xFF000000)
+val DarkSurface = Color(0xFF16171A)
+val DarkSurfaceVariant = Color(0xFF222328)
+val DarkBorder = Color(0xFF26282E)
+val DarkTextPrimary = Color(0xFFF5F5F7)
+val DarkTextSecondary = Color(0xFF8A8D93)
+
+// Light Scheme Tokens (Warm White & Soft Stone)
+val LightBackground = Color(0xFFF2F2F4)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFE6E7EB)
+val LightBorder = Color(0xFFD8D9DE)
+val LightTextPrimary = Color(0xFF111214)
+val LightTextSecondary = Color(0xFF686B70)
+
+// Exported functional accents & compatibility mappings
+val BraunOrange = NothingRed
+val BraunOrangeLight = Color(0xFFFF4D55)
+val SignalBlue = Color(0xFFF5F5F7)
+val KleinCobalt = SignalBlue
+val KleinCobaltLight = Color(0xFFD0D3DC)
+val LedGreen = Color(0xFF28C840)
+val SignalEmerald = LedGreen
+val IndustrialAmber = NothingRed
+
+// Material 3 Theme Color Mappings — Light Scheme
+val PrimaryLight = NothingRed
+val OnPrimaryLight = Color(0xFFFFFFFF)
+val PrimaryContainerLight = Color(0xFFFDE8E9)
+val OnPrimaryContainerLight = Color(0xFF5C0A0E)
+
+val SecondaryLight = LightTextPrimary
+val OnSecondaryLight = Color(0xFFFFFFFF)
+val SecondaryContainerLight = LightSurfaceVariant
+val OnSecondaryContainerLight = LightTextPrimary
+
+val TertiaryLight = Color(0xFF42444A)
+val OnTertiaryLight = Color(0xFFFFFFFF)
+val TertiaryContainerLight = Color(0xFFE1E2E7)
+val OnTertiaryContainerLight = Color(0xFF181A1D)
+
+val BackgroundLight = LightBackground
+val OnBackgroundLight = LightTextPrimary
+val SurfaceLight = LightSurface
+val OnSurfaceLight = LightTextPrimary
+val SurfaceContainerHighLight = Color(0xFFFAFAFB)
+val SurfaceVariantLight = LightSurfaceVariant
+val OnSurfaceVariantLight = LightTextSecondary
+val OutlineLight = LightBorder
+val OutlineVariantLight = Color(0xFFE2E3E8)
+
+// Material 3 Theme Color Mappings — Dark Scheme
+val PrimaryDark = NothingRed
+val OnPrimaryDark = Color(0xFFFFFFFF)
+val PrimaryContainerDark = Color(0xFF38080A)
+val OnPrimaryContainerDark = Color(0xFFFFB3B6)
+
+val SecondaryDark = DarkTextPrimary
+val OnSecondaryDark = Color(0xFF000000)
+val SecondaryContainerDark = DarkSurfaceVariant
+val OnSecondaryContainerDark = DarkTextPrimary
+
+val TertiaryDark = Color(0xFFC4C6CC)
+val OnTertiaryDark = Color(0xFF16171A)
+val TertiaryContainerDark = Color(0xFF272930)
+val OnTertiaryContainerDark = Color(0xFFE4E5EB)
+
+val BackgroundDark = DarkBackground
+val OnBackgroundDark = DarkTextPrimary
+val SurfaceDark = DarkSurface
+val OnSurfaceDark = DarkTextPrimary
+val SurfaceContainerHighDark = Color(0xFF18191E)
+val SurfaceVariantDark = DarkSurfaceVariant
+val OnSurfaceVariantDark = DarkTextSecondary
+val OutlineDark = DarkBorder
+val OutlineVariantDark = Color(0xFF1A1B20)

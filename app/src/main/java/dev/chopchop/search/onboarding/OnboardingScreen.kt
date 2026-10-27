@@ -2,6 +2,7 @@ package dev.chopchop.search.onboarding
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +15,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -38,9 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chopchop.search.theme.ChopChopTheme
+
+private val NothingRed = Color(0xFFD71921)
+private val NothingEmerald = Color(0xFF00C853)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,32 +68,62 @@ fun OnboardingScreen(
     val scrollState = rememberScrollState()
 
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.background,
             ) {
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(16.dp),
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
-                    Button(
-                        onClick = onFinishOnboarding,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text =
-                                if (permissionStatus.requiredGranted) {
-                                    "Finish Setup & Start ChopChop"
-                                } else {
-                                    "Continue to Settings (Skip for Now)"
-                                },
-                        )
+                    if (permissionStatus.requiredGranted) {
+                        Button(
+                            onClick = onFinishOnboarding,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = NothingRed,
+                                    contentColor = Color.White,
+                                ),
+                        ) {
+                            Text(
+                                text = "Complete Setup",
+                                style =
+                                    MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                    ),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = onFinishOnboarding,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                        ) {
+                            Text(
+                                text = "Skip for Now",
+                                style =
+                                    MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                    ),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -97,65 +135,103 @@ fun OnboardingScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header & Progress Pill Bar
-            Text(
-                text = "Welcome to ChopChop Search",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+            // Top Progress Row & Step Dots
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val stepsGranted =
+                        listOf(
+                            permissionStatus.hasOverlayPermission,
+                            permissionStatus.hasNotificationPermission,
+                            permissionStatus.isIgnoringBatteryOptimizations,
+                            permissionStatus.hasContactsPermission,
+                            permissionStatus.hasAllFilesPermission,
+                        )
+
+                    stepsGranted.forEach { granted ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (granted) NothingRed else MaterialTheme.colorScheme.surfaceVariant,
+                                    ),
+                        )
+                    }
+                }
+
+                Text(
+                    text = "0${permissionStatus.grantedCount} / 0${permissionStatus.totalCount}",
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Clean Editorial Header
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Setup ChopChop",
+                    style =
+                        MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = (-0.5).sp,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Configure essential permissions for gesture detection and instant search overlay.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // Step 1: Overlay
+            PermissionSquircleTile(
+                title = "Display Over Other Apps",
+                description = "Allows the search command bar to float immediately above any running app.",
+                isGranted = permissionStatus.hasOverlayPermission,
+                isRequired = true,
+                actionLabel = "Allow Overlay Access",
+                onAction = onRequestOverlayPermission,
             )
 
-            Text(
-                text = "Grant permissions below. Optional permissions can be skipped with graceful fallback.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Step 2: Foreground Notification
+            PermissionSquircleTile(
+                title = "Foreground Service Notification",
+                description = "Keeps the 0% standby motion sensor engine active while device is unlocked.",
+                isGranted = permissionStatus.hasNotificationPermission,
+                isRequired = true,
+                actionLabel = "Allow Notification",
+                onAction = onRequestNotificationPermission,
             )
 
-            Card(
+            // Step 3: Unrestricted Battery & OEM Guide
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    ),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "${permissionStatus.grantedCount} of ${permissionStatus.totalCount} permissions configured",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    LinearProgressIndicator(
-                        progress = {
-                            if (permissionStatus.totalCount > 0) {
-                                permissionStatus.grantedCount.toFloat() / permissionStatus.totalCount.toFloat()
-                            } else {
-                                0f
-                            }
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(MaterialTheme.shapes.small),
-                    )
-                }
-            }
-
-            // Step 1 (Required): Display Over Other Apps
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
@@ -164,112 +240,22 @@ fun OnboardingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "1. Display Over Other Apps",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "Unrestricted Battery",
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        PermissionStatusBadge(
-                            isGranted = permissionStatus.hasOverlayPermission,
-                            grantedLabel = "Granted",
-                            unmetLabel = "Required",
-                        )
-                    }
-
-                    Text(
-                        text = "Allows the search pill to float above any app when triggered",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (!permissionStatus.hasOverlayPermission) {
-                        Button(
-                            onClick = onRequestOverlayPermission,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Grant Overlay Access")
-                        }
-                    }
-                }
-            }
-
-            // Step 2 (Required): Foreground Service Notification
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "2. Foreground Service Notification",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        PermissionStatusBadge(
-                            isGranted = permissionStatus.hasNotificationPermission,
-                            grantedLabel = "Granted",
-                            unmetLabel = "Required",
-                        )
-                    }
-
-                    Text(
-                        text = "Keeps the 0%-standby motion service warm in the background",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (!permissionStatus.hasNotificationPermission) {
-                        Button(
-                            onClick = onRequestNotificationPermission,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Allow Notification")
-                        }
-                    }
-                }
-            }
-
-            // Step 3 (Recommended): Unrestricted Battery & OEM Guide
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "3. Unrestricted Battery",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        PermissionStatusBadge(
+                        NothingStatusPill(
                             isGranted = permissionStatus.isIgnoringBatteryOptimizations,
                             grantedLabel = "Exempted",
-                            unmetLabel = "Recommended",
+                            pendingLabel = "Recommended",
+                            isRequired = false,
                         )
                     }
 
                     Text(
-                        text = "Prevents ${oemGuide.brand.displayName} from killing motion detection",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Prevents ${oemGuide.brand.displayName} from pausing background gesture detection.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
@@ -277,8 +263,17 @@ fun OnboardingScreen(
                         Button(
                             onClick = onRequestBatteryExemption,
                             modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.onSurface,
+                                    contentColor = MaterialTheme.colorScheme.surface,
+                                ),
                         ) {
-                            Text("Allow Unrestricted Battery")
+                            Text(
+                                text = "Allow Unrestricted Battery",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
                         }
                     }
 
@@ -287,11 +282,18 @@ fun OnboardingScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            if (showOemSteps) {
-                                "Hide ${oemGuide.brand.displayName} Steps"
-                            } else {
-                                "Show ${oemGuide.brand.displayName} Steps"
-                            },
+                            text =
+                                if (showOemSteps) {
+                                    "Hide ${oemGuide.brand.displayName} guide ▴"
+                                } else {
+                                    "View ${oemGuide.brand.displayName} guide ▾"
+                                },
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                ),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
 
@@ -303,10 +305,15 @@ fun OnboardingScreen(
                                     .padding(top = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                thickness = 0.5.dp,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = oemGuide.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = oemGuide.summary,
@@ -316,7 +323,7 @@ fun OnboardingScreen(
                             oemGuide.steps.forEach { step ->
                                 Text(
                                     text = step,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -324,103 +331,100 @@ fun OnboardingScreen(
                             OutlinedButton(
                                 onClick = onOpenAppBatterySettings,
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(50),
                             ) {
-                                Text("Open App Info")
+                                Text(
+                                    text = "Open App Info",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Step 4 (Optional): Contacts Search
-            ElevatedCard(
+            // Step 4: Contacts Search
+            PermissionSquircleTile(
+                title = "Contacts Search",
+                description = "Search contacts with instant Call & SMS buttons. If skipped, contacts are omitted.",
+                isGranted = permissionStatus.hasContactsPermission,
+                isRequired = false,
+                actionLabel = "Allow Contacts",
+                onAction = onRequestContactsPermission,
+            )
+
+            // Step 5: All Files Access
+            PermissionSquircleTile(
+                title = "All Files Access",
+                description = "Index documents and downloads. If skipped, search falls back to MediaStore files.",
+                isGranted = permissionStatus.hasAllFilesPermission,
+                isRequired = false,
+                actionLabel = "Allow All Files",
+                onAction = onRequestAllFilesPermission,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionSquircleTile(
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    isRequired: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "4. Contacts Search",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        PermissionStatusBadge(
-                            isGranted = permissionStatus.hasContactsPermission,
-                            grantedLabel = "Granted",
-                            unmetLabel = "Optional",
-                        )
-                    }
-
-                    Text(
-                        text = "Search contacts with instant Call & SMS buttons. If skipped, Contacts are omitted",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (!permissionStatus.hasContactsPermission) {
-                        Button(
-                            onClick = onRequestContactsPermission,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Allow Contacts")
-                        }
-                    }
-                }
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                NothingStatusPill(
+                    isGranted = isGranted,
+                    grantedLabel = "Granted",
+                    pendingLabel = if (isRequired) "Required" else "Optional",
+                    isRequired = isRequired,
+                )
             }
 
-            // Step 5 (Optional): All Files Access
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (!isGranted) {
+                Button(
+                    onClick = onAction,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(50),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = if (isRequired) NothingRed else MaterialTheme.colorScheme.onSurface,
+                            contentColor = if (isRequired) Color.White else MaterialTheme.colorScheme.surface,
+                        ),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "5. All Files Access",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        PermissionStatusBadge(
-                            isGranted = permissionStatus.hasAllFilesPermission,
-                            grantedLabel = "Granted",
-                            unmetLabel = "Optional",
-                        )
-                    }
-
                     Text(
-                        text = "Index PDFs, Downloads, and Documents. If skipped, falls back to MediaStore",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
-
-                    if (!permissionStatus.hasAllFilesPermission) {
-                        Button(
-                            onClick = onRequestAllFilesPermission,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Allow All Files")
-                        }
-                    }
                 }
             }
         }
@@ -428,24 +432,27 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun PermissionStatusBadge(
+private fun NothingStatusPill(
     isGranted: Boolean,
     grantedLabel: String,
-    unmetLabel: String,
+    pendingLabel: String,
+    isRequired: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = MaterialTheme.shapes.small,
+        shape = RoundedCornerShape(50),
         color =
             if (isGranted) {
-                MaterialTheme.colorScheme.primaryContainer
+                NothingEmerald.copy(alpha = 0.12f)
+            } else if (isRequired) {
+                NothingRed.copy(alpha = 0.12f)
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             },
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -453,17 +460,30 @@ private fun PermissionStatusBadge(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(14.dp),
+                    tint = NothingEmerald,
+                    modifier = Modifier.size(11.dp),
+                )
+            } else if (isRequired) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(NothingRed),
                 )
             }
             Text(
-                text = if (isGranted) grantedLabel else unmetLabel,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                text = if (isGranted) grantedLabel else pendingLabel,
+                style =
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
                 color =
                     if (isGranted) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                        NothingEmerald
+                    } else if (isRequired) {
+                        NothingRed
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -476,7 +496,7 @@ private fun PermissionStatusBadge(
 @Preview(name = "Dark Mode", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun OnboardingScreenPreview() {
-    MaterialTheme {
+    ChopChopTheme {
         OnboardingScreen(
             permissionStatus = PermissionStatus(),
             oemGuide = OemBatteryGuideResolver.forManufacturer("generic"),

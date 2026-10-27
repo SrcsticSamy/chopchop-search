@@ -3,6 +3,7 @@ package dev.chopchop.search
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,12 +11,16 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import dev.chopchop.search.data.SettingsRepository
+import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.onboarding.OemBatteryGuideResolver
 import dev.chopchop.search.onboarding.OnboardingScreen
 import dev.chopchop.search.onboarding.PermissionStatus
@@ -57,6 +63,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         refreshPermissionStatus()
 
@@ -70,6 +77,37 @@ class MainActivity : ComponentActivity() {
             val lastTrigger by ChopChopMotionService.lastPracticeTrigger.collectAsState()
             val isRecordingCsv by ChopChopMotionService.isRecordingCsv.collectAsState()
             val recordedSampleCount by ChopChopMotionService.recordedSampleCount.collectAsState()
+
+            val darkTheme =
+                when (uiState.userSettings.themeMode) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle =
+                        if (darkTheme) {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                            )
+                        },
+                    navigationBarStyle =
+                        if (darkTheme) {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(
+                                Color.TRANSPARENT,
+                                Color.TRANSPARENT,
+                            )
+                        },
+                )
+                onDispose {}
+            }
 
             ChopChopTheme(
                 themeMode = uiState.userSettings.themeMode,
