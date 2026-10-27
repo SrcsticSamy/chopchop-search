@@ -1,0 +1,83 @@
+name: Build and Release Debug APK
+
+on:
+  push:
+    branches:
+      - production
+  pull_request:
+    branches:
+      - main
+      - production
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Android Debug Keystore
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
+      - name: Ensure Debug Keystore Exists
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run ktlint and unit tests
+        run: ./gradlew ktlintCheck test
+
+      - name: Build Debug APK
+        if: github.event_name != 'pull_request'
+        run: ./gradlew assembleDebug
+
+      - name: Extract version and prepare APK asset
+        if: github.event_name != 'pull_request'
+        id: meta
+        run: |
+          VERSION_NAME=$(grep 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION_NAME}.${{ github.run_number }}"
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          OUT_APK="chopchop-search-${TAG}-debug.apk"
+          cp "$APK_PATH" "$OUT_APK"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk=$OUT_APK" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" "${{ steps.meta.outputs.apk }}" \
+            --title "ChopChop Search ${{ steps.meta.outputs.tag }} (Debug)" \
+            --generate-notes \
+            --prerelease
