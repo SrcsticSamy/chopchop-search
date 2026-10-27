@@ -66,9 +66,14 @@ class FuzzyMatcherTest {
         assertNotNull(transposition)
         assertEquals(MatchTier.TYPO_LEVENSHTEIN, transposition?.tier)
 
-        val deletion = FuzzyMatcher.match("Calendar", "calndar")
-        assertNotNull(deletion)
-        assertEquals(MatchTier.TYPO_LEVENSHTEIN, deletion?.tier)
+        val typo = FuzzyMatcher.match("Calendar", "calemdar")
+        assertNotNull(typo)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, typo?.tier)
+
+        // In-order subsequence of 4+ chars matches SUBSEQUENCE above TYPO_LEVENSHTEIN
+        val inOrderSubseq = FuzzyMatcher.match("Calendar", "calndar")
+        assertNotNull(inOrderSubseq)
+        assertEquals(MatchTier.SUBSEQUENCE, inOrderSubseq?.tier)
 
         val twoEditsOnShortQuery = FuzzyMatcher.match("Chrome", "chxxme")
         assertNull(twoEditsOnShortQuery)
@@ -78,13 +83,9 @@ class FuzzyMatcherTest {
         assertNotNull(substitution)
         assertEquals(MatchTier.TYPO_LEVENSHTEIN, substitution?.tier)
 
-        val oneDeletion8Plus = FuzzyMatcher.match("Calculator", "calclator")
-        assertNotNull(oneDeletion8Plus)
-        assertEquals(MatchTier.TYPO_LEVENSHTEIN, oneDeletion8Plus?.tier)
-
-        val twoEdits8Plus = FuzzyMatcher.match("Calculator", "calclatr")
-        assertNotNull(twoEdits8Plus)
-        assertEquals(MatchTier.TYPO_LEVENSHTEIN, twoEdits8Plus?.tier)
+        val twoSubstitutions8Plus = FuzzyMatcher.match("Calculator", "calxulafor")
+        assertNotNull(twoSubstitutions8Plus)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, twoSubstitutions8Plus?.tier)
 
         val threeEdits8Plus = FuzzyMatcher.match("Calculator", "calcxxxtor")
         assertNull(threeEdits8Plus)
@@ -106,7 +107,7 @@ class FuzzyMatcherTest {
         val tier4Worst =
             FuzzyMatcher.match(
                 candidate = "Calculator",
-                query = "calclatr",
+                query = "calxulafor",
                 usage = UsageStats(launchCount = 0, lastLaunchedAtMillis = 0L),
             )
         assertNotNull(tier4Worst)
@@ -126,6 +127,16 @@ class FuzzyMatcherTest {
         assertTrue(tier5Best!!.score <= 4_700)
 
         assertTrue(tier4Worst!!.score > tier5Best.score)
+    }
+
+    @Test
+    fun frequencyBoost_usesLog2Scaling() {
+        val result0 = FuzzyMatcher.match("Chrome", "Chrome", UsageStats(launchCount = 0))
+        val result7 = FuzzyMatcher.match("Chrome", "Chrome", UsageStats(launchCount = 7))
+        assertNotNull(result0)
+        assertNotNull(result7)
+        assertEquals(15_500, result0?.score)
+        assertEquals(15_500 + 450, result7?.score)
     }
 
     @Test

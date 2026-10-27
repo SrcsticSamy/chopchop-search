@@ -155,6 +155,17 @@ class ContactAndFileSearchFilterTest {
     }
 
     @Test
+    fun fileSearchFilter_matchesWordStartPrefixAndAcronym() {
+        val wordStart = FileSearchFilter.filter(sampleFiles, "Report")
+        assertTrue(wordStart.isNotEmpty())
+        assertEquals("Project_Report.docx", wordStart[0].displayName)
+
+        val acronym = FileSearchFilter.filter(sampleFiles, "PR")
+        assertTrue(acronym.isNotEmpty())
+        assertEquals("Project_Report.docx", acronym[0].displayName)
+    }
+
+    @Test
     fun fileSearchFilter_capsAtMaxSearchFiles() {
         val results = FileSearchFilter.filter(sampleFiles, "Doc")
         assertTrue(results.size <= SearchConstants.MAX_SEARCH_FILES)

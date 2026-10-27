@@ -87,6 +87,8 @@ class SensorTraceRecorderTest {
         timeNs += dtNs
         twistRecorder.onGyroSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
+        twistRecorder.onGyroSample(0.1f, 7.0f, 0.1f, timeNs)
+        timeNs += dtNs
 
         // Return 1: Negative roll
         twistRecorder.onGyroSample(0.1f, -4.5f, 0.1f, timeNs)

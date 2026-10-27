@@ -1,7 +1,7 @@
 package dev.chopchop.search.search
 
 import kotlin.math.abs
-import kotlin.math.ln
+import kotlin.math.log2
 import kotlin.math.min
 
 enum class MatchTier(
@@ -72,6 +72,15 @@ object FuzzyMatcher {
             matchQualityBonus = 300 - candidate.indexOf(q, ignoreCase = true).coerceAtMost(200)
         }
 
+        // Tier 3B: SUBSEQUENCE (Non-contiguous character subsequence)
+        if (tier == null && q.length >= 2) {
+            val subseqBonus = matchSubsequence(candidate, q)
+            if (subseqBonus != null) {
+                tier = MatchTier.SUBSEQUENCE
+                matchQualityBonus = subseqBonus
+            }
+        }
+
         // Tier 4: TYPO_LEVENSHTEIN
         if (tier == null) {
             val maxAllowedDistance =
@@ -101,15 +110,6 @@ object FuzzyMatcher {
             }
         }
 
-        // Tier 3B: SUBSEQUENCE (Non-contiguous character subsequence)
-        if (tier == null && q.length >= 2) {
-            val subseqBonus = matchSubsequence(candidate, q)
-            if (subseqBonus != null) {
-                tier = MatchTier.SUBSEQUENCE
-                matchQualityBonus = subseqBonus
-            }
-        }
-
         // Tier 5: MULTI_TOKEN
         if (tier == null) {
             val multiBonus = matchMultiToken(candidate, q)
@@ -124,7 +124,7 @@ object FuzzyMatcher {
         val frequencyBoost =
             min(
                 1000,
-                (ln(1.0 + usage.launchCount.coerceAtLeast(0)) * 250.0).toInt(),
+                (log2(1.0 + usage.launchCount.coerceAtLeast(0)) * 150.0).toInt(),
             )
         val recencyBonus =
             if (

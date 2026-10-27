@@ -77,7 +77,7 @@ For developers coming from React, React Native, or web tooling:
 | Gradle Command | npm / Web Analogy | Description |
 | :--- | :--- | :--- |
 | `./gradlew assembleDebug` | `npm run build:dev` | Compiles the debug APK (`app/build/outputs/apk/debug/`) |
-| `./gradlew assembleRelease` | `npm run build` | Compiles the release APK |
+| `./gradlew assembleRelease` | `npm run build` | Compiles optimized release APK with R8 minification and resource shrinking |
 | `./gradlew installDebug` | `npm run start` / deploy | Builds and installs debug APK to connected device |
 | `./gradlew test` | `npm test` | Runs local JVM unit tests (JUnit 4/5) |
 | `./gradlew ktlintCheck` | `npm run lint` | Runs ktlint static analysis and code style check |

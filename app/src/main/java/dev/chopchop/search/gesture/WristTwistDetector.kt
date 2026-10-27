@@ -12,7 +12,7 @@ import kotlin.math.hypot
  * - Distinguishes deliberate wrist twists from brief micro-twitches or incidental handling.
  */
 class WristTwistDetector(
-    var sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
+    @Volatile var sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
 ) {
     private var onTwistDetectedCallback: (() -> Unit)? = null
 
@@ -85,7 +85,7 @@ class WristTwistDetector(
             if (lastSampleTimestampNs != null && timestampNs > lastSampleTimestampNs!!) {
                 ((timestampNs - lastSampleTimestampNs!!) / 1_000_000_000f).coerceIn(0.005f, 0.060f)
             } else {
-                0.040f
+                0.020f
             }
         lastSampleTimestampNs = timestampNs
 
@@ -138,13 +138,7 @@ class WristTwistDetector(
                     return false
                 }
 
-                val totalAngularSpeed =
-                    kotlin.math
-                        .sqrt(
-                            (gyroX * gyroX + gyroY * gyroY + gyroZ * gyroZ).toDouble(),
-                        ).toFloat()
-
-                if (totalAngularSpeed < REST_GYRO_MAX) {
+                if (abs(gyroY) < STILLNESS_MAX_RAD_S) {
                     if (restStartTimeNs == null) {
                         restStartTimeNs = timestampNs
                     } else if (timestampNs - restStartTimeNs!! > REST_RESET_DURATION_NS) {
@@ -204,7 +198,6 @@ class WristTwistDetector(
         secondPeakTimestampNs = 0L
         secondPeakMag = 0f
         restStartTimeNs = null
-        lastSampleTimestampNs = null
         currentStrokeAngleRad = 0f
     }
 
@@ -218,7 +211,8 @@ class WristTwistDetector(
         const val MAX_RETURN_WAIT_NS = 320_000_000L
         const val MIN_GAP_BETWEEN_PEAKS_NS = 120_000_000L
 
-        const val REST_GYRO_MAX = 0.8f
+        const val STILLNESS_MAX_RAD_S = 0.8f
+        const val REST_GYRO_MAX = STILLNESS_MAX_RAD_S
         const val REST_RESET_DURATION_NS = 150_000_000L
     }
 }

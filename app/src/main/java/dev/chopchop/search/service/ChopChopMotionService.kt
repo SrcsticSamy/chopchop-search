@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
-import kotlin.math.hypot
 
 data class PracticeTriggerEvent(
     val gesture: GestureType,
@@ -73,9 +72,17 @@ class ChopChopMotionService :
     private var sensorThread: HandlerThread? = null
     private var sensorHandler: Handler? = null
 
+    @Volatile
     private var selectedGesture: GestureType = GestureType.DOUBLE_CHOP
+
+    @Volatile
     private var currentSensitivity: GestureSensitivity = GestureSensitivity.MEDIUM
     private var isListening = false
+
+    private var gravX = 0f
+    private var gravY = 9.81f
+    private var gravZ = 0f
+    private var gravInitialized = false
 
     private val screenReceiver =
         object : BroadcastReceiver() {
@@ -97,6 +104,7 @@ class ChopChopMotionService :
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         sensorManager = getSystemService(SensorManager::class.java)
         accelerometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         gyroscopeSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
@@ -151,6 +159,7 @@ class ChopChopMotionService :
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         _isRunning.value = false
         runCatching { unregisterReceiver(screenReceiver) }
         sensorManager?.unregisterListener(this)
@@ -237,7 +246,25 @@ class ChopChopMotionService :
             when (event.sensor.type) {
                 Sensor.TYPE_ACCELEROMETER -> {
                     if (selectedGesture == GestureType.DOUBLE_CHOP) {
-                        val magnitude = hypot(event.values[0], event.values[1] - 9.81f).coerceAtLeast(0f)
+                        val ax = event.values[0]
+                        val ay = event.values[1]
+                        val az = event.values[2]
+                        val rawMag = kotlin.math.sqrt(ax * ax + ay * ay + az * az)
+                        if (!gravInitialized && rawMag in 7.0f..12.5f) {
+                            gravX = ax
+                            gravY = ay
+                            gravZ = az
+                            gravInitialized = true
+                        } else {
+                            val alpha = 0.85f
+                            gravX = alpha * gravX + (1f - alpha) * ax
+                            gravY = alpha * gravY + (1f - alpha) * ay
+                            gravZ = alpha * gravZ + (1f - alpha) * az
+                        }
+                        val lx = ax - gravX
+                        val ly = ay - gravY
+                        val lz = az - gravZ
+                        val magnitude = kotlin.math.sqrt(lx * lx + ly * ly + lz * lz)
                         _livePracticeReading.value = magnitude
                     }
                 }
@@ -290,16 +317,24 @@ class ChopChopMotionService :
     ) = Unit
 
     private fun onGestureTriggered(gesture: GestureType) {
+        if (OverlayActivity.isVisible) {
+            doubleChopDetector.reset()
+            wristTwistDetector.reset()
+            return
+        }
+
+        val mode = audioManager?.mode
+        if (mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE
+        ) {
+            return
+        }
+
         if (_isPracticeMode.value) {
             triggerHapticFeedback()
             practiceTriggerCounter++
-            val peak =
-                when (gesture) {
-                    GestureType.DOUBLE_CHOP ->
-                        _livePracticeReading.value.coerceAtLeast(currentSensitivity.thresholdMS2)
-                    GestureType.DOUBLE_WRIST_TWIST ->
-                        _livePracticeReading.value.coerceAtLeast(currentSensitivity.thresholdRadS)
-                }
+            val peak = _livePracticeReading.value
             val unit =
                 when (gesture) {
                     GestureType.DOUBLE_CHOP -> "m/s²"
@@ -313,20 +348,6 @@ class ChopChopMotionService :
                     triggerCount = practiceTriggerCounter,
                     timestampMs = System.currentTimeMillis(),
                 )
-            return
-        }
-
-        if (OverlayActivity.isVisible) {
-            doubleChopDetector.reset()
-            wristTwistDetector.reset()
-            return
-        }
-
-        val mode = audioManager?.mode
-        if (mode == AudioManager.MODE_IN_CALL ||
-            mode == AudioManager.MODE_IN_COMMUNICATION ||
-            mode == AudioManager.MODE_RINGTONE
-        ) {
             return
         }
 
@@ -401,6 +422,9 @@ class ChopChopMotionService :
         const val CHANNEL_ID = "chopchop_motion_channel"
         const val NOTIFICATION_ID = 1001
 
+        @Volatile
+        private var instance: ChopChopMotionService? = null
+
         private var practiceTriggerCounter = 0
 
         private val _isRunning = MutableStateFlow(false)
@@ -440,6 +464,7 @@ class ChopChopMotionService :
                 _livePracticeReading.value = 0f
                 _lastPracticeTrigger.value = null
             }
+            instance?.updateSensorRegistration()
         }
 
         fun simulatePracticeTrigger(

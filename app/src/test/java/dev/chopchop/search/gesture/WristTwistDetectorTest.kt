@@ -38,7 +38,9 @@ class WristTwistDetectorTest {
         var timeNs = 1_000_000_000L
         val dtNs = 40_000_000L
 
-        // Stroke 1: Positive roll (~0.56 rad)
+        // Stroke 1: Positive roll (~0.70 rad)
+        assertFalse(detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs))
+        timeNs += dtNs
         assertFalse(detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs))
         timeNs += dtNs
         assertFalse(detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs))
@@ -95,6 +97,8 @@ class WristTwistDetectorTest {
         timeNs += dtNs
         detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
+        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        timeNs += dtNs
 
         // Return 1
         detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
@@ -116,6 +120,8 @@ class WristTwistDetectorTest {
         timeNs += dtNs
         detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
+        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        timeNs += dtNs
 
         // Return 1
         detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
@@ -126,6 +132,32 @@ class WristTwistDetectorTest {
         detector.onSensorChanged(0.01f, 0.02f, 0.01f, timeNs)
         timeNs += 160_000_000L
         detector.onSensorChanged(0.01f, 0.02f, 0.01f, timeNs)
+
+        assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
+    }
+
+    @Test
+    fun stillRestBetweenTwists_resetsEvenWithNonZeroPitchAndYaw() {
+        var timeNs = 1_000_000_000L
+        val dtNs = 40_000_000L
+
+        // Stroke 1
+        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        timeNs += dtNs
+        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        timeNs += dtNs
+        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        timeNs += dtNs
+
+        // Return 1
+        detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
+        assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
+
+        // Roll is still (|gyroY| < 0.8 rad/s) even though pitch/yaw are non-zero (1.5 rad/s)
+        timeNs += 50_000_000L
+        detector.onSensorChanged(1.5f, 0.02f, 1.2f, timeNs)
+        timeNs += 160_000_000L
+        detector.onSensorChanged(1.5f, 0.02f, 1.2f, timeNs)
 
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }

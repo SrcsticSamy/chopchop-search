@@ -33,7 +33,7 @@ class SettingsViewModel(
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.Eagerly,
-                initialValue = SettingsUiState(isLoading = false),
+                initialValue = SettingsUiState(isLoading = true),
             )
 
     fun onGestureSelected(gesture: GestureType) {

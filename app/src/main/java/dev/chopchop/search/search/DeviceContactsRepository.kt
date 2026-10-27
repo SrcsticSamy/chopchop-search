@@ -31,6 +31,8 @@ class DeviceContactsRepository(
 
     private val isDirty = AtomicBoolean(true)
     private val isRefreshing = AtomicBoolean(false)
+
+    @Volatile
     private var lastPermissionGranted = false
     private var contentObserver: ContentObserver? = null
 
@@ -173,7 +175,7 @@ class DeviceContactsRepository(
             val intent =
                 Intent(
                     Intent.ACTION_DIAL,
-                    Uri.parse("tel:${Uri.encode(contact.phoneNumber)}"),
+                    Uri.fromParts("tel", contact.phoneNumber, null),
                 ).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -186,7 +188,7 @@ class DeviceContactsRepository(
             val intent =
                 Intent(
                     Intent.ACTION_SENDTO,
-                    Uri.parse("smsto:${Uri.encode(contact.phoneNumber)}"),
+                    Uri.fromParts("smsto", contact.phoneNumber, null),
                 ).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }

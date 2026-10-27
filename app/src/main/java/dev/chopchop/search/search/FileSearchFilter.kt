@@ -27,6 +27,15 @@ object FileSearchFilter {
                         val bonus = ((q.length.toDouble() / name.length.coerceAtLeast(1)) * 400).toInt()
                         MatchTier.EXACT_OR_PREFIX to bonus
                     }
+                    name.split(Regex("[\\s\\-_.]+")).any { it.isNotEmpty() && it.startsWith(q, ignoreCase = true) } -> {
+                        val bonus = ((q.length.toDouble() / name.length.coerceAtLeast(1)) * 300).toInt()
+                        MatchTier.EXACT_OR_PREFIX to bonus
+                    }
+                    q.length >= 2 && FuzzyMatcher.extractAcronyms(name).any { it.startsWith(q, ignoreCase = true) } -> {
+                        val matching = FuzzyMatcher.extractAcronyms(name).filter { it.startsWith(q, ignoreCase = true) }
+                        val hasExact = matching.any { it.equals(q, ignoreCase = true) }
+                        MatchTier.ACRONYM to (if (hasExact) 300 else 150)
+                    }
                     name.contains(q, ignoreCase = true) -> {
                         val idx = name.indexOf(q, ignoreCase = true).coerceAtMost(200)
                         MatchTier.SUBSEQUENCE to (300 - idx)

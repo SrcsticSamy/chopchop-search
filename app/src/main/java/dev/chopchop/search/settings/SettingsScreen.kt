@@ -2,6 +2,7 @@ package dev.chopchop.search.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +44,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +86,9 @@ fun SettingsScreen(
     onStartCsvRecording: () -> Unit = {},
     onStopAndShareCsv: () -> Unit = {},
 ) {
+    var devModeTapCount by remember { mutableIntStateOf(0) }
+    val isDeveloperMode = devModeTapCount >= 7
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -129,6 +133,7 @@ fun SettingsScreen(
                     degradationWarnings = degradationWarnings,
                     onRequestOverlayPermission = onRequestOverlayPermission,
                     onOpenOverlay = onOpenOverlay,
+                    onOpenOnboarding = onOpenOnboarding,
                 )
             }
 
@@ -150,6 +155,7 @@ fun SettingsScreen(
                     lastPracticeTrigger = lastPracticeTrigger,
                     onTogglePracticeMode = onTogglePracticeMode,
                     onSimulatePracticeTrigger = onSimulatePracticeTrigger,
+                    isDeveloperMode = isDeveloperMode,
                     isRecordingCsv = isRecordingCsv,
                     recordedSampleCount = recordedSampleCount,
                     onStartCsvRecording = onStartCsvRecording,
@@ -171,6 +177,7 @@ fun SettingsScreen(
             item {
                 AppInfoFooter(
                     recordedSampleCount = recordedSampleCount,
+                    onTap = { devModeTapCount++ },
                 )
             }
         }
@@ -184,6 +191,7 @@ private fun ServiceHeroCard(
     degradationWarnings: List<String>,
     onRequestOverlayPermission: () -> Unit,
     onOpenOverlay: () -> Unit,
+    onOpenOnboarding: () -> Unit = {},
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -287,7 +295,7 @@ private fun ServiceHeroCard(
                             )
                         }
                         TextButton(
-                            onClick = onRequestOverlayPermission,
+                            onClick = onOpenOnboarding,
                             modifier = Modifier.align(Alignment.End),
                         ) {
                             Text(
@@ -468,6 +476,7 @@ private fun PracticeCard(
     lastPracticeTrigger: PracticeTriggerEvent?,
     onTogglePracticeMode: (Boolean) -> Unit,
     onSimulatePracticeTrigger: () -> Unit,
+    isDeveloperMode: Boolean = false,
     isRecordingCsv: Boolean,
     recordedSampleCount: Int,
     onStartCsvRecording: () -> Unit,
@@ -606,23 +615,25 @@ private fun PracticeCard(
                         ) {
                             Text("Simulate Gesture")
                         }
-                        if (!isRecordingCsv) {
-                            Button(
-                                onClick = onStartCsvRecording,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("Record CSV")
-                            }
-                        } else {
-                            Button(
-                                onClick = onStopAndShareCsv,
-                                modifier = Modifier.weight(1f),
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.error,
-                                    ),
-                            ) {
-                                Text("Stop & Share ($recordedSampleCount)")
+                        if (isDeveloperMode || isRecordingCsv) {
+                            if (!isRecordingCsv) {
+                                Button(
+                                    onClick = onStartCsvRecording,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Record CSV")
+                                }
+                            } else {
+                                Button(
+                                    onClick = onStopAndShareCsv,
+                                    modifier = Modifier.weight(1f),
+                                    colors =
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                        ),
+                                ) {
+                                    Text("Stop & Share ($recordedSampleCount)")
+                                }
                             }
                         }
                     }
@@ -682,7 +693,7 @@ private fun SearchAndAppearanceCard(
                                     .replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Checkbox(
+                        Switch(
                             checked = isChecked,
                             onCheckedChange = { onCategoryToggled(category, it) },
                         )
@@ -742,11 +753,15 @@ private fun SearchAndAppearanceCard(
 }
 
 @Composable
-private fun AppInfoFooter(recordedSampleCount: Int) {
+private fun AppInfoFooter(
+    recordedSampleCount: Int,
+    onTap: () -> Unit = {},
+) {
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onTap)
                 .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),

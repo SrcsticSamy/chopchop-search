@@ -152,17 +152,12 @@ class OverlayViewModel(
                     hasSearchedMoreFiles = false,
                 )
             } else {
-                val searchResults =
+                val (searchResults, topHit) =
                     if (isAppsEnabled) {
-                        AppSearchFilter.filter(apps, trimmed, settings.appUsage)
+                        val ranked = AppSearchFilter.rank(apps, trimmed, settings.appUsage)
+                        Pair(ranked.map { it.item }, AppSearchFilter.findTopHitFromRanked(ranked))
                     } else {
-                        emptyList()
-                    }
-                val topHit =
-                    if (isAppsEnabled) {
-                        AppSearchFilter.findTopHit(apps, trimmed, settings.appUsage)
-                    } else {
-                        null
+                        Pair(emptyList(), null)
                     }
                 val contactResults =
                     if (isContactsEnabled) ContactSearchFilter.filter(contacts, trimmed) else emptyList()

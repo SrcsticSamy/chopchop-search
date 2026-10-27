@@ -41,6 +41,8 @@ class DeviceFileRepository(
 
     private val isDirty = AtomicBoolean(true)
     private val isRefreshing = AtomicBoolean(false)
+
+    @Volatile
     private var lastAccessGranted: Boolean = false
     private var contentObserver: ContentObserver? = null
 

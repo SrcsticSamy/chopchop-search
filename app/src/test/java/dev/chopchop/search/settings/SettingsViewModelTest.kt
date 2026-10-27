@@ -76,6 +76,16 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun initialState_hasLoadingTrueBeforeEmission() {
+        val coldRepository =
+            object : SettingsRepository by fakeRepository {
+                override val userSettings: Flow<UserSettings> = kotlinx.coroutines.flow.emptyFlow()
+            }
+        val vm = SettingsViewModel(coldRepository)
+        assertTrue(vm.uiState.value.isLoading)
+    }
+
+    @Test
     fun initialState_emitsDefaultSettings() =
         runTest {
             val state = viewModel.uiState.value
