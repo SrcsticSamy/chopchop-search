@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -108,5 +109,35 @@ class DataStoreSettingsRepositoryTest {
             val settings = repository.userSettings.first()
 
             assertFalse(settings.dynamicColor)
+        }
+
+    @Test
+    fun recordAppLaunch_persistsLaunchCountAndTimestamp() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.recordAppLaunch("com.example.app1", timestamp = 123456789L)
+            val settings = repository.userSettings.first()
+
+            val stats = settings.appUsage["com.example.app1"]
+            assertNotNull(stats)
+            assertEquals(1, stats?.launchCount)
+            assertEquals(123456789L, stats?.lastLaunchedAtMillis)
+        }
+
+    @Test
+    fun recordAppLaunch_multipleLaunches_incrementsCountAndUpdatesTimestamp() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.recordAppLaunch("com.example.app1", timestamp = 1000L)
+            repository.recordAppLaunch("com.example.app2", timestamp = 2000L)
+            repository.recordAppLaunch("com.example.app1", timestamp = 3000L)
+
+            val settings = repository.userSettings.first()
+            assertEquals(2, settings.appUsage["com.example.app1"]?.launchCount)
+            assertEquals(3000L, settings.appUsage["com.example.app1"]?.lastLaunchedAtMillis)
+            assertEquals(1, settings.appUsage["com.example.app2"]?.launchCount)
+            assertEquals(2000L, settings.appUsage["com.example.app2"]?.lastLaunchedAtMillis)
         }
 }

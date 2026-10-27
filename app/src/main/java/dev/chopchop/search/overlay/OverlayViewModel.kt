@@ -85,7 +85,7 @@ private data class DeepFileSearchState(
  */
 class OverlayViewModel(
     private val appRepository: AppRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val contactRepository: ContactRepository = EmptyContactRepository,
     private val fileRepository: FileRepository = EmptyFileRepository,
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -129,7 +129,12 @@ class OverlayViewModel(
             if (trimmed.isEmpty()) {
                 val zeroApps =
                     if (isAppsEnabled) {
-                        apps.take(SearchConstants.MAX_ZERO_STATE_APPS)
+                        apps
+                            .sortedWith(
+                                compareByDescending<AppItem> { settings.appUsage[it.packageName]?.launchCount ?: 0 }
+                                    .thenByDescending { settings.appUsage[it.packageName]?.lastLaunchedAtMillis ?: 0L }
+                                    .thenBy { it.label.lowercase() },
+                            ).take(SearchConstants.MAX_ZERO_STATE_APPS)
                     } else {
                         emptyList()
                     }
@@ -147,8 +152,18 @@ class OverlayViewModel(
                     hasSearchedMoreFiles = false,
                 )
             } else {
-                val searchResults = if (isAppsEnabled) AppSearchFilter.filter(apps, trimmed) else emptyList()
-                val topHit = if (isAppsEnabled) AppSearchFilter.findTopHit(apps, trimmed) else null
+                val searchResults =
+                    if (isAppsEnabled) {
+                        AppSearchFilter.filter(apps, trimmed, settings.appUsage)
+                    } else {
+                        emptyList()
+                    }
+                val topHit =
+                    if (isAppsEnabled) {
+                        AppSearchFilter.findTopHit(apps, trimmed, settings.appUsage)
+                    } else {
+                        null
+                    }
                 val contactResults =
                     if (isContactsEnabled) ContactSearchFilter.filter(contacts, trimmed) else emptyList()
                 val hasDeepMatch = isFilesEnabled && deepState.query == trimmed && deepState.results != null
@@ -219,6 +234,9 @@ class OverlayViewModel(
      * Dispatches launch intent for the requested application and requests dismissal.
      */
     fun onAppClicked(appItem: AppItem) {
+        viewModelScope.launch(searchDispatcher) {
+            settingsRepository.recordAppLaunch(appItem.packageName)
+        }
         appRepository.launchApp(appItem)
         _dismissEvent.tryEmit(Unit)
     }
@@ -264,11 +282,19 @@ class OverlayViewModel(
         val currentState = uiState.value
         when {
             currentState.topHit != null -> {
-                appRepository.launchApp(currentState.topHit)
+                val app = currentState.topHit
+                viewModelScope.launch(searchDispatcher) {
+                    settingsRepository.recordAppLaunch(app.packageName)
+                }
+                appRepository.launchApp(app)
                 _dismissEvent.tryEmit(Unit)
             }
             currentState.searchResults.isNotEmpty() -> {
-                appRepository.launchApp(currentState.searchResults.first())
+                val app = currentState.searchResults.first()
+                viewModelScope.launch(searchDispatcher) {
+                    settingsRepository.recordAppLaunch(app.packageName)
+                }
+                appRepository.launchApp(app)
                 _dismissEvent.tryEmit(Unit)
             }
             currentState.contactResults.isNotEmpty() -> {

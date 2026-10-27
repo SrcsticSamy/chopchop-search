@@ -14,6 +14,7 @@ import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileType
 import dev.chopchop.search.search.SearchConstants
+import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -178,6 +180,21 @@ class FakeOverlaySettingsRepository(
     override suspend fun updateOnboardingCompleted(completed: Boolean) {
         _userSettings.update { it.copy(hasCompletedOnboarding = completed) }
     }
+
+    override suspend fun recordAppLaunch(
+        packageName: String,
+        timestamp: Long,
+    ) {
+        _userSettings.update { current ->
+            val existing = current.appUsage[packageName] ?: UsageStats()
+            val updated =
+                existing.copy(
+                    launchCount = existing.launchCount + 1,
+                    lastLaunchedAtMillis = timestamp,
+                )
+            current.copy(appUsage = current.appUsage + (packageName to updated))
+        }
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -279,6 +296,73 @@ class OverlayViewModelTest {
             assertTrue(state.isAppsCategoryEnabled)
             assertTrue(state.isContactsCategoryEnabled)
             assertTrue(state.isFilesCategoryEnabled)
+        }
+
+    @Test
+    fun zeroState_ranksAppsByUsageAfterTapAndImeGo_andFallsBackToAlphabetical() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // 1. Initial zero state: no launches recorded. Should fallback to alphabetical order:
+            // "Calculator", "Calendar", "Camera", "Chrome"
+            val initialState = viewModel.uiState.value
+            assertEquals(
+                listOf("Calculator", "Calendar", "Camera", "Chrome"),
+                initialState.zeroStateApps.map { it.label },
+            )
+
+            // 2. Launch "Clock" via onAppClicked (tap)
+            val clockApp = sampleApps.first { it.label == "Clock" }
+            viewModel.onAppClicked(clockApp)
+            advanceUntilIdle()
+
+            // "Clock" should now have 1 launch and rank 1st in zero state
+            val stateAfterClockTap = viewModel.uiState.value
+            assertEquals(
+                listOf("Clock", "Calculator", "Calendar", "Camera"),
+                stateAfterClockTap.zeroStateApps.map { it.label },
+            )
+
+            // 3. Launch "Chromium" via IME Go (typing query and triggering IME action)
+            viewModel.onQueryChanged("Chromium")
+            advanceUntilIdle()
+            assertEquals(
+                "Chromium",
+                viewModel.uiState.value.topHit
+                    ?.label,
+            )
+
+            viewModel.onImeGoTriggered()
+            advanceUntilIdle()
+
+            // Return to zero-state by clearing query
+            viewModel.onClearQuery()
+            advanceUntilIdle()
+
+            // "Clock" and "Chromium" both have 1 launch.
+            // Both "Clock" and "Chromium" are in top 2; remaining 2 slots fallback to alphabetical.
+            val stateAfterImeGo = viewModel.uiState.value
+            val topTwoLabels =
+                stateAfterImeGo.zeroStateApps
+                    .take(2)
+                    .map { it.label }
+                    .toSet()
+            assertEquals(setOf("Clock", "Chromium"), topTwoLabels)
+            assertEquals(
+                listOf("Calculator", "Calendar"),
+                stateAfterImeGo.zeroStateApps.drop(2).map { it.label },
+            )
+
+            // 4. Launch "Clock" again to give it 2 launches:
+            viewModel.onAppClicked(clockApp)
+            advanceUntilIdle()
+
+            val stateAfterSecondClock = viewModel.uiState.value
+            assertEquals("Clock", stateAfterSecondClock.zeroStateApps.first().label)
+            assertEquals("Chromium", stateAfterSecondClock.zeroStateApps[1].label)
+            assertEquals("Calculator", stateAfterSecondClock.zeroStateApps[2].label)
+            assertEquals("Calendar", stateAfterSecondClock.zeroStateApps[3].label)
         }
 
     @Test
@@ -510,6 +594,10 @@ class OverlayViewModelTest {
             assertEquals(1, appRepository.launchedApps.size)
             assertEquals("Chrome", appRepository.launchedApps[0].label)
 
+            // Verify app launch was recorded
+            val settings = settingsRepository.userSettings.first()
+            assertEquals(1, settings.appUsage[appRepository.launchedApps[0].packageName]?.launchCount)
+
             // Verify dismissal event was emitted
             assertEquals(1, dismissCount)
         }
@@ -529,6 +617,8 @@ class OverlayViewModelTest {
 
             assertEquals(1, appRepository.launchedApps.size)
             assertEquals("Google Chrome", appRepository.launchedApps[0].label)
+            val settings = settingsRepository.userSettings.first()
+            assertEquals(1, settings.appUsage[appRepository.launchedApps[0].packageName]?.launchCount)
             assertEquals(1, dismissCount)
         }
 
@@ -582,6 +672,8 @@ class OverlayViewModelTest {
             assertEquals(1, appRepository.launchedApps.size)
             assertEquals(targetApp, appRepository.launchedApps[0])
             assertEquals(1, dismissCount)
+            val settings = settingsRepository.userSettings.first()
+            assertEquals(1, settings.appUsage[targetApp.packageName]?.launchCount)
         }
 
     @Test

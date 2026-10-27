@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -34,6 +35,11 @@ interface SettingsRepository {
 
     suspend fun updateOnboardingCompleted(completed: Boolean)
 
+    suspend fun recordAppLaunch(
+        packageName: String,
+        timestamp: Long = System.currentTimeMillis(),
+    ) {}
+
     object Keys {
         val GESTURE_TYPE = stringPreferencesKey("gesture_type")
         val GESTURE_SENSITIVITY = stringPreferencesKey("gesture_sensitivity")
@@ -41,6 +47,7 @@ interface SettingsRepository {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val APP_USAGE = stringSetPreferencesKey("app_usage")
     }
 
     companion object {
@@ -113,6 +120,20 @@ class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun recordAppLaunch(
+        packageName: String,
+        timestamp: Long,
+    ) {
+        dataStore.edit { preferences ->
+            val currentSet = preferences[SettingsRepository.Keys.APP_USAGE] ?: emptySet()
+            val existingEntry = currentSet.firstOrNull { it.substringBefore(':') == packageName }
+            val count = existingEntry?.split(':')?.getOrNull(1)?.toIntOrNull() ?: 0
+            val newEntry = "$packageName:${count + 1}:$timestamp"
+            val remaining = currentSet.filterNot { it.substringBefore(':') == packageName }
+            preferences[SettingsRepository.Keys.APP_USAGE] = remaining.toSet() + newEntry
+        }
+    }
+
     private fun mapPreferencesToUserSettings(preferences: Preferences): UserSettings {
         val gesture =
             preferences[SettingsRepository.Keys.GESTURE_TYPE]?.let { name ->
@@ -140,6 +161,20 @@ class DataStoreSettingsRepository(
         val dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true
         val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
 
+        val appUsage =
+            preferences[SettingsRepository.Keys.APP_USAGE]
+                ?.mapNotNull { entry ->
+                    val parts = entry.split(':')
+                    if (parts.size >= 3) {
+                        val pkg = parts[0]
+                        val count = parts[1].toIntOrNull() ?: 0
+                        val lastTimestamp = parts[2].toLongOrNull() ?: 0L
+                        pkg to UsageStats(launchCount = count, lastLaunchedAtMillis = lastTimestamp)
+                    } else {
+                        null
+                    }
+                }?.toMap() ?: emptyMap()
+
         return UserSettings(
             selectedGesture = gesture,
             sensitivity = sensitivity,
@@ -147,6 +182,7 @@ class DataStoreSettingsRepository(
             themeMode = themeMode,
             dynamicColor = dynamicColor,
             hasCompletedOnboarding = hasCompletedOnboarding,
+            appUsage = appUsage,
         )
     }
 }

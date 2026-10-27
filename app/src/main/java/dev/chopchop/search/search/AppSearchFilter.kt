@@ -1,35 +1,24 @@
 package dev.chopchop.search.search
 
 object AppSearchFilter {
-    fun filter(
+    fun rank(
         apps: List<AppItem>,
         query: String,
+        appUsage: Map<String, UsageStats> = emptyMap(),
         maxResults: Int = SearchConstants.MAX_SEARCH_APPS,
-    ): List<AppItem> {
+    ): List<FuzzyMatchResult<AppItem>> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        return FuzzyMatcher
-            .rank(
-                items = apps,
-                query = q,
-                labelSelector = { it.label },
-                maxResults = maxResults,
-            ).map { it.item }
+        return FuzzyMatcher.rank(
+            items = apps,
+            query = q,
+            labelSelector = { it.label },
+            usageSelector = { appUsage[it.packageName] ?: UsageStats() },
+            maxResults = maxResults,
+        )
     }
 
-    fun findTopHit(
-        apps: List<AppItem>,
-        query: String,
-    ): AppItem? {
-        val q = query.trim()
-        if (q.isEmpty()) return null
-        val ranked =
-            FuzzyMatcher.rank(
-                items = apps,
-                query = q,
-                labelSelector = { it.label },
-                maxResults = 2,
-            )
+    fun findTopHitFromRanked(ranked: List<FuzzyMatchResult<AppItem>>): AppItem? {
         if (ranked.isEmpty()) return null
         val top = ranked[0]
         if (top.tier == MatchTier.EXACT_OR_PREFIX || top.tier == MatchTier.ACRONYM) {
@@ -40,5 +29,21 @@ object AppSearchFilter {
             return top.item
         }
         return null
+    }
+
+    fun filter(
+        apps: List<AppItem>,
+        query: String,
+        appUsage: Map<String, UsageStats> = emptyMap(),
+        maxResults: Int = SearchConstants.MAX_SEARCH_APPS,
+    ): List<AppItem> = rank(apps, query, appUsage, maxResults).map { it.item }
+
+    fun findTopHit(
+        apps: List<AppItem>,
+        query: String,
+        appUsage: Map<String, UsageStats> = emptyMap(),
+    ): AppItem? {
+        val ranked = rank(apps, query, appUsage, maxResults = 2)
+        return findTopHitFromRanked(ranked)
     }
 }
