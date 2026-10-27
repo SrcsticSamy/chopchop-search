@@ -168,7 +168,7 @@ class ChopChopMotionService :
     private fun updateSensorRegistration() {
         val isInteractive = powerManager?.isInteractive == true
         val isUnlocked = keyguardManager?.isKeyguardLocked == false
-        val shouldListen = _isPracticeMode.value || (isInteractive && isUnlocked)
+        val shouldListen = isInteractive && isUnlocked
 
         if (shouldListen) {
             if (!isListening) {

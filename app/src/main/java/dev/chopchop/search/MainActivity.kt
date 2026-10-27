@@ -51,6 +51,11 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun onStop() {
+        ChopChopMotionService.setPracticeMode(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refreshPermissionStatus()
