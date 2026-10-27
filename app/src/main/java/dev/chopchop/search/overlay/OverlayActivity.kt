@@ -1,5 +1,9 @@
 package dev.chopchop.search.overlay
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -10,6 +14,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.UserSettings
@@ -29,6 +34,18 @@ import java.util.function.Consumer
 class OverlayActivity : ComponentActivity() {
     private var blurListener: Consumer<Boolean>? = null
 
+    private val screenOffReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context?,
+                intent: Intent?,
+            ) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    finish()
+                }
+            }
+        }
+
     private val viewModel: OverlayViewModel by viewModels {
         val appRepository = LauncherAppsRepository.getInstance(applicationContext)
         val settingsRepository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
@@ -45,6 +62,13 @@ class OverlayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         suppressEnterTransitions()
         super.onCreate(savedInstanceState)
+
+        ContextCompat.registerReceiver(
+            this,
+            screenOffReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
 
         setupWindowAppearance()
 
@@ -189,6 +213,7 @@ class OverlayActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOffReceiver) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             blurListener?.let { listener ->
                 try {
