@@ -69,10 +69,10 @@ private val LightColorScheme =
 val IndustrialShapes =
     Shapes(
         extraSmall = RoundedCornerShape(4.dp),
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(24.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(28.dp),
+        extraLarge = RoundedCornerShape(28.dp),
     )
 
 /**
@@ -161,6 +161,12 @@ fun NothingDotGlyph(
  *
  * Features OLED black / matte graphite surfaces in dark mode, pure white / warm stone surfaces
  * in light mode, and surgical Nothing Signal Red accents.
+ *
+ * @param themeMode Theme selection mode ([ThemeMode.SYSTEM], [ThemeMode.LIGHT], [ThemeMode.DARK]).
+ * @param dynamicColor Kept for Material 3 API compatibility, but intentionally ignored
+ *                     to preserve the signature Nothing OS 5.0 monochrome & redline aesthetic
+ *                     instead of dynamic wallpaper-derived palettes.
+ * @param content Composable hierarchy to be styled.
  */
 @Composable
 fun ChopChopTheme(
@@ -187,6 +193,10 @@ fun ChopChopTheme(
 
 /**
  * Clean alias for ChopChopTheme conforming to Nothing OS 5.0 naming.
+ *
+ * @param themeMode Theme selection mode ([ThemeMode.SYSTEM], [ThemeMode.LIGHT], [ThemeMode.DARK]).
+ * @param dynamicColor Kept for Material 3 compatibility; intentionally ignored.
+ * @param content Composable hierarchy to be styled.
  */
 @Composable
 fun ChopChopSearchTheme(

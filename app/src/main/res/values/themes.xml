@@ -5,11 +5,11 @@
     <color name="chopchop_warm_limestone">#F4F1EA</color>
 
     <style name="Theme.ChopChopSearch" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/chopchop_matte_carbon</item>
+        <item name="android:windowBackground">@color/chopchop_warm_limestone</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
@@ -23,6 +23,8 @@
         <item name="android:backgroundDimAmount">0.45</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>

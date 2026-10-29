@@ -8,8 +8,10 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Nothing OS 5.0 Typography:
- * - Geometric Sans-Serif for editorial headlines, scannable titles, and body copy.
+ * - Geometric Sans-Serif for editorial headlines, scannable titles, buttons, and body copy.
  * - Monospace reserved strictly for technical labels, category tags, and telemetry readouts.
+ * - Restrained 6-tier typographic scale (24sp, 20sp, 16sp, 14sp, 12sp, 11sp).
+ * - Tabular figures ("tnum") enabled for numerical and telemetry styles.
  */
 val Typography =
     Typography(
@@ -17,8 +19,8 @@ val Typography =
             TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
                 letterSpacing = (-0.5).sp,
             ),
         headlineMedium =
@@ -68,14 +70,15 @@ val Typography =
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
                 letterSpacing = 0.sp,
+                fontFeatureSettings = "tnum",
             ),
         labelLarge =
             TextStyle(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                letterSpacing = 0.8.sp,
+                letterSpacing = 0.4.sp,
             ),
         labelMedium =
             TextStyle(
@@ -83,14 +86,16 @@ val Typography =
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
-                letterSpacing = 1.0.sp,
+                letterSpacing = 0.4.sp,
+                fontFeatureSettings = "tnum",
             ),
         labelSmall =
             TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                letterSpacing = 1.2.sp,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                letterSpacing = 0.5.sp,
+                fontFeatureSettings = "tnum",
             ),
     )
