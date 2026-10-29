@@ -54,3 +54,7 @@ Thumbs.db
 
 # Kotlin
 .kotlin/
+
+# Agent teamwork
+.agents/
+
