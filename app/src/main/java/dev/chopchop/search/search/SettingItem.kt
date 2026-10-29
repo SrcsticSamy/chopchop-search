@@ -48,7 +48,13 @@ data class SettingItem(
                     Intent(Settings.ACTION_SETTINGS)
                 }
             }
-        runCatching { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        runCatching {
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK,
+            )
+        }
         return intent
     }
 }
