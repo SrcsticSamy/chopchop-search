@@ -3,17 +3,23 @@ package dev.chopchop.search.onboarding
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,13 +48,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.ChopChopTheme
-
-private val NothingRed = Color(0xFFD71921)
-private val NothingEmerald = Color(0xFF00C853)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,36 +69,76 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var showOemSteps by remember { mutableStateOf(false) }
+    var attemptedOverlay by remember { mutableStateOf(false) }
+    var attemptedNotification by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+
+    val requiredTotal = 2
+    val requiredGrantedCount =
+        (if (permissionStatus.hasOverlayPermission) 1 else 0) +
+            (if (permissionStatus.hasNotificationPermission) 1 else 0)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (permissionStatus.requiredGranted) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 640.dp)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (!permissionStatus.requiredGranted) {
+                            val warningText =
+                                if (!permissionStatus.hasOverlayPermission) {
+                                    "Gesture won't open search until overlay is allowed."
+                                } else {
+                                    "Notification permission required to keep gesture listening."
+                                }
+                            Text(
+                                text = warningText,
+                                style =
+                                    MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(bottom = 2.dp),
+                            )
+                        }
+
                         Button(
                             onClick = onFinishOnboarding,
-                            modifier = Modifier.fillMaxWidth(),
+                            enabled = permissionStatus.requiredGranted,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(50),
                             colors =
                                 ButtonDefaults.buttonColors(
-                                    containerColor = NothingRed,
-                                    contentColor = Color.White,
+                                    containerColor = MaterialTheme.colorScheme.onSurface,
+                                    contentColor = MaterialTheme.colorScheme.surface,
+                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
                                 ),
                         ) {
                             Text(
-                                text = "Complete Setup",
+                                text = if (permissionStatus.allGranted) "Done" else "Finish setup",
                                 style =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold,
@@ -103,272 +147,430 @@ fun OnboardingScreen(
                                 modifier = Modifier.padding(vertical = 4.dp),
                             )
                         }
-                    } else {
-                        Button(
-                            onClick = onFinishOnboarding,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(50),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                ),
-                        ) {
-                            Text(
-                                text = "Skip for Now",
-                                style =
-                                    MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                    ),
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            )
+
+                        if (permissionStatus.requiredGranted && !permissionStatus.allGranted) {
+                            TextButton(
+                                onClick = onFinishOnboarding,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = "Skip optional permissions",
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
             }
         },
     ) { innerPadding ->
-        Column(
+        Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(scrollState)
-                    .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Top Progress Row & Step Dots
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .verticalScroll(scrollState)
+                        .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // Top Progress Row & Step Dots
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val stepsGranted =
-                        listOf(
-                            permissionStatus.hasOverlayPermission,
-                            permissionStatus.hasNotificationPermission,
-                            permissionStatus.isIgnoringBatteryOptimizations,
-                            permissionStatus.hasContactsPermission,
-                            permissionStatus.hasAllFilesPermission,
-                        )
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Required dots group
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ProgressDot(
+                                status =
+                                    when {
+                                        permissionStatus.hasOverlayPermission -> DotState.GRANTED
+                                        attemptedOverlay -> DotState.MISSING_REQUIRED
+                                        else -> DotState.PENDING_REQUIRED
+                                    },
+                            )
+                            ProgressDot(
+                                status =
+                                    when {
+                                        permissionStatus.hasNotificationPermission -> DotState.GRANTED
+                                        attemptedNotification -> DotState.MISSING_REQUIRED
+                                        else -> DotState.PENDING_REQUIRED
+                                    },
+                            )
+                        }
 
-                    stepsGranted.forEach { granted ->
                         Box(
                             modifier =
                                 Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (granted) NothingRed else MaterialTheme.colorScheme.surfaceVariant,
-                                    ),
+                                    .size(width = 1.dp, height = 8.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant),
                         )
-                    }
-                }
 
-                Text(
-                    text = "0${permissionStatus.grantedCount} / 0${permissionStatus.totalCount}",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // Clean Editorial Header
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Setup ChopChop",
-                    style =
-                        MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.SansSerif,
-                            letterSpacing = (-0.5).sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Configure essential permissions for gesture detection and instant search overlay.",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // Step 1: Overlay
-            PermissionSquircleTile(
-                title = "Display Over Other Apps",
-                description = "Allows the search command bar to float immediately above any running app.",
-                isGranted = permissionStatus.hasOverlayPermission,
-                isRequired = true,
-                actionLabel = "Allow Overlay Access",
-                onAction = onRequestOverlayPermission,
-            )
-
-            // Step 2: Foreground Notification
-            PermissionSquircleTile(
-                title = "Foreground Service Notification",
-                description = "Keeps the 0% standby motion sensor engine active while device is unlocked.",
-                isGranted = permissionStatus.hasNotificationPermission,
-                isRequired = true,
-                actionLabel = "Allow Notification",
-                onAction = onRequestNotificationPermission,
-            )
-
-            // Step 3: Unrestricted Battery & OEM Guide
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Unrestricted Battery",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        NothingStatusPill(
-                            isGranted = permissionStatus.isIgnoringBatteryOptimizations,
-                            grantedLabel = "Exempted",
-                            pendingLabel = "Recommended",
-                            isRequired = false,
-                        )
-                    }
-
-                    Text(
-                        text = "Prevents ${oemGuide.brand.displayName} from pausing background gesture detection.",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (!permissionStatus.isIgnoringBatteryOptimizations) {
-                        Button(
-                            onClick = onRequestBatteryExemption,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(50),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.onSurface,
-                                    contentColor = MaterialTheme.colorScheme.surface,
-                                ),
+                        // Optional dots group
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "Allow Unrestricted Battery",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            )
+                            listOf(
+                                permissionStatus.isIgnoringBatteryOptimizations,
+                                permissionStatus.hasContactsPermission,
+                                permissionStatus.hasAllFilesPermission,
+                            ).forEach { granted ->
+                                ProgressDot(
+                                    status = if (granted) DotState.GRANTED else DotState.OPTIONAL_PENDING,
+                                )
+                            }
                         }
                     }
 
-                    TextButton(
-                        onClick = { showOemSteps = !showOemSteps },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text =
-                                if (showOemSteps) {
-                                    "Hide ${oemGuide.brand.displayName} guide ▴"
-                                } else {
-                                    "View ${oemGuide.brand.displayName} guide ▾"
-                                },
-                            style =
-                                MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                    Text(
+                        text = "$requiredGrantedCount of $requiredTotal required",
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                            ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
-                    AnimatedVisibility(visible = showOemSteps) {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                // Clean Editorial Header
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Set up ChopChop",
+                        style =
+                            MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.SansSerif,
+                                letterSpacing = (-0.5).sp,
+                            ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Configure permissions for gesture detection and instant search overlay.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Section 1: Required Permissions Container
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "REQUIRED",
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.2.sp,
+                            ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            // Step 1: Overlay
+                            PermissionRow(
+                                title = "Show search over any app",
+                                subline = "Display over other apps",
+                                description = "Allows search bar to float immediately above any running app.",
+                                isGranted = permissionStatus.hasOverlayPermission,
+                                isRequired = true,
+                                actionLabel = "Allow Overlay Access",
+                                onAction = {
+                                    attemptedOverlay = true
+                                    onRequestOverlayPermission()
+                                },
+                            )
+
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant,
                                 thickness = 0.5.dp,
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = oemGuide.title,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
+
+                            // Step 2: Foreground Notification
+                            PermissionRow(
+                                title = "Keep gesture listening",
+                                subline = "Foreground notification",
+                                description = "Keeps sensor active in background while device is unlocked.",
+                                isGranted = permissionStatus.hasNotificationPermission,
+                                isRequired = true,
+                                actionLabel = "Allow Notification",
+                                onAction = {
+                                    attemptedNotification = true
+                                    onRequestNotificationPermission()
+                                },
                             )
-                            Text(
-                                text = oemGuide.summary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            oemGuide.steps.forEach { step ->
-                                Text(
-                                    text = step,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            OutlinedButton(
-                                onClick = onOpenAppBatterySettings,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(50),
+                        }
+                    }
+                }
+
+                // Section 2: Optional Permissions Container
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "OPTIONAL",
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.2.sp,
+                            ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            // Step 3: Unrestricted Battery & OEM Guide
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "Prevent background sleep",
+                                            style =
+                                                MaterialTheme.typography.titleMedium.copy(
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "Battery optimization",
+                                            style =
+                                                MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    NothingStatusPill(
+                                        isGranted = permissionStatus.isIgnoringBatteryOptimizations,
+                                        grantedLabel = "Exempted",
+                                        pendingLabel = "Recommended",
+                                        isRequired = false,
+                                    )
+                                }
+
                                 Text(
-                                    text = "Open App Info",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    text = "Prevents ${oemGuide.brand.displayName} from pausing background gesture detection.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+
+                                if (!permissionStatus.isIgnoringBatteryOptimizations) {
+                                    Button(
+                                        onClick = onRequestBatteryExemption,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp),
+                                        shape = RoundedCornerShape(50),
+                                        colors =
+                                            ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.onSurface,
+                                                contentColor = MaterialTheme.colorScheme.surface,
+                                            ),
+                                    ) {
+                                        Text(
+                                            text = "Allow Unrestricted Battery",
+                                            style =
+                                                MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 13.sp,
+                                                ),
+                                        )
+                                    }
+                                }
+
+                                TextButton(
+                                    onClick = { showOemSteps = !showOemSteps },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (showOemSteps) {
+                                                "Hide ${oemGuide.brand.displayName} guide ▴"
+                                            } else {
+                                                "View ${oemGuide.brand.displayName} guide ▾"
+                                            },
+                                        style =
+                                            MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 13.sp,
+                                            ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = showOemSteps) {
+                                    Column(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            thickness = 0.5.dp,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = oemGuide.title,
+                                            style =
+                                                MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 13.sp,
+                                                ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = oemGuide.summary,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        oemGuide.steps.forEachIndexed { index, step ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.Top,
+                                            ) {
+                                                Text(
+                                                    text = "${index + 1}.",
+                                                    style =
+                                                        MaterialTheme.typography.bodySmall.copy(
+                                                            fontFamily = FontFamily.Monospace,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 12.sp,
+                                                        ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.widthIn(min = 20.dp),
+                                                )
+                                                Text(
+                                                    text = step,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        OutlinedButton(
+                                            onClick = onOpenAppBatterySettings,
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp),
+                                            shape = RoundedCornerShape(50),
+                                        ) {
+                                            Text(
+                                                text = "Open App Info",
+                                                style =
+                                                    MaterialTheme.typography.labelMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontSize = 13.sp,
+                                                    ),
+                                            )
+                                        }
+                                    }
+                                }
                             }
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                thickness = 0.5.dp,
+                            )
+
+                            // Step 4: Contacts Search
+                            PermissionRow(
+                                title = "Search your contacts",
+                                subline = "Contacts access",
+                                description = "Search contacts with instant Call & SMS buttons. Omitted if skipped.",
+                                isGranted = permissionStatus.hasContactsPermission,
+                                isRequired = false,
+                                actionLabel = "Allow Contacts",
+                                onAction = onRequestContactsPermission,
+                            )
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                thickness = 0.5.dp,
+                            )
+
+                            // Step 5: All Files Access
+                            PermissionRow(
+                                title = "Search your files",
+                                subline = "All files access",
+                                description = "Index documents and downloads. Falls back to MediaStore if skipped.",
+                                isGranted = permissionStatus.hasAllFilesPermission,
+                                isRequired = false,
+                                actionLabel = "Allow All Files",
+                                onAction = onRequestAllFilesPermission,
+                            )
                         }
                     }
                 }
             }
-
-            // Step 4: Contacts Search
-            PermissionSquircleTile(
-                title = "Contacts Search",
-                description = "Search contacts with instant Call & SMS buttons. If skipped, contacts are omitted.",
-                isGranted = permissionStatus.hasContactsPermission,
-                isRequired = false,
-                actionLabel = "Allow Contacts",
-                onAction = onRequestContactsPermission,
-            )
-
-            // Step 5: All Files Access
-            PermissionSquircleTile(
-                title = "All Files Access",
-                description = "Index documents and downloads. If skipped, search falls back to MediaStore files.",
-                isGranted = permissionStatus.hasAllFilesPermission,
-                isRequired = false,
-                actionLabel = "Allow All Files",
-                onAction = onRequestAllFilesPermission,
-            )
         }
     }
 }
 
 @Composable
-private fun PermissionSquircleTile(
+private fun PermissionRow(
     title: String,
+    subline: String,
     description: String,
     isGranted: Boolean,
     isRequired: Boolean,
@@ -376,57 +578,127 @@ private fun PermissionSquircleTile(
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                NothingStatusPill(
-                    isGranted = isGranted,
-                    grantedLabel = "Granted",
-                    pendingLabel = if (isRequired) "Required" else "Optional",
-                    isRequired = isRequired,
+                Text(
+                    text = subline,
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            NothingStatusPill(
+                isGranted = isGranted,
+                grantedLabel = "Granted",
+                pendingLabel = if (isRequired) "Required" else "Optional",
+                isRequired = isRequired,
             )
+        }
 
-            if (!isGranted) {
-                Button(
-                    onClick = onAction,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(50),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = if (isRequired) NothingRed else MaterialTheme.colorScheme.onSurface,
-                            contentColor = if (isRequired) Color.White else MaterialTheme.colorScheme.surface,
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (!isGranted) {
+            Button(
+                onClick = onAction,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(50),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = if (isRequired) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        contentColor = if (isRequired) Color.White else MaterialTheme.colorScheme.surface,
+                    ),
+            ) {
+                Text(
+                    text = actionLabel,
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
                         ),
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                }
+                )
             }
+        }
+    }
+}
+
+private enum class DotState {
+    GRANTED,
+    PENDING_REQUIRED,
+    MISSING_REQUIRED,
+    OPTIONAL_PENDING,
+}
+
+@Composable
+private fun ProgressDot(
+    status: DotState,
+    modifier: Modifier = Modifier,
+) {
+    val dotModifier = modifier.size(8.dp)
+    when (status) {
+        DotState.GRANTED -> {
+            Box(
+                modifier =
+                    dotModifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface),
+            )
+        }
+        DotState.MISSING_REQUIRED -> {
+            Box(
+                modifier =
+                    dotModifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+        DotState.PENDING_REQUIRED -> {
+            Box(
+                modifier =
+                    dotModifier
+                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            )
+        }
+        DotState.OPTIONAL_PENDING -> {
+            Box(
+                modifier =
+                    dotModifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
         }
     }
 }
@@ -439,17 +711,21 @@ private fun NothingStatusPill(
     isRequired: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = isSystemInDarkTheme()
+    val emeraldText = if (isDark) Color(0xFF6EE7A0) else Color(0xFF136C31)
+    val emeraldBg = emeraldText.copy(alpha = if (isDark) 0.15f else 0.10f)
+
     Surface(
         shape = RoundedCornerShape(50),
         color =
             if (isGranted) {
-                NothingEmerald.copy(alpha = 0.12f)
+                emeraldBg
             } else if (isRequired) {
-                NothingRed.copy(alpha = 0.12f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             },
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 24.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -460,7 +736,7 @@ private fun NothingStatusPill(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = NothingEmerald,
+                    tint = emeraldText,
                     modifier = Modifier.size(11.dp),
                 )
             } else if (isRequired) {
@@ -469,7 +745,7 @@ private fun NothingStatusPill(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(NothingRed),
+                            .background(MaterialTheme.colorScheme.primary),
                 )
             }
             Text(
@@ -481,9 +757,9 @@ private fun NothingStatusPill(
                     ),
                 color =
                     if (isGranted) {
-                        NothingEmerald
+                        emeraldText
                     } else if (isRequired) {
-                        NothingRed
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },

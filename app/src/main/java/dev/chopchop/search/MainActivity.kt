@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.onboarding.OemBatteryGuideResolver
@@ -106,6 +107,9 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                 )
+                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = !darkTheme
+                insetsController.isAppearanceLightNavigationBars = !darkTheme
                 onDispose {}
             }
 

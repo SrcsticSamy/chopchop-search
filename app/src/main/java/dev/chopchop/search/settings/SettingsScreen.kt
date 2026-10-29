@@ -1,29 +1,36 @@
 package dev.chopchop.search.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -42,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.GestureSensitivity
@@ -94,15 +103,23 @@ fun SettingsScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             // 1. Top Editorial Header
             item {
                 TopEditorialHeader(
@@ -182,6 +199,7 @@ fun SettingsScreen(
                     },
                 )
             }
+            }
         }
     }
 }
@@ -196,54 +214,37 @@ private fun TopEditorialHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DotMatrixHeaderGlyph()
-                Text(
-                    text = "NOTHING UTILITY",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.2.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DotMatrixHeaderGlyph()
             Text(
                 text = "ChopChop",
                 style =
                     MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 32.sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.SansSerif,
                         letterSpacing = (-1.0).sp,
                     ),
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-
+        Spacer(modifier = Modifier.width(8.dp))
         Surface(
             onClick = onOpenOnboarding,
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp, minWidth = 48.dp),
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surface,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            Box(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(NothingRed),
-                )
                 Text(
                     text = "Setup",
                     style =
@@ -252,6 +253,7 @@ private fun TopEditorialHeader(
                             fontSize = 13.sp,
                         ),
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                 )
             }
         }
@@ -300,18 +302,23 @@ private fun DegradationPillBanner(
             Spacer(modifier = Modifier.width(10.dp))
             Surface(
                 onClick = onFixClicked,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp, minWidth = 48.dp),
                 shape = RoundedCornerShape(50),
                 color = NothingRed,
             ) {
-                Text(
-                    text = "Fix",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        ),
-                )
+                Box(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Fix",
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -327,31 +334,24 @@ private fun BentoHeroRow(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Left Tile: Master Motion Engine (Hero Tile)
-        val heroBgColor by animateColorAsState(
-            targetValue = if (isServiceRunning) NothingRed else MaterialTheme.colorScheme.surface,
-            animationSpec = tween(durationMillis = 250),
-            label = "heroBgColor",
-        )
-        val heroContentColor by animateColorAsState(
-            targetValue = if (isServiceRunning) Color.White else MaterialTheme.colorScheme.onSurface,
-            animationSpec = tween(durationMillis = 250),
-            label = "heroContentColor",
-        )
-
         Surface(
             modifier =
                 Modifier
                     .weight(1.15f)
-                    .height(168.dp)
+                    .fillMaxHeight()
+                    .heightIn(min = 168.dp)
                     .semantics { role = Role.Switch }
                     .clickable { onToggleService(!isServiceRunning) },
             shape = RoundedCornerShape(28.dp),
-            color = heroBgColor,
-            contentColor = heroContentColor,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
                 modifier =
@@ -365,50 +365,52 @@ private fun BentoHeroRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isServiceRunning) {
-                                        Color.White.copy(alpha = 0.22f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(modifier = Modifier.size(20.dp)) {
-                            val dotRadius = 2.2.dp.toPx()
-                            val glyphColor = if (isServiceRunning) Color.White else heroContentColor
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.22f, size.height * 0.5f))
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.5f, size.height * 0.32f))
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.78f, size.height * 0.5f))
-                        }
+                    // Bare small dot-matrix glyph (circle container removed)
+                    val glyphColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    Canvas(modifier = Modifier.size(20.dp)) {
+                        val dotRadius = 2.2.dp.toPx()
+                        drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.22f, size.height * 0.5f))
+                        drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.5f, size.height * 0.32f))
+                        drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.78f, size.height * 0.5f))
                     }
 
+                    // Status pill with red dot when active
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color =
-                            if (isServiceRunning) {
-                                Color.White.copy(alpha = 0.22f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
-                        Text(
-                            text = if (isServiceRunning) "ACTIVE" else "STANDBY",
+                        Row(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.5.sp,
-                                ),
-                            color = if (isServiceRunning) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isServiceRunning) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(NothingRed),
+                                )
+                            }
+                            Text(
+                                text = if (isServiceRunning) "ACTIVE" else "STANDBY",
+                                style =
+                                    MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.5.sp,
+                                    ),
+                                color =
+                                    if (isServiceRunning) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
@@ -417,29 +419,29 @@ private fun BentoHeroRow(
                         text = "Motion Engine",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = heroContentColor,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isServiceRunning) "Listening · 0% idle" else "Tap to activate",
+                        text = if (isServiceRunning) "Listening · screen on only" else "Tap to activate",
                         fontSize = 12.sp,
-                        color =
-                            if (isServiceRunning) {
-                                Color.White.copy(alpha = 0.85f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
 
-        // Right Column: Search Overlay & Theme Cycle Tiles
+        // Right Column: Search Overlay & Theme Selection Tiles
         Column(
             modifier =
                 Modifier
                     .weight(0.85f)
-                    .height(168.dp),
+                    .fillMaxHeight()
+                    .heightIn(min = 168.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Top-Right: Quick Search Launcher
@@ -464,26 +466,21 @@ private fun BentoHeroRow(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "Open overlay ↗",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Bottom-Right: Tap-to-Cycle Appearance Tile
+            // Bottom-Right: 3-Option Theme Segmented Control
             Surface(
-                onClick = {
-                    val nextMode =
-                        when (themeMode) {
-                            ThemeMode.SYSTEM -> ThemeMode.DARK
-                            ThemeMode.DARK -> ThemeMode.LIGHT
-                            ThemeMode.LIGHT -> ThemeMode.SYSTEM
-                        }
-                    onThemeModeSelected(nextMode)
-                },
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -495,31 +492,60 @@ private fun BentoHeroRow(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = "Theme",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(NothingRed),
-                        )
-                        Text(
-                            text = themeMode.label,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        val modes =
+                            listOf(
+                                ThemeMode.SYSTEM to "System",
+                                ThemeMode.LIGHT to "Light",
+                                ThemeMode.DARK to "Dark",
+                            )
+
+                        modes.forEach { (mode, label) ->
+                            val isSelected = themeMode == mode
+                            Surface(
+                                onClick = { onThemeModeSelected(mode) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                color =
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    } else {
+                                        Color.Transparent
+                                    },
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color =
+                                            if (isSelected) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -568,11 +594,12 @@ private fun SearchIndexBentoRow(
                             .weight(1f)
                             .semantics { role = Role.Switch },
                     shape = RoundedCornerShape(22.dp),
-                    color =
+                    color = MaterialTheme.colorScheme.surface,
+                    border =
                         if (isChecked) {
-                            MaterialTheme.colorScheme.surface
+                            null
                         } else {
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         },
                 ) {
                     Column(
@@ -584,7 +611,7 @@ private fun SearchIndexBentoRow(
                                 Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (isChecked) NothingRed else MaterialTheme.colorScheme.outline),
+                                    .background(if (isChecked) NothingRed else MaterialTheme.colorScheme.outlineVariant),
                         )
                         Column {
                             Text(
@@ -592,12 +619,16 @@ private fun SearchIndexBentoRow(
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = if (isChecked) "On" else "Off",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -640,11 +671,13 @@ private fun GestureAndSensitivityBento(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(vertical = 8.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -653,7 +686,11 @@ private fun GestureAndSensitivityBento(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = thresholdDisplay,
                     style =
@@ -662,96 +699,92 @@ private fun GestureAndSensitivityBento(
                             fontSize = 12.sp,
                         ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
 
-            // 2-Column Gesture Visual Switcher
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val gestures =
-                    listOf(
-                        GestureType.DOUBLE_CHOP to Pair("Double Chop", "Two crisp downward chops"),
-                        GestureType.DOUBLE_WRIST_TWIST to Pair("Wrist Twist", "Two quick wrist rotations"),
-                    )
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
 
-                gestures.forEach { (gesture, info) ->
-                    val isSelected = selectedGesture == gesture
-                    val (title, desc) = info
+            val gestures =
+                listOf(
+                    GestureType.DOUBLE_CHOP to Pair("Double Chop", "Two crisp downward chops"),
+                    GestureType.DOUBLE_WRIST_TWIST to Pair("Wrist Twist", "Two quick wrist rotations"),
+                )
 
-                    Surface(
-                        onClick = { onGestureSelected(gesture) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(20.dp),
-                        color =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                        contentColor =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.surface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                    ) {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = title,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                if (isSelected) {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(NothingRed),
-                                    )
-                                }
-                            }
-                            Text(
-                                text = desc,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        }
-                    }
-                }
-            }
+            gestures.forEach { (gesture, info) ->
+                val isSelected = selectedGesture == gesture
+                val (title, desc) = info
 
-            // Integrated Capsule Sensitivity Track (Nothing OS Brightness-Slider Style)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
                 Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .clickable { onGestureSelected(gesture) }
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            fontSize = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = desc,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (isSelected) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(NothingRed),
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+
+            // Sensitivity row: plain row, no inner card background
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Sensitivity",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val sensitivities =
                         listOf(
@@ -762,44 +795,26 @@ private fun GestureAndSensitivityBento(
 
                     sensitivities.forEach { (sens, label) ->
                         val isCurrent = selectedSensitivity == sens
-                        Surface(
-                            onClick = { onSensitivityChanged(sens) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                            color =
-                                if (isCurrent) {
-                                    MaterialTheme.colorScheme.surface
-                                } else {
-                                    Color.Transparent
-                                },
+                        Box(
+                            modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 36.dp, minWidth = 44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSensitivityChanged(sens) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (isCurrent) {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(NothingRed),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                }
-                                Text(
-                                    text = label,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                    color =
-                                        if (isCurrent) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                )
-                            }
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                color =
+                                    if (isCurrent) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                            )
                         }
                     }
                 }
@@ -871,21 +886,26 @@ private fun SensorLabBento(
                                 .clip(CircleShape)
                                 .background(if (isPracticeMode) NothingRed else MaterialTheme.colorScheme.outline),
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
                             text = "Sensor Lab",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(1.dp))
                         Text(
                             text = "Test chop & twist without opening overlay",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Switch(
                     checked = isPracticeMode,
                     onCheckedChange = onTogglePracticeMode,
@@ -923,8 +943,11 @@ private fun SensorLabBento(
                                     fontSize = 18.sp,
                                 ),
                             color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-
+                        Spacer(modifier = Modifier.width(8.dp))
                         if (lastPracticeTrigger != null) {
                             Surface(
                                 shape = RoundedCornerShape(50),
@@ -938,6 +961,7 @@ private fun SensorLabBento(
                                             fontWeight = FontWeight.Bold,
                                             color = NothingRed,
                                         ),
+                                    maxLines = 1,
                                 )
                             }
                         } else {
@@ -948,6 +972,7 @@ private fun SensorLabBento(
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     ),
+                                maxLines = 1,
                             )
                         }
                     }
@@ -965,6 +990,8 @@ private fun SensorLabBento(
                             Text(
                                 text = "Simulate Trigger",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
 
@@ -986,6 +1013,8 @@ private fun SensorLabBento(
                                             MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             } else {
@@ -1005,6 +1034,8 @@ private fun SensorLabBento(
                                             MaterialTheme.typography.labelMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                             ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -1024,6 +1055,7 @@ private fun DotMatrixVisualizer(
     inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     accentRed: Color = NothingRed,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(
         modifier =
             modifier
@@ -1046,8 +1078,9 @@ private fun DotMatrixVisualizer(
                     isPeakZone -> accentRed
                     else -> activeColor
                 }
+            val colIndex = if (isRtl) (cols - 1 - c) else c
+            val cx = dotRadius + colIndex * colSpacing
             for (r in 0 until rows) {
-                val cx = dotRadius + c * colSpacing
                 val cy = dotRadius + r * rowSpacing
                 drawCircle(
                     color = dotColor,

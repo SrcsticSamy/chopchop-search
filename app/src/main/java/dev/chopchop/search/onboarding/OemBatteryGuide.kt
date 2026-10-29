@@ -29,9 +29,9 @@ object OemBatteryGuideResolver {
                     summary = "Configure Nothing OS to keep ChopChop motion detection responsive in the background.",
                     steps =
                         listOf(
-                            "1. Open App Info -> Battery.",
-                            "2. Select 'Unrestricted' background usage.",
-                            "3. Disable 'Manage app if unused'.",
+                            "Open App Info -> Battery.",
+                            "Select 'Unrestricted' background usage.",
+                            "Disable 'Manage app if unused'.",
                         ),
                     dontKillMyAppUrl = "https://dontkillmyapp.com/nothing",
                 )
@@ -42,9 +42,9 @@ object OemBatteryGuideResolver {
                     summary = "Prevent Samsung Device Care and Sleeping Apps from pausing ChopChop background sensors.",
                     steps =
                         listOf(
-                            "1. Open App Info -> Battery -> Select 'Unrestricted'.",
-                            "2. Go to Settings -> Battery -> Background usage limits.",
-                            "3. Add ChopChop Search to 'Never auto sleeping apps'.",
+                            "Open App Info -> Battery -> Select 'Unrestricted'.",
+                            "Go to Settings -> Battery -> Background usage limits.",
+                            "Add ChopChop Search to 'Never auto sleeping apps'.",
                         ),
                     dontKillMyAppUrl = "https://dontkillmyapp.com/samsung",
                 )
@@ -55,9 +55,9 @@ object OemBatteryGuideResolver {
                     summary = "Grant autostart and remove battery saver restrictions to ensure reliable gestures.",
                     steps =
                         listOf(
-                            "1. Enable 'Autostart' in App Info.",
-                            "2. Set Battery Saver to 'No restrictions'.",
-                            "3. Lock ChopChop in Recent Apps if needed.",
+                            "Enable 'Autostart' in App Info.",
+                            "Set Battery Saver to 'No restrictions'.",
+                            "Lock ChopChop in Recent Apps if needed.",
                         ),
                     dontKillMyAppUrl = "https://dontkillmyapp.com/xiaomi",
                 )
@@ -68,8 +68,8 @@ object OemBatteryGuideResolver {
                     summary = "Allow background activity and auto-launch so chop motion stays awake.",
                     steps =
                         listOf(
-                            "1. Open App Info -> Battery usage.",
-                            "2. Enable 'Allow background activity' and 'Allow auto-launch'.",
+                            "Open App Info -> Battery usage.",
+                            "Enable 'Allow background activity' and 'Allow auto-launch'.",
                         ),
                     dontKillMyAppUrl = "https://dontkillmyapp.com/oneplus",
                 )
@@ -80,8 +80,8 @@ object OemBatteryGuideResolver {
                     summary = "Set battery usage to Unrestricted for uninterrupted foreground and gesture service operation.",
                     steps =
                         listOf(
-                            "1. Open App Info -> App battery usage.",
-                            "2. Tap 'Allow background usage' and select 'Unrestricted'.",
+                            "Open App Info -> App battery usage.",
+                            "Tap 'Allow background usage' and select 'Unrestricted'.",
                         ),
                     dontKillMyAppUrl = "https://dontkillmyapp.com/google",
                 )
@@ -92,8 +92,8 @@ object OemBatteryGuideResolver {
                     summary = "Disable battery optimization so Android doesn't put ChopChop sensor listeners to sleep.",
                     steps =
                         listOf(
-                            "1. Tap 'Allow Unrestricted Battery' above.",
-                            "2. In System Settings -> Apps -> ChopChop Search -> Battery, select 'Unrestricted'.",
+                            "Tap 'Allow Unrestricted Battery' above.",
+                            "In System Settings -> Apps -> ChopChop Search -> Battery, select 'Unrestricted'.",
                         ),
                     dontKillMyAppUrl = "https://dontkillmyapp.com",
                 )
@@ -107,7 +107,8 @@ data class PermissionStatus(
     val hasContactsPermission: Boolean = false,
     val hasAllFilesPermission: Boolean = false,
 ) {
-    val requiredGranted: Boolean get() = hasOverlayPermission && hasNotificationPermission
+    val requiredGranted: Boolean
+        get() = hasOverlayPermission && hasNotificationPermission
 
     val allGranted: Boolean
         get() = requiredGranted && isIgnoringBatteryOptimizations && hasContactsPermission && hasAllFilesPermission
