@@ -9,14 +9,20 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
+import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.search.DeviceContactsRepository
@@ -61,6 +67,7 @@ class OverlayActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         suppressEnterTransitions()
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         ContextCompat.registerReceiver(
@@ -81,6 +88,24 @@ class OverlayActivity : ComponentActivity() {
             val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(
                 initialValue = UserSettings(),
             )
+
+            val darkTheme =
+                when (userSettings.themeMode) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+
+            val insetsController =
+                remember(window, window.decorView) {
+                    WindowCompat.getInsetsController(window, window.decorView)
+                }
+
+            DisposableEffect(darkTheme, insetsController) {
+                insetsController.isAppearanceLightStatusBars = !darkTheme
+                insetsController.isAppearanceLightNavigationBars = !darkTheme
+                onDispose {}
+            }
 
             LaunchedEffect(Unit) {
                 viewModel.dismissEvent.collect {
@@ -127,7 +152,6 @@ class OverlayActivity : ComponentActivity() {
                 if (enabled) {
                     applyBlurEffects()
                 } else {
-                    removeBlurEffects()
                     setupDimFallback()
                 }
             }
@@ -137,6 +161,7 @@ class OverlayActivity : ComponentActivity() {
             windowManager.addCrossWindowBlurEnabledListener(listener)
         } catch (_: Exception) {
             setupDimFallback()
+            return
         }
 
         if (windowManager.isCrossWindowBlurEnabled) {
@@ -148,6 +173,7 @@ class OverlayActivity : ComponentActivity() {
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun applyBlurEffects() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         val params = window.attributes
         params.blurBehindRadius = 32
@@ -165,9 +191,17 @@ class OverlayActivity : ComponentActivity() {
         val params = window.attributes
         params.blurBehindRadius = 0
         window.attributes = params
+        try {
+            window.setBackgroundBlurRadius(0)
+        } catch (_: Exception) {
+            // Ignore if graphics driver rejects background blur radius
+        }
     }
 
     private fun setupDimFallback() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            removeBlurEffects()
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0.45f)
     }
@@ -222,6 +256,7 @@ class OverlayActivity : ComponentActivity() {
                     // Ignore cleanup exceptions
                 }
             }
+            blurListener = null
         }
         super.onDestroy()
     }

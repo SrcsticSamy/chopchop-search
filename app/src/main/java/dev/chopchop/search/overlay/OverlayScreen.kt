@@ -15,13 +15,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +66,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -165,7 +178,14 @@ fun OverlayScreen(
             modifier =
                 Modifier
                     .testTag("overlay_card")
-                    .padding(top = 80.dp, start = 16.dp, end = 16.dp)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        ),
+                    )
+                    .padding(top = 24.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                    .imePadding()
+                    .widthIn(max = 600.dp)
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
                     .clickable(
@@ -176,7 +196,7 @@ fun OverlayScreen(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-            shadowElevation = 16.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(
                 modifier =
@@ -257,21 +277,33 @@ fun OverlayScreen(
                                 modifier =
                                     Modifier
                                         .testTag("clear_query_button")
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .clickable {
-                                            localQuery = ""
-                                            onClearQuery()
-                                        },
+                                        .minimumInteractiveComponentSize()
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = {
+                                                localQuery = ""
+                                                onClearQuery()
+                                            },
+                                        ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear search",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -308,6 +340,7 @@ fun OverlayScreen(
                                     ZeroStateAppItem(
                                         app = app,
                                         onClick = { handleAppClick(app) },
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                             }
@@ -326,7 +359,7 @@ fun OverlayScreen(
                         ) {
                             DotMatrixGlyph(
                                 modifier = Modifier.size(24.dp),
-                                accentColor = NothingSignalRed,
+                                accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
                             )
                             Text(
@@ -349,12 +382,15 @@ fun OverlayScreen(
                             }
                         }
                     } else {
+                        val isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380
+
                         // Results List
                         LazyColumn(
                             modifier =
                                 Modifier
                                     .testTag("results_list")
                                     .fillMaxWidth()
+                                    .weight(1f, fill = false)
                                     .heightIn(max = 440.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 4.dp),
@@ -378,28 +414,34 @@ fun OverlayScreen(
                                     uiState.appResults
                                 }
 
+                            val chunkedApps = remainingApps.chunked(if (isNarrowScreen) 1 else 2)
+
                             if (uiState.isAppsCategoryEnabled && remainingApps.isNotEmpty()) {
                                 items(
-                                    items = remainingApps.chunked(2),
+                                    items = chunkedApps,
                                     key = { pair -> pair.joinToString { it.packageName } },
                                 ) { pair ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
+                                    if (pair.size == 1) {
                                         CompactAppPill(
                                             app = pair[0],
                                             onClick = { handleAppClick(pair[0]) },
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
-                                        if (pair.size > 1) {
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            CompactAppPill(
+                                                app = pair[0],
+                                                onClick = { handleAppClick(pair[0]) },
+                                                modifier = Modifier.weight(1f),
+                                            )
                                             CompactAppPill(
                                                 app = pair[1],
                                                 onClick = { handleAppClick(pair[1]) },
                                                 modifier = Modifier.weight(1f),
                                             )
-                                        } else {
-                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -459,8 +501,8 @@ fun OverlayScreen(
 @Composable
 private fun DotMatrixGlyph(
     modifier: Modifier = Modifier,
-    accentColor: Color = NothingSignalRed,
-    inactiveColor: Color = Color.Gray,
+    accentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    inactiveColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
 ) {
     Canvas(modifier = modifier) {
         val dotRadius = 1.5.dp.toPx()
@@ -509,10 +551,10 @@ private fun ZeroStateAppItem(
     Column(
         modifier =
             modifier
-                .width(68.dp)
+                .widthIn(min = 64.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                    indication = ripple(),
                     onClick = onClick,
                 ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -584,27 +626,16 @@ private fun TopHitHeroPill(
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(6.dp)
-                                .background(NothingSignalRed, CircleShape),
-                    )
-                    Text(
-                        text = "TOP HIT",
-                        style =
-                            TextStyle(
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                    )
-                }
+                Text(
+                    text = "TOP HIT",
+                    style =
+                        TextStyle(
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = app.label,
@@ -623,14 +654,14 @@ private fun TopHitHeroPill(
                 modifier =
                     Modifier
                         .size(36.dp)
-                        .background(NothingSignalRed, CircleShape),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "↵",
                     style =
                         TextStyle(
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                         ),
@@ -753,37 +784,61 @@ private fun ContactRow(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    onClick = onCallClick,
-                    modifier = Modifier.size(38.dp),
-                    shape = CircleShape,
-                    color = NothingSignalRed,
+                Box(
+                    modifier =
+                        Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false, radius = 24.dp),
+                                role = Role.Button,
+                                onClick = onCallClick,
+                            ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Default.Call,
-                            contentDescription = "Call ${contact.displayName}",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Default.Call,
+                                contentDescription = "Call ${contact.displayName}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
-                Surface(
-                    onClick = onSmsClick,
-                    modifier = Modifier.size(38.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
+                Box(
+                    modifier =
+                        Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false, radius = 24.dp),
+                                role = Role.Button,
+                                onClick = onSmsClick,
+                            ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = "SMS ${contact.displayName}",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = "SMS ${contact.displayName}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -824,7 +879,7 @@ private fun FileRow(
                     text = extension,
                     style =
                         TextStyle(
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -880,13 +935,6 @@ private fun DeepFileSearchButton(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(6.dp)
-                        .background(NothingSignalRed, CircleShape),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text =
                     if (isSearching) {
