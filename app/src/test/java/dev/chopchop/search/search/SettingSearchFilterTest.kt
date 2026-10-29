@@ -16,6 +16,10 @@ class SettingSearchFilterTest {
         val bluetooth = SettingSearchFilter.filter(sampleSettings, "Bluetooth")
         assertTrue(bluetooth.isNotEmpty())
         assertEquals("Bluetooth", bluetooth[0].title)
+
+        val settings = SettingSearchFilter.filter(sampleSettings, "Settings")
+        assertTrue(settings.isNotEmpty())
+        assertEquals("Settings", settings[0].title)
     }
 
     @Test

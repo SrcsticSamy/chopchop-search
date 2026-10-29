@@ -13,6 +13,7 @@ class SystemSettingsCatalogTest {
 
         val titles = entries.map { it.title }
         assertTrue("Wi-Fi must be in catalog", titles.any { it.contains("Wi-Fi", ignoreCase = true) })
+        assertTrue("Settings must be in catalog", titles.any { it.equals("Settings", ignoreCase = true) })
         assertTrue("Bluetooth must be in catalog", titles.any { it.contains("Bluetooth", ignoreCase = true) })
         assertTrue("Hotspot must be in catalog", titles.any { it.contains("Hotspot", ignoreCase = true) })
         assertTrue("Display must be in catalog", titles.any { it.contains("Display", ignoreCase = true) })
@@ -75,5 +76,16 @@ class SystemSettingsCatalogTest {
             )
         val compIntent = componentItem.createIntent()
         assertNotNull(compIntent)
+
+        val hybridItem =
+            SettingItem(
+                id = "settings.hybrid",
+                title = "Hybrid",
+                intentAction = Settings.ACTION_WIRELESS_SETTINGS,
+                packageName = "com.android.settings",
+                className = "com.android.settings.SubSettings",
+            )
+        val hybridIntent = hybridItem.createIntent()
+        assertNotNull(hybridIntent)
     }
 }

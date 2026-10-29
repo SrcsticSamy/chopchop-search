@@ -14,6 +14,22 @@ object SystemSettingsCatalog {
     val entries: List<SettingItem> =
         listOf(
             SettingItem(
+                id = "settings.system",
+                title = "Settings",
+                summary = "System settings & configuration",
+                intentAction = Settings.ACTION_SETTINGS,
+                keywords =
+                    listOf(
+                        "settings",
+                        "system settings",
+                        "preferences",
+                        "configuration",
+                        "system",
+                        "options",
+                        "android settings",
+                    ),
+            ),
+            SettingItem(
                 id = "settings.wifi",
                 title = "Wi-Fi",
                 summary = "Network & internet",

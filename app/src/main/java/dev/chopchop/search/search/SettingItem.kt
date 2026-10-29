@@ -35,6 +35,9 @@ data class SettingItem(
             when {
                 !pkg.isNullOrBlank() && !cls.isNullOrBlank() -> {
                     Intent().apply {
+                        if (!intentAction.isNullOrBlank()) {
+                            action = intentAction
+                        }
                         runCatching { setClassName(pkg, cls) }
                     }
                 }

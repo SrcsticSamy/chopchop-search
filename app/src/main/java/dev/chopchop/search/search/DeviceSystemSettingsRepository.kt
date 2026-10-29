@@ -124,18 +124,31 @@ class DeviceSystemSettingsRepository(
 
                 val activities = packageInfo.activities ?: return emptyList()
                 val discovered = mutableListOf<SettingItem>()
+                val appLabel =
+                    runCatching {
+                        packageInfo.applicationInfo?.let {
+                            packageManager.getApplicationLabel(it)?.toString()?.trim()
+                        }
+                    }.getOrNull()
 
                 for (activity in activities) {
                     // Must be exported, enabled, and require zero custom permissions to be launched safely
                     if (!activity.exported || !activity.enabled || !activity.permission.isNullOrBlank()) continue
+
+                    // Must declare an explicit label resource or non-localized label
+                    if (activity.labelRes == 0 && activity.nonLocalizedLabel == null) continue
 
                     val label =
                         runCatching {
                             activity.loadLabel(packageManager)?.toString()?.trim()
                         }.getOrNull()
 
-                    // Exclude empty or raw class/package names
-                    if (label.isNullOrBlank() || label == settingsPackage || label == activity.name) {
+                    // Exclude empty, raw class/package names, or fallback application label
+                    if (label.isNullOrBlank() ||
+                        label == settingsPackage ||
+                        label == activity.name ||
+                        (appLabel != null && label.equals(appLabel, ignoreCase = true))
+                    ) {
                         continue
                     }
 
