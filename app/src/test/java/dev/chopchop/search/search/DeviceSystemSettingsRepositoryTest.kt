@@ -1,0 +1,124 @@
+package dev.chopchop.search.search
+
+import android.provider.Settings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeviceSystemSettingsRepositoryTest {
+    @Test
+    fun mergeAndValidateSettings_omitsUnresolvableIntents() {
+        val staticCatalog =
+            listOf(
+                SettingItem(
+                    id = "settings.wifi",
+                    title = "Wi-Fi",
+                    intentAction = Settings.ACTION_WIFI_SETTINGS,
+                    keywords = listOf("wifi"),
+                ),
+                SettingItem(
+                    id = "settings.nfc",
+                    title = "NFC",
+                    intentAction = Settings.ACTION_NFC_SETTINGS,
+                    keywords = listOf("nfc"),
+                ),
+                SettingItem(
+                    id = "settings.bluetooth",
+                    title = "Bluetooth",
+                    intentAction = Settings.ACTION_BLUETOOTH_SETTINGS,
+                    keywords = listOf("bluetooth"),
+                ),
+            )
+
+        // Simulate host device that resolves Wi-Fi and Bluetooth, but NOT NFC (e.g. no NFC hardware)
+        val resolvableActions = setOf(Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_BLUETOOTH_SETTINGS)
+        val validator: (SettingItem) -> Boolean = { item ->
+            item.intentAction in resolvableActions
+        }
+
+        val result =
+            DeviceSystemSettingsRepository.mergeAndValidateSettings(
+                staticCatalog = staticCatalog,
+                discoveredItems = emptyList(),
+                intentValidator = validator,
+            )
+
+        assertEquals(2, result.size)
+        assertTrue(result.any { it.title == "Wi-Fi" })
+        assertTrue(result.any { it.title == "Bluetooth" })
+        assertFalse("Unresolvable NFC setting must be omitted", result.any { it.title == "NFC" })
+    }
+
+    @Test
+    fun mergeAndValidateSettings_integratesDiscoveredSubSettingsAndDeduplicates() {
+        val staticCatalog =
+            listOf(
+                SettingItem(
+                    id = "settings.wifi",
+                    title = "Wi-Fi",
+                    intentAction = Settings.ACTION_WIFI_SETTINGS,
+                    keywords = listOf("wifi"),
+                ),
+            )
+
+        val discoveredItems =
+            listOf(
+                // Sub-setting with unique screen
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.DisplaySettings",
+                    title = "Display",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.DisplaySettings",
+                    keywords = listOf("display"),
+                ),
+                // Duplicate of existing static item (same title)
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.wifi.WifiSettings",
+                    title = "Wi-Fi",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.wifi.WifiSettings",
+                    keywords = listOf("wifi"),
+                ),
+                // Another unique sub-setting
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.SubSettings",
+                    title = "Advanced Options",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.SubSettings",
+                    keywords = listOf("advanced"),
+                ),
+            )
+
+        // All intents are valid in this test
+        val validator: (SettingItem) -> Boolean = { true }
+
+        val result =
+            DeviceSystemSettingsRepository.mergeAndValidateSettings(
+                staticCatalog = staticCatalog,
+                discoveredItems = discoveredItems,
+                intentValidator = validator,
+            )
+
+        assertEquals(3, result.size)
+        val titles = result.map { it.title }
+        assertTrue(titles.contains("Wi-Fi"))
+        assertTrue(titles.contains("Display"))
+        assertTrue(titles.contains("Advanced Options"))
+        assertEquals(1, titles.count { it == "Wi-Fi" })
+    }
+
+    @Test
+    fun generateKeywords_extractsLabelAndCamelCaseTokens() {
+        val keywords =
+            DeviceSystemSettingsRepository.generateKeywords(
+                label = "Network & internet",
+                simpleName = "NetworkDashboardActivity",
+            )
+
+        assertTrue(keywords.contains("network & internet"))
+        assertTrue(keywords.contains("network"))
+        assertTrue(keywords.contains("internet"))
+        assertTrue(keywords.contains("dashboard"))
+    }
+}
