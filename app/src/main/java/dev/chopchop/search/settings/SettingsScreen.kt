@@ -120,85 +120,85 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-            // 1. Top Editorial Header
-            item {
-                TopEditorialHeader(
-                    onOpenOnboarding = onOpenOnboarding,
-                )
-            }
-
-            // 2. Missing Permissions Pill Banner (if any)
-            if (degradationWarnings.isNotEmpty()) {
+                // 1. Top Editorial Header
                 item {
-                    DegradationPillBanner(
-                        warnings = degradationWarnings,
-                        onFixClicked = onOpenOnboarding,
+                    TopEditorialHeader(
+                        onOpenOnboarding = onOpenOnboarding,
                     )
                 }
-            }
 
-            // 3. Bento Row 1: Asymmetric 2-Column Hero Grid
-            item {
-                BentoHeroRow(
-                    isServiceRunning = isServiceRunning,
-                    onToggleService = onToggleService,
-                    onOpenOverlay = onOpenOverlay,
-                    themeMode = uiState.userSettings.themeMode,
-                    onThemeModeSelected = onThemeModeSelected,
-                )
-            }
+                // 2. Missing Permissions Pill Banner (if any)
+                if (degradationWarnings.isNotEmpty()) {
+                    item {
+                        DegradationPillBanner(
+                            warnings = degradationWarnings,
+                            onFixClicked = onOpenOnboarding,
+                        )
+                    }
+                }
 
-            // 4. Bento Row 2: Search Index 3-Up Quick-Settings Pill Row
-            item {
-                SearchIndexBentoRow(
-                    enabledCategories = uiState.userSettings.enabledCategories,
-                    onCategoryToggled = onCategoryToggled,
-                )
-            }
+                // 3. Bento Row 1: Asymmetric 2-Column Hero Grid
+                item {
+                    BentoHeroRow(
+                        isServiceRunning = isServiceRunning,
+                        onToggleService = onToggleService,
+                        onOpenOverlay = onOpenOverlay,
+                        themeMode = uiState.userSettings.themeMode,
+                        onThemeModeSelected = onThemeModeSelected,
+                    )
+                }
 
-            // 5. Bento Row 3: Gesture & Sensitivity Module
-            item {
-                GestureAndSensitivityBento(
-                    selectedGesture = uiState.userSettings.selectedGesture,
-                    selectedSensitivity = uiState.userSettings.sensitivity,
-                    onGestureSelected = onGestureSelected,
-                    onSensitivityChanged = onSensitivityChanged,
-                )
-            }
+                // 4. Bento Row 2: Search Index 3-Up Quick-Settings Pill Row
+                item {
+                    SearchIndexBentoRow(
+                        enabledCategories = uiState.userSettings.enabledCategories,
+                        onCategoryToggled = onCategoryToggled,
+                    )
+                }
 
-            // 6. Bento Row 4: Sensor Lab / Practice & Diagnostics
-            item {
-                SensorLabBento(
-                    gestureType = uiState.userSettings.selectedGesture,
-                    sensitivity = uiState.userSettings.sensitivity,
-                    isPracticeMode = isPracticeMode,
-                    livePracticeReading = livePracticeReading,
-                    lastPracticeTrigger = lastPracticeTrigger,
-                    onTogglePracticeMode = onTogglePracticeMode,
-                    onSimulatePracticeTrigger = onSimulatePracticeTrigger,
-                    isDeveloperUnlocked = isDeveloperUnlocked,
-                    isRecordingCsv = isRecordingCsv,
-                    recordedSampleCount = recordedSampleCount,
-                    onStartCsvRecording = onStartCsvRecording,
-                    onStopAndShareCsv = onStopAndShareCsv,
-                )
-            }
+                // 5. Bento Row 3: Gesture & Sensitivity Module
+                item {
+                    GestureAndSensitivityBento(
+                        selectedGesture = uiState.userSettings.selectedGesture,
+                        selectedSensitivity = uiState.userSettings.sensitivity,
+                        onGestureSelected = onGestureSelected,
+                        onSensitivityChanged = onSensitivityChanged,
+                    )
+                }
 
-            // 7. Minimalist Footer
-            item {
-                NothingFooter(
-                    isDeveloperUnlocked = isDeveloperUnlocked,
-                    recordedSampleCount = recordedSampleCount,
-                    onFooterTapped = {
-                        if (!isDeveloperUnlocked) {
-                            devTapCount++
-                            if (devTapCount >= 7) {
-                                isDeveloperUnlocked = true
+                // 6. Bento Row 4: Sensor Lab / Practice & Diagnostics
+                item {
+                    SensorLabBento(
+                        gestureType = uiState.userSettings.selectedGesture,
+                        sensitivity = uiState.userSettings.sensitivity,
+                        isPracticeMode = isPracticeMode,
+                        livePracticeReading = livePracticeReading,
+                        lastPracticeTrigger = lastPracticeTrigger,
+                        onTogglePracticeMode = onTogglePracticeMode,
+                        onSimulatePracticeTrigger = onSimulatePracticeTrigger,
+                        isDeveloperUnlocked = isDeveloperUnlocked,
+                        isRecordingCsv = isRecordingCsv,
+                        recordedSampleCount = recordedSampleCount,
+                        onStartCsvRecording = onStartCsvRecording,
+                        onStopAndShareCsv = onStopAndShareCsv,
+                    )
+                }
+
+                // 7. Minimalist Footer
+                item {
+                    NothingFooter(
+                        isDeveloperUnlocked = isDeveloperUnlocked,
+                        recordedSampleCount = recordedSampleCount,
+                        onFooterTapped = {
+                            if (!isDeveloperUnlocked) {
+                                devTapCount++
+                                if (devTapCount >= 7) {
+                                    isDeveloperUnlocked = true
+                                }
                             }
-                        }
-                    },
-                )
-            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -574,62 +574,71 @@ private fun SearchIndexBentoRow(
             modifier = Modifier.padding(start = 4.dp),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val categories =
-                listOf(
-                    SearchCategory.APPS to "Apps",
-                    SearchCategory.CONTACTS to "Contacts",
-                    SearchCategory.FILES to "Files",
-                )
+        val categories =
+            listOf(
+                SearchCategory.APPS to "Apps",
+                SearchCategory.SETTINGS to "Settings",
+                SearchCategory.CONTACTS to "Contacts",
+                SearchCategory.FILES to "Files",
+            )
 
-            categories.forEach { (cat, title) ->
-                val isChecked = enabledCategories.contains(cat)
-                Surface(
-                    onClick = { onCategoryToggled(cat, !isChecked) },
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .semantics { role = Role.Switch },
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border =
-                        if (isChecked) {
-                            null
-                        } else {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        },
+        val chunked = categories.chunked(2)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            chunked.forEach { rowCategories ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
+                    rowCategories.forEach { (cat, title) ->
+                        val isChecked = enabledCategories.contains(cat)
+                        Surface(
+                            onClick = { onCategoryToggled(cat, !isChecked) },
                             modifier =
                                 Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isChecked) NothingRed else MaterialTheme.colorScheme.outlineVariant),
-                        )
-                        Column {
-                            Text(
-                                text = title,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (isChecked) "On" else "Off",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                                    .weight(1f)
+                                    .semantics { role = Role.Switch },
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border =
+                                if (isChecked) {
+                                    null
+                                } else {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isChecked) NothingRed else MaterialTheme.colorScheme.outlineVariant),
+                                )
+                                Column {
+                                    Text(
+                                        text = title,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (isChecked) "On" else "Off",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -42,7 +42,12 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(GestureType.DOUBLE_CHOP, settings.selectedGesture)
             assertEquals(GestureSensitivity.MEDIUM, settings.sensitivity)
             assertEquals(
-                setOf(SearchCategory.APPS, SearchCategory.CONTACTS, SearchCategory.FILES),
+                setOf(
+                    SearchCategory.APPS,
+                    SearchCategory.SETTINGS,
+                    SearchCategory.CONTACTS,
+                    SearchCategory.FILES,
+                ),
                 settings.enabledCategories,
             )
             assertEquals(ThemeMode.SYSTEM, settings.themeMode)
@@ -81,6 +86,7 @@ class DataStoreSettingsRepositoryTest {
 
             assertFalse(settingsWithoutContacts.enabledCategories.contains(SearchCategory.CONTACTS))
             assertTrue(settingsWithoutContacts.enabledCategories.contains(SearchCategory.APPS))
+            assertTrue(settingsWithoutContacts.enabledCategories.contains(SearchCategory.SETTINGS))
             assertTrue(settingsWithoutContacts.enabledCategories.contains(SearchCategory.FILES))
 
             repository.toggleCategory(SearchCategory.CONTACTS, true)

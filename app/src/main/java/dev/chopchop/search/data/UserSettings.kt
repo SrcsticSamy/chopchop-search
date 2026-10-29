@@ -35,6 +35,7 @@ enum class SearchCategory(
     val label: String,
 ) {
     APPS("Apps"),
+    SETTINGS("Settings"),
     CONTACTS("Contacts"),
     FILES("Files"),
 }
@@ -53,6 +54,7 @@ data class UserSettings(
     val enabledCategories: Set<SearchCategory> =
         setOf(
             SearchCategory.APPS,
+            SearchCategory.SETTINGS,
             SearchCategory.CONTACTS,
             SearchCategory.FILES,
         ),
