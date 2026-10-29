@@ -15,6 +15,9 @@ import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileSearchFilter
 import dev.chopchop.search.search.SearchConstants
+import dev.chopchop.search.search.SettingItem
+import dev.chopchop.search.search.SettingSearchFilter
+import dev.chopchop.search.search.SystemSettingsRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -58,6 +61,17 @@ internal object EmptyFileRepository : FileRepository {
 }
 
 /**
+ * Empty/no-op default implementation of [SystemSettingsRepository].
+ */
+internal object EmptySystemSettingsRepository : SystemSettingsRepository {
+    override val settings: StateFlow<List<SettingItem>> = MutableStateFlow(emptyList())
+
+    override fun launchSetting(item: SettingItem): Boolean = false
+
+    override fun refreshSettings() {}
+}
+
+/**
  * Immutable UI state for the ChopChop Spotlight search overlay.
  */
 data class OverlayUiState(
@@ -66,10 +80,12 @@ data class OverlayUiState(
     val searchResults: List<AppItem> = emptyList(),
     val contactResults: List<ContactItem> = emptyList(),
     val fileResults: List<FileItem> = emptyList(),
+    val settingResults: List<SettingItem> = emptyList(),
     val topHit: AppItem? = null,
     val isAppsCategoryEnabled: Boolean = true,
     val isContactsCategoryEnabled: Boolean = true,
     val isFilesCategoryEnabled: Boolean = true,
+    val isSettingsCategoryEnabled: Boolean = true,
     val isSearchingMoreFiles: Boolean = false,
     val hasSearchedMoreFiles: Boolean = false,
 )
@@ -88,6 +104,7 @@ class OverlayViewModel(
     private val settingsRepository: SettingsRepository,
     private val contactRepository: ContactRepository = EmptyContactRepository,
     private val fileRepository: FileRepository = EmptyFileRepository,
+    private val systemSettingsRepository: SystemSettingsRepository = EmptySystemSettingsRepository,
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
@@ -117,13 +134,15 @@ class OverlayViewModel(
             ) { q, a, c -> Triple(q, a, c) },
             combine(
                 fileRepository.files,
+                systemSettingsRepository.settings,
                 settingsRepository.userSettings,
-                deepFileSearchFlow,
-            ) { f, s, d -> Triple(f, s, d) },
-        ) { (query, apps, contacts), (files, settings, deepState) ->
+            ) { f, st, s -> Triple(f, st, s) },
+            deepFileSearchFlow,
+        ) { (query, apps, contacts), (files, settingsList, settings), deepState ->
             val isAppsEnabled = settings.enabledCategories.contains(SearchCategory.APPS)
             val isContactsEnabled = settings.enabledCategories.contains(SearchCategory.CONTACTS)
             val isFilesEnabled = settings.enabledCategories.contains(SearchCategory.FILES)
+            val isSettingsEnabled = settings.enabledCategories.contains(SearchCategory.SETTINGS)
             val trimmed = query.trim()
 
             if (trimmed.isEmpty()) {
@@ -144,10 +163,12 @@ class OverlayViewModel(
                     searchResults = emptyList(),
                     contactResults = emptyList(),
                     fileResults = emptyList(),
+                    settingResults = emptyList(),
                     topHit = null,
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
+                    isSettingsCategoryEnabled = isSettingsEnabled,
                     isSearchingMoreFiles = false,
                     hasSearchedMoreFiles = false,
                 )
@@ -168,6 +189,8 @@ class OverlayViewModel(
                         hasDeepMatch -> deepState.results.orEmpty()
                         else -> FileSearchFilter.filter(files, trimmed)
                     }
+                val settingResults =
+                    if (isSettingsEnabled) SettingSearchFilter.filter(settingsList, trimmed) else emptyList()
 
                 OverlayUiState(
                     query = query,
@@ -175,10 +198,12 @@ class OverlayViewModel(
                     searchResults = searchResults,
                     contactResults = contactResults,
                     fileResults = fileResults,
+                    settingResults = settingResults,
                     topHit = topHit,
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
+                    isSettingsCategoryEnabled = isSettingsEnabled,
                     isSearchingMoreFiles = isFilesEnabled && deepState.query == trimmed && deepState.isSearching,
                     hasSearchedMoreFiles = hasDeepMatch,
                 )
@@ -261,12 +286,21 @@ class OverlayViewModel(
     }
 
     /**
+     * Dispatches launch intent for the requested setting item and requests dismissal.
+     */
+    fun onSettingClicked(settingItem: SettingItem) {
+        systemSettingsRepository.launchSetting(settingItem)
+        _dismissEvent.tryEmit(Unit)
+    }
+
+    /**
      * Forces an asynchronous refresh across all data sources.
      */
     fun refreshSources() {
         appRepository.refreshApps()
         contactRepository.refreshContacts()
         fileRepository.refreshFiles()
+        systemSettingsRepository.refreshSettings()
     }
 
     /**
@@ -300,6 +334,10 @@ class OverlayViewModel(
                 fileRepository.openFile(currentState.fileResults.first())
                 _dismissEvent.tryEmit(Unit)
             }
+            currentState.settingResults.isNotEmpty() -> {
+                systemSettingsRepository.launchSetting(currentState.settingResults.first())
+                _dismissEvent.tryEmit(Unit)
+            }
         }
     }
 
@@ -309,6 +347,7 @@ class OverlayViewModel(
             settingsRepository: SettingsRepository,
             contactRepository: ContactRepository = EmptyContactRepository,
             fileRepository: FileRepository = EmptyFileRepository,
+            systemSettingsRepository: SystemSettingsRepository = EmptySystemSettingsRepository,
             searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -319,6 +358,7 @@ class OverlayViewModel(
                         settingsRepository = settingsRepository,
                         contactRepository = contactRepository,
                         fileRepository = fileRepository,
+                        systemSettingsRepository = systemSettingsRepository,
                         searchDispatcher = searchDispatcher,
                     ) as T
             }

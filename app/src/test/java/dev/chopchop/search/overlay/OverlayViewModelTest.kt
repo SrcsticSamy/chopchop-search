@@ -14,6 +14,8 @@ import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileType
 import dev.chopchop.search.search.SearchConstants
+import dev.chopchop.search.search.SettingItem
+import dev.chopchop.search.search.SystemSettingsRepository
 import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -142,6 +144,32 @@ class FakeFileRepository(
 }
 
 /**
+ * Fake implementation of [SystemSettingsRepository] for pure JVM unit tests.
+ */
+class FakeSystemSettingsRepository(
+    initialSettings: List<SettingItem> = emptyList(),
+) : SystemSettingsRepository {
+    private val _settings = MutableStateFlow(initialSettings)
+    override val settings: StateFlow<List<SettingItem>> = _settings.asStateFlow()
+
+    val launchedSettings = mutableListOf<SettingItem>()
+    var refreshCount = 0
+
+    fun setSettings(items: List<SettingItem>) {
+        _settings.value = items
+    }
+
+    override fun launchSetting(item: SettingItem): Boolean {
+        launchedSettings.add(item)
+        return true
+    }
+
+    override fun refreshSettings() {
+        refreshCount++
+    }
+}
+
+/**
  * Fake implementation of [SettingsRepository] for pure JVM unit tests.
  */
 class FakeOverlaySettingsRepository(
@@ -203,6 +231,7 @@ class OverlayViewModelTest {
     private lateinit var appRepository: FakeAppRepository
     private lateinit var contactRepository: FakeContactRepository
     private lateinit var fileRepository: FakeFileRepository
+    private lateinit var systemSettingsRepository: FakeSystemSettingsRepository
     private lateinit var settingsRepository: FakeOverlaySettingsRepository
     private lateinit var viewModel: OverlayViewModel
 
@@ -246,12 +275,35 @@ class OverlayViewModelTest {
             ),
         )
 
+    private val sampleSettings =
+        listOf(
+            SettingItem(
+                id = "settings.wifi",
+                title = "Wi-Fi",
+                intentAction = "android.settings.WIFI_SETTINGS",
+                keywords = listOf("wifi", "wireless", "internet"),
+            ),
+            SettingItem(
+                id = "settings.bluetooth",
+                title = "Bluetooth",
+                intentAction = "android.settings.BLUETOOTH_SETTINGS",
+                keywords = listOf("bluetooth", "bt"),
+            ),
+            SettingItem(
+                id = "settings.display",
+                title = "Display",
+                intentAction = "android.settings.DISPLAY_SETTINGS",
+                keywords = listOf("display", "refresh rate"),
+            ),
+        )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         appRepository = FakeAppRepository(sampleApps)
         contactRepository = FakeContactRepository(sampleContacts)
         fileRepository = FakeFileRepository(sampleFiles)
+        systemSettingsRepository = FakeSystemSettingsRepository(sampleSettings)
         settingsRepository = FakeOverlaySettingsRepository()
         viewModel =
             OverlayViewModel(
@@ -259,6 +311,7 @@ class OverlayViewModelTest {
                 settingsRepository = settingsRepository,
                 contactRepository = contactRepository,
                 fileRepository = fileRepository,
+                systemSettingsRepository = systemSettingsRepository,
                 searchDispatcher = testDispatcher,
             )
     }
@@ -728,5 +781,96 @@ class OverlayViewModelTest {
             assertFalse(state.isSearchingMoreFiles)
             assertEquals(1, state.fileResults.size)
             assertEquals("DeepArchivedResume.pdf", state.fileResults[0].displayName)
+        }
+
+    @Test
+    fun settingsToggle_disablingSettingsCategoryHidesSettingsResults() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("wifi")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isSettingsCategoryEnabled)
+            assertEquals(1, viewModel.uiState.value.settingResults.size)
+            assertEquals(
+                "Wi-Fi",
+                viewModel.uiState.value.settingResults[0]
+                    .title,
+            )
+
+            // Toggle Settings off
+            settingsRepository.toggleCategory(SearchCategory.SETTINGS, false)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isSettingsCategoryEnabled)
+            assertTrue(
+                viewModel.uiState.value.settingResults
+                    .isEmpty(),
+            )
+
+            // Toggle Settings on
+            settingsRepository.toggleCategory(SearchCategory.SETTINGS, true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isSettingsCategoryEnabled)
+            assertEquals(1, viewModel.uiState.value.settingResults.size)
+            assertEquals(
+                "Wi-Fi",
+                viewModel.uiState.value.settingResults[0]
+                    .title,
+            )
+        }
+
+    @Test
+    fun onSettingClicked_invokesLaunchSettingAndTriggersDismissal() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val setting = sampleSettings[0]
+            viewModel.onSettingClicked(setting)
+            advanceUntilIdle()
+
+            assertEquals(1, systemSettingsRepository.launchedSettings.size)
+            assertEquals(setting, systemSettingsRepository.launchedSettings[0])
+            assertEquals(1, dismissCount)
+        }
+
+    @Test
+    fun onImeGoTriggered_launchesTopSettingWhenOnlySettingsMatch() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("refresh rate")
+            advanceUntilIdle()
+
+            assertTrue(
+                viewModel.uiState.value.searchResults
+                    .isEmpty(),
+            )
+            assertTrue(
+                viewModel.uiState.value.contactResults
+                    .isEmpty(),
+            )
+            assertTrue(
+                viewModel.uiState.value.fileResults
+                    .isEmpty(),
+            )
+            assertEquals(1, viewModel.uiState.value.settingResults.size)
+            assertEquals(
+                "Display",
+                viewModel.uiState.value.settingResults[0]
+                    .title,
+            )
+
+            viewModel.onImeGoTriggered()
+            advanceUntilIdle()
+
+            assertEquals(1, systemSettingsRepository.launchedSettings.size)
+            assertEquals("Display", systemSettingsRepository.launchedSettings[0].title)
+            assertEquals(1, dismissCount)
         }
 }

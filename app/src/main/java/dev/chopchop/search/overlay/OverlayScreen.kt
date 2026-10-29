@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -39,10 +37,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.AirplanemodeActive
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -83,6 +99,7 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.ContactItem
 import dev.chopchop.search.search.FileItem
+import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.formatFileSize
 import dev.chopchop.search.theme.ChopChopTheme
 
@@ -95,7 +112,8 @@ val OverlayUiState.hasResults: Boolean
     get() =
         (isAppsCategoryEnabled && searchResults.isNotEmpty()) ||
             (isContactsCategoryEnabled && contactResults.isNotEmpty()) ||
-            (isFilesCategoryEnabled && fileResults.isNotEmpty())
+            (isFilesCategoryEnabled && fileResults.isNotEmpty()) ||
+            (isSettingsCategoryEnabled && settingResults.isNotEmpty())
 
 /**
  * Root Spotlight overlay composable styled as an authentic Nothing OS 5.0 Essential Search Sheet:
@@ -117,12 +135,14 @@ fun OverlayScreen(
     onContactMessageClicked: (ContactItem) -> Unit = {},
     onFileClicked: (FileItem) -> Unit = {},
     onLoadMoreFilesClicked: () -> Unit = {},
+    onSettingClicked: (SettingItem) -> Unit = {},
     onQueryChange: ((String) -> Unit)? = null,
     onAppClick: ((AppItem) -> Unit)? = null,
     onContactClick: ((ContactItem) -> Unit)? = null,
     onContactCall: ((ContactItem) -> Unit)? = null,
     onContactSms: ((ContactItem) -> Unit)? = null,
     onFileClick: ((FileItem) -> Unit)? = null,
+    onSettingClick: ((SettingItem) -> Unit)? = null,
 ) {
     val scrimInteractionSource = remember { MutableInteractionSource() }
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -149,6 +169,10 @@ fun OverlayScreen(
     val handleFileClick: (FileItem) -> Unit = { file ->
         onFileClicked(file)
         onFileClick?.invoke(file)
+    }
+    val handleSettingClick: (SettingItem) -> Unit = { setting ->
+        onSettingClicked(setting)
+        onSettingClick?.invoke(setting)
     }
 
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
@@ -182,8 +206,7 @@ fun OverlayScreen(
                         WindowInsets.safeDrawing.only(
                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                         ),
-                    )
-                    .padding(top = 24.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                    ).padding(top = 24.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
                     .imePadding()
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
@@ -447,7 +470,23 @@ fun OverlayScreen(
                                 }
                             }
 
-                            // C. Contacts Section
+                            // C. Settings Section
+                            if (uiState.isSettingsCategoryEnabled && uiState.settingResults.isNotEmpty()) {
+                                item(key = "settings_header") {
+                                    SectionHeader(title = "Settings")
+                                }
+                                items(
+                                    items = uiState.settingResults,
+                                    key = { "setting_${it.id}" },
+                                ) { setting ->
+                                    SettingRow(
+                                        setting = setting,
+                                        onClick = { handleSettingClick(setting) },
+                                    )
+                                }
+                            }
+
+                            // D. Contacts Section
                             if (uiState.isContactsCategoryEnabled && uiState.contactResults.isNotEmpty()) {
                                 item(key = "contacts_header") {
                                     SectionHeader(title = "Contacts")
@@ -912,6 +951,112 @@ private fun FileRow(
                     ),
             )
         }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    setting: SettingItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = resolveSettingIcon(setting),
+                        contentDescription = setting.title,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = setting.title,
+                    style =
+                        TextStyle(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!setting.summary.isNullOrBlank()) {
+                    Text(
+                        text = setting.summary,
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier =
+                    Modifier
+                        .size(6.dp)
+                        .background(NothingSignalRed.copy(alpha = 0.8f), CircleShape),
+            )
+        }
+    }
+}
+
+private fun resolveSettingIcon(setting: SettingItem): ImageVector {
+    val lower = setting.title.lowercase()
+    val action = setting.intentAction.orEmpty().lowercase()
+    return when {
+        lower.contains("wi-fi") || lower.contains("wifi") || action.contains("wifi") -> Icons.Default.Wifi
+        lower.contains("bluetooth") || action.contains("bluetooth") -> Icons.Default.Bluetooth
+        lower.contains("battery") || action.contains("battery") || action.contains("power") -> Icons.Default.BatteryChargingFull
+        lower.contains(
+            "display",
+        ) ||
+            lower.contains("screen") ||
+            lower.contains("brightness") ||
+            action.contains("display") -> Icons.Default.Brightness6
+        lower.contains(
+            "sound",
+        ) ||
+            lower.contains("volume") ||
+            lower.contains("audio") ||
+            action.contains("sound") -> Icons.AutoMirrored.Filled.VolumeUp
+        lower.contains("storage") || action.contains("storage") -> Icons.Default.Storage
+        lower.contains("nfc") || action.contains("nfc") -> Icons.Default.Nfc
+        lower.contains("vpn") || action.contains("vpn") -> Icons.Default.VpnKey
+        lower.contains("security") || lower.contains("lock") || action.contains("security") -> Icons.Default.Security
+        lower.contains("developer") || action.contains("development") -> Icons.Default.Code
+        lower.contains("accessibility") || action.contains("accessibility") -> Icons.Default.Accessibility
+        lower.contains("location") || action.contains("location") -> Icons.Default.LocationOn
+        lower.contains("dark") || lower.contains("night") -> Icons.Default.DarkMode
+        lower.contains("wallpaper") || lower.contains("style") || lower.contains("glyph") -> Icons.Default.Palette
+        lower.contains("notification") -> Icons.Default.Notifications
+        lower.contains("airplane") -> Icons.Default.AirplanemodeActive
+        else -> Icons.Default.Settings
     }
 }
 

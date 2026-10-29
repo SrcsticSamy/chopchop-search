@@ -27,6 +27,7 @@ import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.search.DeviceContactsRepository
 import dev.chopchop.search.search.DeviceFileRepository
+import dev.chopchop.search.search.DeviceSystemSettingsRepository
 import dev.chopchop.search.search.LauncherAppsRepository
 import dev.chopchop.search.theme.ChopChopTheme
 import java.util.function.Consumer
@@ -57,11 +58,13 @@ class OverlayActivity : ComponentActivity() {
         val settingsRepository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
         val contactRepository = DeviceContactsRepository.getInstance(applicationContext)
         val fileRepository = DeviceFileRepository.getInstance(applicationContext)
+        val systemSettingsRepository = DeviceSystemSettingsRepository.getInstance(applicationContext)
         OverlayViewModel.provideFactory(
             appRepository = appRepository,
             settingsRepository = settingsRepository,
             contactRepository = contactRepository,
             fileRepository = fileRepository,
+            systemSettingsRepository = systemSettingsRepository,
         )
     }
 
@@ -128,6 +131,7 @@ class OverlayActivity : ComponentActivity() {
                     onContactMessageClicked = viewModel::onContactMessageClicked,
                     onFileClicked = viewModel::onFileClicked,
                     onLoadMoreFilesClicked = viewModel::onLoadMoreFilesClicked,
+                    onSettingClicked = viewModel::onSettingClicked,
                 )
             }
         }
