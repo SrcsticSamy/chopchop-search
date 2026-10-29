@@ -121,4 +121,37 @@ class DeviceSystemSettingsRepositoryTest {
         assertTrue(keywords.contains("internet"))
         assertTrue(keywords.contains("dashboard"))
     }
+
+    @Test
+    fun mergeAndValidateSettings_filtersUnresolvableExplicitItems() {
+        val discoveredItems =
+            listOf(
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.ValidActivity",
+                    title = "Valid Setting",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.ValidActivity",
+                ),
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.InvalidActivity",
+                    title = "Broken Setting",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.InvalidActivity",
+                ),
+            )
+
+        val validator: (SettingItem) -> Boolean = { item ->
+            item.className == "com.android.settings.ValidActivity"
+        }
+
+        val result =
+            DeviceSystemSettingsRepository.mergeAndValidateSettings(
+                staticCatalog = emptyList(),
+                discoveredItems = discoveredItems,
+                intentValidator = validator,
+            )
+
+        assertEquals(1, result.size)
+        assertEquals("Valid Setting", result[0].title)
+    }
 }

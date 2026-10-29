@@ -25,7 +25,9 @@ class DeviceSystemSettingsRepository(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val intentValidator: (SettingItem) -> Boolean = { item ->
         runCatching {
-            context.packageManager.resolveActivity(item.createIntent(), PackageManager.MATCH_DEFAULT_ONLY) != null
+            val intent = item.createIntent()
+            val flags = if (intent.component != null) 0 else PackageManager.MATCH_DEFAULT_ONLY
+            context.packageManager.resolveActivity(intent, flags) != null
         }.getOrDefault(false)
     },
     private val dynamicDiscoverer: (PackageManager, String) -> List<SettingItem> = ::discoverSubSettingsActivities,
@@ -124,8 +126,8 @@ class DeviceSystemSettingsRepository(
                 val discovered = mutableListOf<SettingItem>()
 
                 for (activity in activities) {
-                    // Must be exported to be launched without security exceptions
-                    if (!activity.exported) continue
+                    // Must be exported, enabled, and require zero custom permissions to be launched safely
+                    if (!activity.exported || !activity.enabled || !activity.permission.isNullOrBlank()) continue
 
                     val label =
                         runCatching {

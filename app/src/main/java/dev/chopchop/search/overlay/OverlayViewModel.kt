@@ -326,16 +326,16 @@ class OverlayViewModel(
                 appRepository.launchApp(app)
                 _dismissEvent.tryEmit(Unit)
             }
+            currentState.settingResults.isNotEmpty() -> {
+                systemSettingsRepository.launchSetting(currentState.settingResults.first())
+                _dismissEvent.tryEmit(Unit)
+            }
             currentState.contactResults.isNotEmpty() -> {
                 contactRepository.dialContact(currentState.contactResults.first())
                 _dismissEvent.tryEmit(Unit)
             }
             currentState.fileResults.isNotEmpty() -> {
                 fileRepository.openFile(currentState.fileResults.first())
-                _dismissEvent.tryEmit(Unit)
-            }
-            currentState.settingResults.isNotEmpty() -> {
-                systemSettingsRepository.launchSetting(currentState.settingResults.first())
                 _dismissEvent.tryEmit(Unit)
             }
         }

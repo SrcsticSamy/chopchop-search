@@ -19,6 +19,7 @@ class SystemSettingsCatalogTest {
         assertTrue("Dark Theme must be in catalog", titles.any { it.contains("Dark", ignoreCase = true) })
         assertTrue("Sound must be in catalog", titles.any { it.contains("Sound", ignoreCase = true) })
         assertTrue("Battery must be in catalog", titles.any { it.contains("Battery", ignoreCase = true) })
+        assertTrue("Battery Saver must be in catalog", titles.any { it.contains("Battery Saver", ignoreCase = true) })
         assertTrue("Storage must be in catalog", titles.any { it.contains("Storage", ignoreCase = true) })
         assertTrue("NFC must be in catalog", titles.any { it.contains("NFC", ignoreCase = true) })
         assertTrue("VPN must be in catalog", titles.any { it.contains("VPN", ignoreCase = true) })

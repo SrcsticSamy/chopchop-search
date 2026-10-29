@@ -873,4 +873,46 @@ class OverlayViewModelTest {
             assertEquals("Display", systemSettingsRepository.launchedSettings[0].title)
             assertEquals(1, dismissCount)
         }
+
+    @Test
+    fun onImeGoTriggered_prioritizesSettingsOverContactsAndFiles() =
+        runTest(testDispatcher) {
+            contactRepository.setContacts(
+                listOf(ContactItem(id = 10L, displayName = "Wifi Installer", phoneNumber = "+15559998888")),
+            )
+            fileRepository.setFiles(
+                listOf(
+                    FileItem(
+                        id = 20L,
+                        displayName = "wifi_config.txt",
+                        path = "/sdcard/wifi_config.txt",
+                        mimeType = "text/plain",
+                        sizeBytes = 120L,
+                        parentDirectory = "sdcard",
+                        fileType = FileType.DOCUMENT,
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("wifi")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.searchResults.isEmpty())
+            assertTrue(state.settingResults.isNotEmpty())
+            assertTrue(state.contactResults.isNotEmpty())
+            assertTrue(state.fileResults.isNotEmpty())
+
+            viewModel.onImeGoTriggered()
+            advanceUntilIdle()
+
+            // Settings is visually above Contacts and Files, so IME Go must launch the Setting
+            assertEquals(1, systemSettingsRepository.launchedSettings.size)
+            assertEquals("Wi-Fi", systemSettingsRepository.launchedSettings[0].title)
+            assertTrue(contactRepository.dialedContacts.isEmpty())
+            assertTrue(fileRepository.openedFiles.isEmpty())
+            assertEquals(1, dismissCount)
+        }
 }

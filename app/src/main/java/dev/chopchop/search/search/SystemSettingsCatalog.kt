@@ -146,6 +146,22 @@ object SystemSettingsCatalog {
                     ),
             ),
             SettingItem(
+                id = "settings.battery_saver",
+                title = "Battery Saver",
+                summary = "Low power mode, extend battery life",
+                intentAction = Settings.ACTION_BATTERY_SAVER_SETTINGS,
+                keywords =
+                    listOf(
+                        "battery saver",
+                        "power saver",
+                        "low power mode",
+                        "battery",
+                        "energy saver",
+                        "extend battery",
+                        "power saving",
+                    ),
+            ),
+            SettingItem(
                 id = "settings.storage",
                 title = "Storage",
                 summary = "Internal shared storage",
