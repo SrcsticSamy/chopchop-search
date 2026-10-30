@@ -4,9 +4,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Repository interface contract for querying and launching installed applications.
- *
- * FE Analogy: Reactive API client or service layer exposing an observable store
- * of items and mutation/dispatch actions.
  */
 interface AppRepository {
     /**

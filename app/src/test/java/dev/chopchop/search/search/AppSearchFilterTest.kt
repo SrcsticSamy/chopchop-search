@@ -7,8 +7,6 @@ import org.junit.Test
 
 /**
  * Pure JVM unit tests verifying the Milestone 2 search filtering and top hit ranking.
- *
- * FE Analogy: Unit tests for pure filter functions and array ranking selectors (Jest/Vitest).
  */
 class AppSearchFilterTest {
     private val sampleApps =

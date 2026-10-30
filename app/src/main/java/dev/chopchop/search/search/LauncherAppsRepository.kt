@@ -23,9 +23,6 @@ import kotlinx.coroutines.launch
  * Scoped application discovery without requiring QUERY_ALL_PACKAGES permission.
  * Observes package install/uninstall/change lifecycle events via [LauncherApps.Callback]
  * to keep an in-memory [StateFlow] index up to date.
- *
- * FE Analogy: Real-time event-driven data store subscription (e.g., WebSocket or
- * broadcast listener pushing updates to Redux/Zustand store).
  */
 class LauncherAppsRepository(
     private val context: Context,

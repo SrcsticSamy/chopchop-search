@@ -33,10 +33,8 @@ import dev.chopchop.search.theme.ChopChopTheme
 import java.util.function.Consumer
 
 /**
- * Translucent, chrome-free overlay activity housing the ChopChop Spotlight search experience.
- *
- * FE Analogy: Similar to a high-priority Modal / Portal dialog rendering outside the primary view
- * hierarchy, with a backdrop blur filter and backdrop-click dismissal.
+ * Translucent, chrome-free overlay activity housing the ChopChop Spotlight search experience,
+ * rendering with a system backdrop blur filter and touch-outside scrim dismissal.
  */
 class OverlayActivity : ComponentActivity() {
     private var blurListener: Consumer<Boolean>? = null

@@ -7,10 +7,9 @@ import kotlin.math.sqrt
 /**
  * Pure Kotlin digital signal processing (DSP) classifier for physical "Double Chop" motions.
  *
- * FE Analogy:
- * Think of this detector as a multi-stage gesture recognizer for an accordion/rebound interaction.
- * Just as a double-click requires two complete down-and-up cycles, a double chop requires two complete
- * downward acceleration strokes and subsequent upward recoil decelerations.
+ * Detection Principle:
+ * Operates as a multi-stage physical motion classifier requiring two complete downward acceleration strokes
+ * and subsequent upward recoil decelerations within calibrated timing and angle windows.
  *
  * Detection Flow (4-Phase Symmetrical State Machine):
  * 1. Chop 1 Peak: Acceleration exceeds [dynamicThreshold] along the blade-plane and gravity vector (`State.IDLE`).
