@@ -17,7 +17,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,9 +50,12 @@ class OverlayActivity : ComponentActivity() {
             }
         }
 
+    private val settingsRepository by lazy {
+        DataStoreSettingsRepository(applicationContext.settingsDataStore)
+    }
+
     private val viewModel: OverlayViewModel by viewModels {
         val appRepository = LauncherAppsRepository.getInstance(applicationContext)
-        val settingsRepository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
         val contactRepository = DeviceContactsRepository.getInstance(applicationContext)
         val fileRepository = DeviceFileRepository.getInstance(applicationContext)
         val systemSettingsRepository = DeviceSystemSettingsRepository.getInstance(applicationContext)
@@ -82,10 +84,6 @@ class OverlayActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val settingsRepository =
-                remember {
-                    DataStoreSettingsRepository(applicationContext.settingsDataStore)
-                }
             val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(
                 initialValue = UserSettings(),
             )

@@ -75,12 +75,6 @@ class SettingsViewModel(
         }
     }
 
-    fun onReopenOnboarding() {
-        viewModelScope.launch {
-            repository.updateOnboardingCompleted(false)
-        }
-    }
-
     companion object {
         fun provideFactory(repository: SettingsRepository): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

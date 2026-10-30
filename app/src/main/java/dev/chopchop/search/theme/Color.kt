@@ -10,12 +10,6 @@ import androidx.compose.ui.graphics.Color
 
 val NothingRed = Color(0xFFD71921)
 val NothingRedDark = Color(0xFFFF4D55) // WCAG AA text/accent contrast >= 4.5:1 on dark surfaces (6.44:1 on #000000)
-val NothingBlack = Color(0xFF000000)
-val NothingDarkTile = Color(0xFF16171A)
-val NothingDarkPill = Color(0xFF222328)
-val NothingLightBg = Color(0xFFF2F2F4)
-val NothingLightTile = Color(0xFFFFFFFF)
-val NothingLightPill = Color(0xFFE6E7EB)
 
 // Dark Scheme Tokens (OLED Black & Bento Graphite)
 val DarkBackground = Color(0xFF000000)
@@ -32,16 +26,6 @@ val LightSurfaceVariant = Color(0xFFE6E7EB)
 val LightBorder = Color(0xFFD8D9DE)
 val LightTextPrimary = Color(0xFF111214)
 val LightTextSecondary = Color(0xFF686B70)
-
-// Exported functional accents & compatibility mappings
-val BraunOrange = NothingRed
-val BraunOrangeLight = Color(0xFFFF4D55)
-val SignalBlue = Color(0xFFF5F5F7)
-val KleinCobalt = SignalBlue
-val KleinCobaltLight = Color(0xFFD0D3DC)
-val LedGreen = Color(0xFF28C840)
-val SignalEmerald = LedGreen
-val IndustrialAmber = NothingRed
 
 // Material 3 Theme Color Mappings — Light Scheme
 val PrimaryLight = NothingRed

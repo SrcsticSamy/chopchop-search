@@ -261,12 +261,7 @@ class DoubleChopDetector(
         gravityInitialized = false
     }
 
-    private fun getDynamicThreshold(sensitivity: GestureSensitivity): Float =
-        when (sensitivity) {
-            GestureSensitivity.LOW -> 16.0f
-            GestureSensitivity.MEDIUM -> 11.5f
-            GestureSensitivity.HIGH -> 8.0f
-        }
+    private fun getDynamicThreshold(sensitivity: GestureSensitivity): Float = sensitivity.thresholdMS2
 
     private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
         when (sensitivity) {

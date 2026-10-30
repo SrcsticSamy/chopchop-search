@@ -54,12 +54,7 @@ class WristTwistDetector(
     val currentState: State
         get() = state
 
-    fun getPeakThreshold(sensitivity: GestureSensitivity): Float =
-        when (sensitivity) {
-            GestureSensitivity.LOW -> 8.5f
-            GestureSensitivity.MEDIUM -> 6.5f
-            GestureSensitivity.HIGH -> 4.8f
-        }
+    fun getPeakThreshold(sensitivity: GestureSensitivity): Float = sensitivity.thresholdRadS
 
     fun getMinTwistAngleRad(sensitivity: GestureSensitivity): Float =
         when (sensitivity) {
@@ -212,7 +207,6 @@ class WristTwistDetector(
         const val MIN_GAP_BETWEEN_PEAKS_NS = 120_000_000L
 
         const val STILLNESS_MAX_RAD_S = 0.8f
-        const val REST_GYRO_MAX = STILLNESS_MAX_RAD_S
         const val REST_RESET_DURATION_NS = 150_000_000L
     }
 }
