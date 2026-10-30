@@ -55,11 +55,7 @@ Thumbs.db
 # Kotlin
 .kotlin/
 
-# Agent teamwork
+# Local agent & dev docs
 .agents/
-
-# Dev-only docs
-SPEC.md
-CODE_REVIEW.md
 
 
