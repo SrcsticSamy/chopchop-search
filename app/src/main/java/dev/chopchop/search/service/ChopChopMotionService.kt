@@ -579,9 +579,8 @@ class ChopChopMotionService :
                             OVERLAY_REQUEST_CODE,
                             overlayIntent,
                             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                            options.toBundle(),
                         )
-                    pendingIntent.send()
+                    pendingIntent.send(context, 0, null, null, null, null, options.toBundle())
                 } else {
                     context.startActivity(overlayIntent)
                 }
