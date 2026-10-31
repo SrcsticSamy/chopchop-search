@@ -7,6 +7,7 @@ import android.hardware.SensorManager
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -136,6 +138,7 @@ fun DiagnosticsSheet(
                     .navigationBarsPadding(),
         ) {
             DiagnosticsHeader(
+                isServiceRunning = isServiceRunning,
                 onDismiss = onDismiss,
                 onShareLog = onShareLog,
                 onClearLog = onClearLog,
@@ -193,6 +196,7 @@ fun DiagnosticsSheet(
 
 @Composable
 private fun DiagnosticsHeader(
+    isServiceRunning: Boolean,
     onDismiss: () -> Unit,
     onShareLog: () -> Unit,
     onClearLog: () -> Unit,
@@ -203,20 +207,32 @@ private fun DiagnosticsHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "SYSTEM DIAGNOSTICS",
-            style =
-                MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = 0.5.sp,
-                ),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (isServiceRunning) Color(0xFF00E676) else NothingRed),
+            )
+            Text(
+                text = "SYSTEM DIAGNOSTICS",
+                style =
+                    MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        letterSpacing = 0.5.sp,
+                    ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 
         Spacer(modifier = Modifier.width(8.dp))
 
@@ -383,6 +399,16 @@ private fun ServiceStatusCard(
             )
             Text(
                 text = "Uptime: ${formatUptime(uptimeMillis)}",
+                style =
+                    MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                text = "Restart: START_STICKY",
                 style =
                     MaterialTheme.typography.bodySmall.copy(
                         fontFamily = FontFamily.Monospace,
@@ -717,22 +743,33 @@ private fun LogEntryRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val (badgeBg, badgeText) =
+                    val (badgeBg, badgeText, badgeLabel) =
                         when (entry.level) {
                             LogLevel.INFO ->
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f) to
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                Triple(
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f),
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                    "INFO",
+                                )
                             LogLevel.WARN ->
-                                Color(0xFFFF9800).copy(alpha = 0.15f) to Color(0xFFFF9800)
+                                Triple(
+                                    Color(0xFFFF9800).copy(alpha = 0.15f),
+                                    Color(0xFFFF9800),
+                                    "WARN",
+                                )
                             LogLevel.ERROR ->
-                                NothingRed.copy(alpha = 0.15f) to NothingRed
+                                Triple(
+                                    NothingRed.copy(alpha = 0.15f),
+                                    NothingRed,
+                                    "ERR",
+                                )
                         }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = badgeBg,
                     ) {
                         Text(
-                            text = entry.level.name,
+                            text = badgeLabel,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             style =
                                 MaterialTheme.typography.labelSmall.copy(
@@ -792,26 +829,70 @@ private fun EmptyLogState(modifier: Modifier = Modifier) {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(vertical = 28.dp, horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "NO EVENTS RECORDED",
-                style =
-                    MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp,
-                    ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            DotMatrixSearchGlyph()
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "NO EVENTS RECORDED",
+                    style =
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Diagnostics events appear here as motion gestures and system states change.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DotMatrixSearchGlyph(
+    modifier: Modifier = Modifier,
+    activeColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    inactiveColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    Canvas(modifier = modifier.size(32.dp)) {
+        val rows = 7
+        val cols = 7
+        val dotRadius = 1.3.dp.toPx()
+        val colSpacing = (size.width - 2 * dotRadius) / (cols - 1)
+        val rowSpacing = (size.height - 2 * dotRadius) / (rows - 1)
+
+        val pattern =
+            arrayOf(
+                intArrayOf(0, 1, 1, 1, 0, 0, 0),
+                intArrayOf(1, 0, 0, 0, 1, 0, 0),
+                intArrayOf(1, 0, 0, 0, 1, 0, 0),
+                intArrayOf(0, 1, 1, 1, 0, 0, 0),
+                intArrayOf(0, 0, 0, 0, 1, 0, 0),
+                intArrayOf(0, 0, 0, 0, 0, 1, 0),
+                intArrayOf(0, 0, 0, 0, 0, 0, 1),
             )
-            Text(
-                text = "Diagnostics events appear here as motion gestures and system states change.",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val isActive = pattern[r][c] == 1
+                val color = if (isActive) activeColor else inactiveColor.copy(alpha = 0.35f)
+                drawCircle(
+                    color = color,
+                    radius = dotRadius,
+                    center = Offset(dotRadius + c * colSpacing, dotRadius + r * rowSpacing),
+                )
+            }
         }
     }
 }
