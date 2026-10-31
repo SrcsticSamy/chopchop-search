@@ -6,11 +6,11 @@ package dev.chopchop.search.search
  * Evaluates setting title, summary, and keywords/synonyms using [FuzzyMatcher].
  */
 object SettingSearchFilter {
-    fun filter(
+    fun rank(
         settings: List<SettingItem>,
         query: String,
         maxResults: Int = SearchConstants.MAX_SEARCH_SETTINGS,
-    ): List<SettingItem> {
+    ): List<FuzzyMatchResult<SettingItem>> {
         val q = query.trim()
         if (q.isEmpty() || settings.isEmpty()) return emptyList()
 
@@ -68,6 +68,11 @@ object SettingSearchFilter {
                 compareByDescending<FuzzyMatchResult<SettingItem>> { it.score }
                     .thenBy { it.item.title },
             ).take(maxResults)
-            .map { it.item }
     }
+
+    fun filter(
+        settings: List<SettingItem>,
+        query: String,
+        maxResults: Int = SearchConstants.MAX_SEARCH_SETTINGS,
+    ): List<SettingItem> = rank(settings, query, maxResults).map { it.item }
 }

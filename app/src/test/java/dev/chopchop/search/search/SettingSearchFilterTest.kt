@@ -68,4 +68,27 @@ class SettingSearchFilterTest {
         val results = SettingSearchFilter.filter(sampleSettings, "settings", maxResults = 3)
         assertTrue(results.size <= 3)
     }
+
+    @Test
+    fun filter_isUnboundedByDefault() {
+        val manySettings =
+            (1..12).map { index ->
+                SettingItem(
+                    id = "setting_$index",
+                    title = "Test Setting $index",
+                )
+            }
+        val results = SettingSearchFilter.filter(manySettings, "Test Setting")
+        assertEquals(12, results.size)
+        assertEquals(SearchConstants.UNBOUNDED, SearchConstants.MAX_SEARCH_SETTINGS)
+    }
+
+    @Test
+    fun rank_returnsDescendingScoresAndMatchTiers() {
+        val ranked = SettingSearchFilter.rank(sampleSettings, "Wi-Fi")
+        assertTrue(ranked.isNotEmpty())
+        assertEquals("Wi-Fi", ranked[0].item.title)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, ranked[0].tier)
+        assertTrue(ranked.zipWithNext().all { it.first.score >= it.second.score })
+    }
 }

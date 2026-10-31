@@ -8,11 +8,11 @@ package dev.chopchop.search.search
  * falling back to full [FuzzyMatcher.rank] only when fast matches return fewer than 3 hits.
  */
 object FileSearchFilter {
-    fun filter(
+    fun rank(
         files: List<FileItem>,
         query: String,
         maxResults: Int = SearchConstants.MAX_SEARCH_FILES,
-    ): List<FileItem> {
+    ): List<FuzzyMatchResult<FileItem>> {
         val q = query.trim()
         if (q.isEmpty() || files.isEmpty()) return emptyList()
 
@@ -65,15 +65,19 @@ object FileSearchFilter {
                     compareByDescending<FuzzyMatchResult<FileItem>> { it.score }
                         .thenBy { it.item.displayName },
                 ).take(maxResults)
-                .map { it.item }
         }
 
-        return FuzzyMatcher
-            .rank(
-                items = files,
-                query = q,
-                labelSelector = { it.displayName },
-                maxResults = maxResults,
-            ).map { it.item }
+        return FuzzyMatcher.rank(
+            items = files,
+            query = q,
+            labelSelector = { it.displayName },
+            maxResults = maxResults,
+        )
     }
+
+    fun filter(
+        files: List<FileItem>,
+        query: String,
+        maxResults: Int = SearchConstants.MAX_SEARCH_FILES,
+    ): List<FileItem> = rank(files, query, maxResults).map { it.item }
 }

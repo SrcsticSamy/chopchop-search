@@ -67,6 +67,30 @@ class AppSearchFilterTest {
     }
 
     @Test
+    fun filter_isUnboundedByDefault() {
+        val manyApps =
+            (1..15).map { index ->
+                AppItem(
+                    label = "Test App $index",
+                    packageName = "com.test.app$index",
+                    className = "MainActivity",
+                )
+            }
+
+        val results = AppSearchFilter.filter(manyApps, "Test")
+        assertEquals(15, results.size)
+        assertEquals(SearchConstants.UNBOUNDED, SearchConstants.MAX_SEARCH_APPS)
+    }
+
+    @Test
+    fun rank_returnsDescendingScoresAndMatchTiers() {
+        val ranked = AppSearchFilter.rank(sampleApps, "chrom")
+        assertTrue(ranked.isNotEmpty())
+        assertTrue(ranked.zipWithNext().all { it.first.score >= it.second.score })
+        assertEquals(MatchTier.EXACT_OR_PREFIX, ranked[0].tier)
+    }
+
+    @Test
     fun findTopHit_returnsFirstPrefixMatch() {
         val topHit = AppSearchFilter.findTopHit(sampleApps, "ch")
         assertEquals("Chrome", topHit?.label)

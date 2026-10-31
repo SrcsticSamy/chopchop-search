@@ -126,10 +126,32 @@ class ContactAndFileSearchFilterTest {
     }
 
     @Test
-    fun contactSearchFilter_capsAtMaxSearchContacts() {
-        val results = ContactSearchFilter.filter(sampleContacts, "D")
-        assertTrue(results.size <= SearchConstants.MAX_SEARCH_CONTACTS)
-        assertEquals(SearchConstants.MAX_SEARCH_CONTACTS, 5)
+    fun contactSearchFilter_isUnboundedByDefault() {
+        val manyContacts =
+            (1..12).map { index ->
+                ContactItem(id = index.toLong(), displayName = "David Contact $index", phoneNumber = "+1555000$index")
+            }
+        val results = ContactSearchFilter.filter(manyContacts, "David")
+        assertEquals(12, results.size)
+        assertEquals(SearchConstants.UNBOUNDED, SearchConstants.MAX_SEARCH_CONTACTS)
+    }
+
+    @Test
+    fun contactSearchFilter_respectsExplicitMaxResults() {
+        val manyContacts =
+            (1..12).map { index ->
+                ContactItem(id = index.toLong(), displayName = "David Contact $index", phoneNumber = "+1555000$index")
+            }
+        val results = ContactSearchFilter.filter(manyContacts, "David", maxResults = 4)
+        assertEquals(4, results.size)
+    }
+
+    @Test
+    fun contactSearchFilter_rank_returnsDescendingScoresAndValidTiers() {
+        val ranked = ContactSearchFilter.rank(sampleContacts, "Da")
+        assertTrue(ranked.isNotEmpty())
+        assertTrue(ranked.zipWithNext().all { it.first.score >= it.second.score })
+        assertEquals(MatchTier.EXACT_OR_PREFIX, ranked[0].tier)
     }
 
     @Test
@@ -166,10 +188,46 @@ class ContactAndFileSearchFilterTest {
     }
 
     @Test
-    fun fileSearchFilter_capsAtMaxSearchFiles() {
-        val results = FileSearchFilter.filter(sampleFiles, "Doc")
-        assertTrue(results.size <= SearchConstants.MAX_SEARCH_FILES)
-        assertEquals(SearchConstants.MAX_SEARCH_FILES, 8)
+    fun fileSearchFilter_isUnboundedByDefault() {
+        val manyFiles =
+            (1..15).map { index ->
+                FileItem(
+                    id = index.toLong(),
+                    displayName = "Document_$index.pdf",
+                    path = "/sdcard/Doc_$index.pdf",
+                    mimeType = "application/pdf",
+                    sizeBytes = 1000L,
+                    parentDirectory = "sdcard",
+                )
+            }
+        val results = FileSearchFilter.filter(manyFiles, "Document")
+        assertEquals(15, results.size)
+        assertEquals(SearchConstants.UNBOUNDED, SearchConstants.MAX_SEARCH_FILES)
+    }
+
+    @Test
+    fun fileSearchFilter_respectsExplicitMaxResults() {
+        val manyFiles =
+            (1..15).map { index ->
+                FileItem(
+                    id = index.toLong(),
+                    displayName = "Document_$index.pdf",
+                    path = "/sdcard/Doc_$index.pdf",
+                    mimeType = "application/pdf",
+                    sizeBytes = 1000L,
+                    parentDirectory = "sdcard",
+                )
+            }
+        val results = FileSearchFilter.filter(manyFiles, "Document", maxResults = 5)
+        assertEquals(5, results.size)
+    }
+
+    @Test
+    fun fileSearchFilter_rank_returnsDescendingScoresAndValidTiers() {
+        val ranked = FileSearchFilter.rank(sampleFiles, "Doc")
+        assertTrue(ranked.isNotEmpty())
+        assertTrue(ranked.zipWithNext().all { it.first.score >= it.second.score })
+        assertEquals(MatchTier.EXACT_OR_PREFIX, ranked[0].tier)
     }
 
     @Test

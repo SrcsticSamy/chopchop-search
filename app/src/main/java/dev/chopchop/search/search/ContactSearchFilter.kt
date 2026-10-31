@@ -7,11 +7,11 @@ package dev.chopchop.search.search
  * substring fallback for numeric queries.
  */
 object ContactSearchFilter {
-    fun filter(
+    fun rank(
         contacts: List<ContactItem>,
         query: String,
         maxResults: Int = SearchConstants.MAX_SEARCH_CONTACTS,
-    ): List<ContactItem> {
+    ): List<FuzzyMatchResult<ContactItem>> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
 
@@ -69,6 +69,11 @@ object ContactSearchFilter {
                 compareByDescending<FuzzyMatchResult<ContactItem>> { it.score }
                     .thenBy { it.item.displayName },
             ).take(maxResults)
-            .map { it.item }
     }
+
+    fun filter(
+        contacts: List<ContactItem>,
+        query: String,
+        maxResults: Int = SearchConstants.MAX_SEARCH_CONTACTS,
+    ): List<ContactItem> = rank(contacts, query, maxResults).map { it.item }
 }
