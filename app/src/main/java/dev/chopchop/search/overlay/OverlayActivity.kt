@@ -128,6 +128,7 @@ class OverlayActivity : ComponentActivity() {
                     onFileClicked = viewModel::onFileClicked,
                     onLoadMoreFilesClicked = viewModel::onLoadMoreFilesClicked,
                     onSettingClicked = viewModel::onSettingClicked,
+                    onCategorySelected = viewModel::onCategorySelected,
                 )
             }
         }
