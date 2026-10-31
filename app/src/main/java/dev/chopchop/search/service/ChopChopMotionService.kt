@@ -1,5 +1,6 @@
 package dev.chopchop.search.service
 
+import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -20,6 +21,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -32,6 +34,7 @@ import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.settingsDataStore
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import dev.chopchop.search.gesture.DoubleChopDetector
 import dev.chopchop.search.gesture.SensorTraceRecorder
 import dev.chopchop.search.gesture.WristTwistDetector
@@ -90,7 +93,14 @@ class ChopChopMotionService :
                 context: Context?,
                 intent: Intent?,
             ) {
-                when (intent?.action) {
+                val action = intent?.action
+                val isInteractive = powerManager?.isInteractive
+                val isLocked = keyguardManager?.isKeyguardLocked
+                DiagnosticsLogger.info(
+                    TAG,
+                    "Broadcast received: action=$action, isInteractive=$isInteractive, isKeyguardLocked=$isLocked",
+                )
+                when (action) {
                     Intent.ACTION_SCREEN_OFF -> updateSensorRegistration()
                     Intent.ACTION_SCREEN_ON,
                     Intent.ACTION_USER_PRESENT,
@@ -105,6 +115,12 @@ class ChopChopMotionService :
     override fun onCreate() {
         super.onCreate()
         instance = this
+        serviceStartTimeMs = System.currentTimeMillis()
+        DiagnosticsLogger.init(applicationContext)
+        DiagnosticsLogger.info(
+            TAG,
+            "Service onCreate: pid=${android.os.Process.myPid()}, service instance created",
+        )
         sensorManager = getSystemService(SensorManager::class.java)
         accelerometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         gyroscopeSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
@@ -151,6 +167,11 @@ class ChopChopMotionService :
             startForeground(NOTIFICATION_ID, notification)
         }
 
+        DiagnosticsLogger.info(
+            TAG,
+            "Service onStartCommand: flags=$flags, startId=$startId, foreground service notification posted",
+        )
+
         _isRunning.value = true
         updateSensorRegistration()
         return START_STICKY
@@ -159,8 +180,11 @@ class ChopChopMotionService :
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        DiagnosticsLogger.info(TAG, "Service onDestroy: service destroyed")
         if (instance === this) instance = null
         _isRunning.value = false
+        _sensorListenersActive.value = false
+        serviceStartTimeMs = 0L
         runCatching { unregisterReceiver(screenReceiver) }
         sensorManager?.unregisterListener(this)
         sensorThread?.quitSafely()
@@ -188,6 +212,10 @@ class ChopChopMotionService :
 
         if (shouldListen) {
             if (!isListening) {
+                DiagnosticsLogger.info(
+                    TAG,
+                    "Registering sensors: isInteractive=$isInteractive, isUnlocked=$isUnlocked",
+                )
                 accelerometerSensor?.let { accel ->
                     sensorManager?.registerListener(
                         this,
@@ -205,13 +233,19 @@ class ChopChopMotionService :
                     )
                 }
                 isListening = true
+                _sensorListenersActive.value = true
             }
         } else {
             if (isListening) {
+                DiagnosticsLogger.info(
+                    TAG,
+                    "Unregistering sensors: isInteractive=$isInteractive, isUnlocked=$isUnlocked",
+                )
                 sensorManager?.unregisterListener(this)
                 doubleChopDetector.reset()
                 wristTwistDetector.reset()
                 isListening = false
+                _sensorListenersActive.value = false
             }
         }
     }
@@ -318,6 +352,7 @@ class ChopChopMotionService :
 
     private fun onGestureTriggered(gesture: GestureType) {
         if (OverlayActivity.isVisible) {
+            DiagnosticsLogger.warn(TAG, "Gesture $gesture blocked: OverlayActivity already visible")
             doubleChopDetector.reset()
             wristTwistDetector.reset()
             return
@@ -328,8 +363,11 @@ class ChopChopMotionService :
             mode == AudioManager.MODE_IN_COMMUNICATION ||
             mode == AudioManager.MODE_RINGTONE
         ) {
+            DiagnosticsLogger.warn(TAG, "Gesture $gesture blocked: audio mode=$mode")
             return
         }
+
+        DiagnosticsLogger.info(TAG, "Gesture triggered: $gesture")
 
         if (_isPracticeMode.value) {
             triggerHapticFeedback()
@@ -352,16 +390,7 @@ class ChopChopMotionService :
         }
 
         triggerHapticFeedback()
-
-        val overlayIntent =
-            Intent(this, OverlayActivity::class.java).apply {
-                flags =
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION
-            }
-        startActivity(overlayIntent)
+        launchOverlay(this)
     }
 
     private fun triggerHapticFeedback() {
@@ -419,16 +448,33 @@ class ChopChopMotionService :
     }
 
     companion object {
+        const val TAG = "ChopChopMotionService"
         const val CHANNEL_ID = "chopchop_motion_channel"
         const val NOTIFICATION_ID = 1001
+        private const val OVERLAY_REQUEST_CODE = 2001
 
         @Volatile
         private var instance: ChopChopMotionService? = null
 
         private var practiceTriggerCounter = 0
+        private var serviceStartTimeMs = 0L
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+        private val _sensorListenersActive = MutableStateFlow(false)
+        val sensorListenersActiveFlow: StateFlow<Boolean> = _sensorListenersActive.asStateFlow()
+
+        val sensorListenersActive: Boolean
+            get() = _sensorListenersActive.value
+
+        val serviceUptimeMillis: Long
+            get() =
+                if (serviceStartTimeMs > 0L && _isRunning.value) {
+                    System.currentTimeMillis() - serviceStartTimeMs
+                } else {
+                    0L
+                }
 
         private val _isPracticeMode = MutableStateFlow(false)
         val isPracticeMode: StateFlow<Boolean> = _isPracticeMode.asStateFlow()
@@ -507,6 +553,60 @@ class ChopChopMotionService :
             } catch (_: Exception) {
                 null
             }
+        }
+
+        fun launchOverlay(context: Context) {
+            runCatching {
+                val overlayIntent =
+                    Intent(context, OverlayActivity::class.java).apply {
+                        flags =
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val options =
+                        ActivityOptions.makeBasic().apply {
+                            setPendingIntentBackgroundActivityStartMode(
+                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                            )
+                        }
+                    val pendingIntent =
+                        PendingIntent.getActivity(
+                            context,
+                            OVERLAY_REQUEST_CODE,
+                            overlayIntent,
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                            options.toBundle(),
+                        )
+                    pendingIntent.send()
+                } else {
+                    context.startActivity(overlayIntent)
+                }
+            }.onSuccess {
+                DiagnosticsLogger.info("OverlayLaunch", "Overlay activity launched successfully")
+            }.onFailure { exception ->
+                DiagnosticsLogger.error("OverlayLaunch", "Failed to launch overlay", exception)
+            }
+        }
+
+        fun scheduleBackgroundOverlayTest(
+            context: Context,
+            delaySeconds: Int = 3,
+        ) {
+            DiagnosticsLogger.info(
+                "OverlayLaunch",
+                "Scheduled background overlay test in $delaySeconds seconds. Switch away from app now.",
+            )
+            Handler(Looper.getMainLooper()).postDelayed(
+                {
+                    DiagnosticsLogger.info("OverlayLaunch", "Executing scheduled background overlay test")
+                    launchOverlay(context.applicationContext)
+                },
+                delaySeconds * 1000L,
+            )
         }
     }
 }
