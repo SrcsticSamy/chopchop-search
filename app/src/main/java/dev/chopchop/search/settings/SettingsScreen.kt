@@ -65,6 +65,7 @@ import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.diagnostics.DiagnosticsSheet
 import dev.chopchop.search.service.PracticeTriggerEvent
 import dev.chopchop.search.theme.ChopChopTheme
 import java.util.Locale
@@ -96,9 +97,14 @@ fun SettingsScreen(
     recordedSampleCount: Int = 0,
     onStartCsvRecording: () -> Unit = {},
     onStopAndShareCsv: () -> Unit = {},
+    isSensorListening: Boolean = false,
+    onShareLog: () -> Unit = {},
+    onClearLog: () -> Unit = {},
+    onTestBackgroundLaunch: () -> Unit = {},
 ) {
     var devTapCount by rememberSaveable { mutableIntStateOf(0) }
     var isDeveloperUnlocked by rememberSaveable { mutableStateOf(false) }
+    var showDiagnosticsSheet by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -184,7 +190,16 @@ fun SettingsScreen(
                     )
                 }
 
-                // 7. Minimalist Footer
+                // 7. Bento Row 5: System Diagnostics
+                item {
+                    SystemDiagnosticsBento(
+                        isServiceRunning = isServiceRunning,
+                        isSensorListening = isSensorListening,
+                        onOpenDiagnostics = { showDiagnosticsSheet = true },
+                    )
+                }
+
+                // 8. Minimalist Footer
                 item {
                     NothingFooter(
                         isDeveloperUnlocked = isDeveloperUnlocked,
@@ -200,6 +215,15 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        if (showDiagnosticsSheet) {
+            DiagnosticsSheet(
+                onDismiss = { showDiagnosticsSheet = false },
+                onShareLog = onShareLog,
+                onClearLog = onClearLog,
+                onTestBackgroundLaunch = onTestBackgroundLaunch,
+            )
         }
     }
 }
@@ -1050,6 +1074,108 @@ private fun SensorLabBento(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemDiagnosticsBento(
+    isServiceRunning: Boolean,
+    isSensorListening: Boolean,
+    onOpenDiagnostics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val statusSummary =
+        when {
+            isServiceRunning && isSensorListening -> "ACTIVE · LISTENING"
+            isServiceRunning -> "ACTIVE · IDLE"
+            else -> "STANDBY"
+        }
+
+    Surface(
+        onClick = onOpenDiagnostics,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (isServiceRunning) NothingRed else MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Text(
+                        text = "System Diagnostics",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "Live states, background launch test, and event log",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = statusSummary,
+                        style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.5.sp,
+                            ),
+                        color =
+                            if (isServiceRunning) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "↗",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
             }
         }

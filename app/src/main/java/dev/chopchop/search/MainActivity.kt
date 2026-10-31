@@ -32,6 +32,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import dev.chopchop.search.onboarding.OemBatteryGuideResolver
 import dev.chopchop.search.onboarding.OnboardingScreen
 import dev.chopchop.search.onboarding.PermissionStatus
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        DiagnosticsLogger.init(applicationContext)
         refreshPermissionStatus()
 
         setContent {
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
             val permissionStatus by permissionStatusFlow.collectAsState()
 
             val isServiceRunning by ChopChopMotionService.isRunning.collectAsState()
+            val isSensorListening by ChopChopMotionService.sensorListenersActiveFlow.collectAsState()
             val isPracticeMode by ChopChopMotionService.isPracticeMode.collectAsState()
             val liveReading by ChopChopMotionService.livePracticeReading.collectAsState()
             val lastTrigger by ChopChopMotionService.lastPracticeTrigger.collectAsState()
@@ -252,6 +255,34 @@ class MainActivity : ComponentActivity() {
                                         }
                                     startActivity(Intent.createChooser(shareIntent, "Share Sensor CSV"))
                                 }
+                            },
+                            isSensorListening = isSensorListening,
+                            onShareLog = {
+                                val logFile = DiagnosticsLogger.getLogFile(this@MainActivity)
+                                val logText = DiagnosticsLogger.exportLogText()
+                                logFile.writeText(
+                                    if (logText.isNotBlank()) logText else "No diagnostics entries recorded.\n",
+                                )
+                                val uri =
+                                    FileProvider.getUriForFile(
+                                        this@MainActivity,
+                                        "$packageName.fileprovider",
+                                        logFile,
+                                    )
+                                val shareIntent =
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_SUBJECT, "ChopChop Diagnostics Log")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                startActivity(Intent.createChooser(shareIntent, "Share Diagnostics Log"))
+                            },
+                            onClearLog = {
+                                DiagnosticsLogger.clear(this@MainActivity)
+                            },
+                            onTestBackgroundLaunch = {
+                                ChopChopMotionService.scheduleBackgroundOverlayTest(this@MainActivity, 3)
                             },
                         )
                     }
