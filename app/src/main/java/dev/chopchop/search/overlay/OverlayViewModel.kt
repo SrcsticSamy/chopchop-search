@@ -82,13 +82,38 @@ data class OverlayUiState(
     val fileResults: List<FileItem> = emptyList(),
     val settingResults: List<SettingItem> = emptyList(),
     val topHit: AppItem? = null,
+    val selectedCategory: SearchCategory = SearchCategory.APPS,
     val isAppsCategoryEnabled: Boolean = true,
     val isContactsCategoryEnabled: Boolean = true,
     val isFilesCategoryEnabled: Boolean = true,
     val isSettingsCategoryEnabled: Boolean = true,
     val isSearchingMoreFiles: Boolean = false,
     val hasSearchedMoreFiles: Boolean = false,
-)
+) {
+    val categoryCounts: Map<SearchCategory, Int> =
+        mapOf(
+            SearchCategory.APPS to searchResults.size,
+            SearchCategory.SETTINGS to settingResults.size,
+            SearchCategory.CONTACTS to contactResults.size,
+            SearchCategory.FILES to fileResults.size,
+        )
+
+    val selectedPageIndex: Int
+        get() = SearchCategory.entries.indexOf(selectedCategory).coerceAtLeast(0)
+
+    fun matchCountFor(category: SearchCategory): Int = categoryCounts[category] ?: 0
+
+    val topApp: AppItem? get() = topHit ?: searchResults.firstOrNull()
+    val topSetting: SettingItem? get() = settingResults.firstOrNull()
+    val topContact: ContactItem? get() = contactResults.firstOrNull()
+    val topFile: FileItem? get() = fileResults.firstOrNull()
+
+    val remainingApps: List<AppItem>
+        get() = if (topApp != null) searchResults.filter { it != topApp } else searchResults
+    val remainingSettings: List<SettingItem> get() = settingResults.drop(1)
+    val remainingContacts: List<ContactItem> get() = contactResults.drop(1)
+    val remainingFiles: List<FileItem> get() = fileResults.drop(1)
+}
 
 private data class DeepFileSearchState(
     val query: String = "",
@@ -109,6 +134,7 @@ class OverlayViewModel(
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
     private val deepFileSearchFlow = MutableStateFlow(DeepFileSearchState())
+    private val userSelectedCategoryFlow = MutableStateFlow<SearchCategory?>(null)
 
     private val _dismissEvent =
         MutableSharedFlow<Unit>(
@@ -138,7 +164,8 @@ class OverlayViewModel(
                 settingsRepository.userSettings,
             ) { f, st, s -> Triple(f, st, s) },
             deepFileSearchFlow,
-        ) { (query, apps, contacts), (files, settingsList, settings), deepState ->
+            userSelectedCategoryFlow,
+        ) { (query, apps, contacts), (files, settingsList, settings), deepState, userSelectedCategory ->
             val isAppsEnabled = settings.enabledCategories.contains(SearchCategory.APPS)
             val isContactsEnabled = settings.enabledCategories.contains(SearchCategory.CONTACTS)
             val isFilesEnabled = settings.enabledCategories.contains(SearchCategory.FILES)
@@ -165,6 +192,7 @@ class OverlayViewModel(
                     fileResults = emptyList(),
                     settingResults = emptyList(),
                     topHit = null,
+                    selectedCategory = userSelectedCategory ?: SearchCategory.APPS,
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
@@ -180,17 +208,39 @@ class OverlayViewModel(
                     } else {
                         Pair(emptyList(), null)
                     }
-                val contactResults =
-                    if (isContactsEnabled) ContactSearchFilter.filter(contacts, trimmed) else emptyList()
+                val rankedContacts =
+                    if (isContactsEnabled) ContactSearchFilter.rank(contacts, trimmed) else emptyList()
+                val contactResults = rankedContacts.map { it.item }
+
                 val hasDeepMatch = isFilesEnabled && deepState.query == trimmed && deepState.results != null
-                val fileResults =
+                val rankedFiles =
                     when {
                         !isFilesEnabled -> emptyList()
-                        hasDeepMatch -> deepState.results.orEmpty()
-                        else -> FileSearchFilter.filter(files, trimmed)
+                        hasDeepMatch -> FileSearchFilter.rank(deepState.results.orEmpty(), trimmed)
+                        else -> FileSearchFilter.rank(files, trimmed)
                     }
-                val settingResults =
-                    if (isSettingsEnabled) SettingSearchFilter.filter(settingsList, trimmed) else emptyList()
+                val fileResults =
+                    if (hasDeepMatch) deepState.results.orEmpty() else rankedFiles.map { it.item }
+
+                val rankedSettings =
+                    if (isSettingsEnabled) SettingSearchFilter.rank(settingsList, trimmed) else emptyList()
+                val settingResults = rankedSettings.map { it.item }
+
+                val autoJumpCategory =
+                    if (searchResults.isNotEmpty()) {
+                        SearchCategory.APPS
+                    } else {
+                        val candidates =
+                            listOf(
+                                SearchCategory.SETTINGS to (rankedSettings.firstOrNull()?.score ?: 0),
+                                SearchCategory.CONTACTS to (rankedContacts.firstOrNull()?.score ?: 0),
+                                SearchCategory.FILES to (rankedFiles.firstOrNull()?.score ?: 0),
+                            )
+                        val best = candidates.filter { it.second > 0 }.maxByOrNull { it.second }
+                        best?.first ?: SearchCategory.APPS
+                    }
+
+                val effectiveCategory = userSelectedCategory ?: autoJumpCategory
 
                 OverlayUiState(
                     query = query,
@@ -200,6 +250,7 @@ class OverlayViewModel(
                     fileResults = fileResults,
                     settingResults = settingResults,
                     topHit = topHit,
+                    selectedCategory = effectiveCategory,
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
@@ -216,6 +267,13 @@ class OverlayViewModel(
             )
 
     /**
+     * Updates the user-selected category tab.
+     */
+    fun onCategorySelected(category: SearchCategory) {
+        userSelectedCategoryFlow.value = category
+    }
+
+    /**
      * Updates the active keystroke query text.
      */
     fun onQueryChanged(newQuery: String) {
@@ -227,6 +285,7 @@ class OverlayViewModel(
      */
     fun onClearQuery() {
         queryFlow.value = ""
+        userSelectedCategoryFlow.value = null
         deepFileSearchFlow.value = DeepFileSearchState()
     }
 
@@ -309,34 +368,37 @@ class OverlayViewModel(
      */
     fun onImeGoTriggered() {
         val currentState = uiState.value
-        when {
-            currentState.topHit != null -> {
-                val app = currentState.topHit
-                viewModelScope.launch(searchDispatcher) {
-                    settingsRepository.recordAppLaunch(app.packageName)
+        when (currentState.selectedCategory) {
+            SearchCategory.APPS -> {
+                val app = currentState.topApp
+                if (app != null) {
+                    viewModelScope.launch(searchDispatcher) {
+                        settingsRepository.recordAppLaunch(app.packageName)
+                    }
+                    appRepository.launchApp(app)
+                    _dismissEvent.tryEmit(Unit)
                 }
-                appRepository.launchApp(app)
-                _dismissEvent.tryEmit(Unit)
             }
-            currentState.searchResults.isNotEmpty() -> {
-                val app = currentState.searchResults.first()
-                viewModelScope.launch(searchDispatcher) {
-                    settingsRepository.recordAppLaunch(app.packageName)
+            SearchCategory.SETTINGS -> {
+                val setting = currentState.topSetting
+                if (setting != null) {
+                    systemSettingsRepository.launchSetting(setting)
+                    _dismissEvent.tryEmit(Unit)
                 }
-                appRepository.launchApp(app)
-                _dismissEvent.tryEmit(Unit)
             }
-            currentState.settingResults.isNotEmpty() -> {
-                systemSettingsRepository.launchSetting(currentState.settingResults.first())
-                _dismissEvent.tryEmit(Unit)
+            SearchCategory.CONTACTS -> {
+                val contact = currentState.topContact
+                if (contact != null) {
+                    contactRepository.dialContact(contact)
+                    _dismissEvent.tryEmit(Unit)
+                }
             }
-            currentState.contactResults.isNotEmpty() -> {
-                contactRepository.dialContact(currentState.contactResults.first())
-                _dismissEvent.tryEmit(Unit)
-            }
-            currentState.fileResults.isNotEmpty() -> {
-                fileRepository.openFile(currentState.fileResults.first())
-                _dismissEvent.tryEmit(Unit)
+            SearchCategory.FILES -> {
+                val file = currentState.topFile
+                if (file != null) {
+                    fileRepository.openFile(file)
+                    _dismissEvent.tryEmit(Unit)
+                }
             }
         }
     }

@@ -485,8 +485,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
-            assertEquals(SearchConstants.MAX_SEARCH_APPS, state.searchResults.size)
-            assertEquals(8, state.searchResults.size)
+            assertEquals(12, state.searchResults.size)
         }
 
     @Test
@@ -913,6 +912,117 @@ class OverlayViewModelTest {
             assertEquals("Wi-Fi", systemSettingsRepository.launchedSettings[0].title)
             assertTrue(contactRepository.dialedContacts.isEmpty())
             assertTrue(fileRepository.openedFiles.isEmpty())
+            assertEquals(1, dismissCount)
+        }
+
+    @Test
+    fun categoryPager_initialState_isAppsCategory() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(SearchCategory.APPS, state.selectedCategory)
+            assertEquals(0, state.selectedPageIndex)
+        }
+
+    @Test
+    fun onCategorySelected_manuallySwitchesActiveCategory() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onCategorySelected(SearchCategory.SETTINGS)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+            assertEquals(1, state.selectedPageIndex)
+        }
+
+    @Test
+    fun categoryPillCounts_accuratelyReflectLiveMatches() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("chrom")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(state.searchResults.size, state.matchCountFor(SearchCategory.APPS))
+            assertEquals(state.settingResults.size, state.matchCountFor(SearchCategory.SETTINGS))
+            assertEquals(state.contactResults.size, state.matchCountFor(SearchCategory.CONTACTS))
+            assertEquals(state.fileResults.size, state.matchCountFor(SearchCategory.FILES))
+            assertEquals(state.searchResults.size, state.categoryCounts[SearchCategory.APPS])
+            assertTrue(state.matchCountFor(SearchCategory.APPS) > 0)
+        }
+
+    @Test
+    fun smartAutoJump_whenAppsEmpty_switchesToHighestScoringMatch() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("wifi")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.searchResults.isEmpty())
+            assertTrue(state.settingResults.isNotEmpty())
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+            assertEquals(1, state.selectedPageIndex)
+        }
+
+    @Test
+    fun smartAutoJump_resetsToApps_whenQueryCleared() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("wifi")
+            advanceUntilIdle()
+
+            var state = viewModel.uiState.value
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+
+            viewModel.onClearQuery()
+            advanceUntilIdle()
+
+            state = viewModel.uiState.value
+            assertEquals(SearchCategory.APPS, state.selectedCategory)
+            assertEquals(0, state.selectedPageIndex)
+        }
+
+    @Test
+    fun onImeGoTriggered_launchesTopHitOfActivePage() =
+        runTest(testDispatcher) {
+            contactRepository.setContacts(
+                listOf(ContactItem(id = 99L, displayName = "Chrome Support", phoneNumber = "+18005550199")),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("chrom")
+            advanceUntilIdle()
+
+            var state = viewModel.uiState.value
+            assertTrue(state.searchResults.isNotEmpty())
+            assertEquals(SearchCategory.APPS, state.selectedCategory)
+
+            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            advanceUntilIdle()
+
+            state = viewModel.uiState.value
+            assertEquals(SearchCategory.CONTACTS, state.selectedCategory)
+            assertNotNull(state.topContact)
+
+            viewModel.onImeGoTriggered()
+            advanceUntilIdle()
+
+            assertEquals(1, contactRepository.dialedContacts.size)
+            assertEquals("Chrome Support", contactRepository.dialedContacts[0].displayName)
+            assertTrue(appRepository.launchedApps.isEmpty())
             assertEquals(1, dismissCount)
         }
 }
