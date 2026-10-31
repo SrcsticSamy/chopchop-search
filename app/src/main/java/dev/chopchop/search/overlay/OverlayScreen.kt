@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -69,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,12 +99,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.ContactItem
 import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.formatFileSize
 import dev.chopchop.search.theme.ChopChopTheme
+import kotlinx.coroutines.launch
 
 private val NothingSignalRed = Color(0xFFD71921)
 
@@ -136,6 +141,7 @@ fun OverlayScreen(
     onFileClicked: (FileItem) -> Unit = {},
     onLoadMoreFilesClicked: () -> Unit = {},
     onSettingClicked: (SettingItem) -> Unit = {},
+    onCategorySelected: (SearchCategory) -> Unit = {},
     onQueryChange: ((String) -> Unit)? = null,
     onAppClick: ((AppItem) -> Unit)? = null,
     onContactClick: ((ContactItem) -> Unit)? = null,
@@ -144,10 +150,18 @@ fun OverlayScreen(
     onFileClick: ((FileItem) -> Unit)? = null,
     onSettingClick: ((SettingItem) -> Unit)? = null,
 ) {
+    val coroutineScope = rememberCoroutineScope()
     val scrimInteractionSource = remember { MutableInteractionSource() }
     val cardInteractionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    val categories = remember { SearchCategory.entries }
+    val pagerState =
+        rememberPagerState(
+            initialPage = uiState.selectedPageIndex,
+            pageCount = { categories.size },
+        )
 
     val handleQueryChange: (String) -> Unit = { query ->
         onQueryChanged(query)
@@ -174,6 +188,9 @@ fun OverlayScreen(
         onSettingClicked(setting)
         onSettingClick?.invoke(setting)
     }
+    val handleCategorySelected: (SearchCategory) -> Unit = { category ->
+        onCategorySelected(category)
+    }
 
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
     LaunchedEffect(uiState.query) {
@@ -186,6 +203,24 @@ fun OverlayScreen(
         focusRequester.requestFocus()
         keyboardController?.show()
     }
+
+    // Bidirectional Sync:
+    // 1. Sync from uiState.selectedCategory (e.g. auto-jump or clear query)
+    LaunchedEffect(uiState.selectedPageIndex) {
+        if (pagerState.currentPage != uiState.selectedPageIndex) {
+            pagerState.animateScrollToPage(uiState.selectedPageIndex)
+        }
+    }
+
+    // 2. Sync to ViewModel when user swipes pager
+    LaunchedEffect(pagerState.currentPage) {
+        val currentCategory = categories.getOrNull(pagerState.currentPage)
+        if (currentCategory != null && currentCategory != uiState.selectedCategory) {
+            handleCategorySelected(currentCategory)
+        }
+    }
+
+    val isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380
 
     Box(
         modifier =
@@ -226,7 +261,7 @@ fun OverlayScreen(
                     Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Integrated Pill Search Bar
                 Surface(
@@ -260,13 +295,15 @@ fun OverlayScreen(
                         ) {
                             if (localQuery.isEmpty()) {
                                 Text(
-                                    text = "Search apps, contacts, files...",
+                                    text = "Search apps, settings, contacts, files...",
                                     style =
                                         TextStyle(
                                             fontSize = 17.sp,
                                             fontFamily = FontFamily.SansSerif,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             BasicTextField(
@@ -332,206 +369,60 @@ fun OverlayScreen(
                     }
                 }
 
-                if (localQuery.isBlank()) {
-                    // Zero-State: 4-Up Squircle Launcher Dock
-                    if (uiState.isAppsCategoryEnabled && uiState.zeroStateApps.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = "Recent & Frequent",
-                                style =
-                                    TextStyle(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        fontFamily = FontFamily.SansSerif,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                                modifier = Modifier.padding(start = 4.dp),
+                // Center: Paged Category Content via HorizontalPager
+                HorizontalPager(
+                    state = pagerState,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 440.dp),
+                ) { pageIndex ->
+                    when (categories.getOrNull(pageIndex)) {
+                        SearchCategory.APPS ->
+                            AppsCategoryPage(
+                                query = localQuery,
+                                uiState = uiState,
+                                isNarrowScreen = isNarrowScreen,
+                                onAppClick = handleAppClick,
                             )
-
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .testTag("zero_state_row")
-                                        .fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                uiState.zeroStateApps.take(4).forEach { app ->
-                                    ZeroStateAppItem(
-                                        app = app,
-                                        onClick = { handleAppClick(app) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if (!uiState.hasResults) {
-                        // Empty State with 5x5 Canvas Dot-Matrix Glyph
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            DotMatrixGlyph(
-                                modifier = Modifier.size(24.dp),
-                                accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                        SearchCategory.SETTINGS ->
+                            SettingsCategoryPage(
+                                query = localQuery,
+                                uiState = uiState,
+                                onSettingClick = handleSettingClick,
                             )
-                            Text(
-                                text = "No matches for \"$localQuery\"",
-                                style =
-                                    TextStyle(
-                                        fontSize = 14.sp,
-                                        fontFamily = FontFamily.SansSerif,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                    ),
-                                modifier = Modifier.testTag("empty_state_text"),
+                        SearchCategory.CONTACTS ->
+                            ContactsCategoryPage(
+                                query = localQuery,
+                                uiState = uiState,
+                                onContactCall = handleContactCall,
+                                onContactSms = handleContactSms,
                             )
-                            if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
-                                DeepFileSearchButton(
-                                    isSearching = uiState.isSearchingMoreFiles,
-                                    onClick = onLoadMoreFilesClicked,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
-                            }
-                        }
-                    } else {
-                        val isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380
-
-                        // Results List
-                        LazyColumn(
-                            modifier =
-                                Modifier
-                                    .testTag("results_list")
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = false)
-                                    .heightIn(max = 440.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp),
-                        ) {
-                            // A. Top Hit Hero Pill
-                            val topHitApp = uiState.topHit ?: uiState.appResults.firstOrNull()
-                            if (uiState.isAppsCategoryEnabled && topHitApp != null) {
-                                item(key = "top_hit") {
-                                    TopHitHeroPill(
-                                        app = topHitApp,
-                                        onClick = { handleAppClick(topHitApp) },
-                                    )
-                                }
-                            }
-
-                            // B. Remaining Apps — 2-Column Bento Pill Grid
-                            val remainingApps =
-                                if (topHitApp != null) {
-                                    uiState.appResults.filter { it != topHitApp }
-                                } else {
-                                    uiState.appResults
-                                }
-
-                            val chunkedApps = remainingApps.chunked(if (isNarrowScreen) 1 else 2)
-
-                            if (uiState.isAppsCategoryEnabled && remainingApps.isNotEmpty()) {
-                                items(
-                                    items = chunkedApps,
-                                    key = { pair -> pair.joinToString { it.packageName } },
-                                ) { pair ->
-                                    if (pair.size == 1) {
-                                        CompactAppPill(
-                                            app = pair[0],
-                                            onClick = { handleAppClick(pair[0]) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    } else {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            CompactAppPill(
-                                                app = pair[0],
-                                                onClick = { handleAppClick(pair[0]) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            CompactAppPill(
-                                                app = pair[1],
-                                                onClick = { handleAppClick(pair[1]) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // C. Settings Section
-                            if (uiState.isSettingsCategoryEnabled && uiState.settingResults.isNotEmpty()) {
-                                item(key = "settings_header") {
-                                    SectionHeader(title = "Settings")
-                                }
-                                items(
-                                    items = uiState.settingResults,
-                                    key = { "setting_${it.id}" },
-                                ) { setting ->
-                                    SettingRow(
-                                        setting = setting,
-                                        onClick = { handleSettingClick(setting) },
-                                    )
-                                }
-                            }
-
-                            // D. Contacts Section
-                            if (uiState.isContactsCategoryEnabled && uiState.contactResults.isNotEmpty()) {
-                                item(key = "contacts_header") {
-                                    SectionHeader(title = "Contacts")
-                                }
-                                items(
-                                    items = uiState.contactResults,
-                                    key = { "contact_${it.id}_${it.phoneNumber}" },
-                                ) { contact ->
-                                    ContactRow(
-                                        contact = contact,
-                                        onClick = { handleContactCall(contact) },
-                                        onCallClick = { handleContactCall(contact) },
-                                        onSmsClick = { handleContactSms(contact) },
-                                    )
-                                }
-                            }
-
-                            // D. Files Section
-                            if (uiState.isFilesCategoryEnabled && uiState.fileResults.isNotEmpty()) {
-                                item(key = "files_header") {
-                                    SectionHeader(title = "Files")
-                                }
-                                items(
-                                    items = uiState.fileResults,
-                                    key = { "file_${it.id}_${it.path}" },
-                                ) { file ->
-                                    FileRow(
-                                        file = file,
-                                        onClick = { handleFileClick(file) },
-                                    )
-                                }
-                            }
-
-                            if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
-                                item(key = "deep_file_search") {
-                                    DeepFileSearchButton(
-                                        isSearching = uiState.isSearchingMoreFiles,
-                                        onClick = onLoadMoreFilesClicked,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                }
-                            }
-                        }
+                        SearchCategory.FILES ->
+                            FilesCategoryPage(
+                                query = localQuery,
+                                uiState = uiState,
+                                onFileClick = handleFileClick,
+                                onLoadMoreFilesClicked = onLoadMoreFilesClicked,
+                            )
+                        null -> Unit
                     }
                 }
+
+                // Bottom: Nothing OS Bento Category Pill Tab Bar
+                BentoCategoryTabBar(
+                    categories = categories,
+                    currentPage = pagerState.currentPage,
+                    matchCounts = uiState.categoryCounts,
+                    isQueryEmpty = localQuery.isBlank(),
+                    onCategorySelected = { index ->
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(index)
+                        }
+                        categories.getOrNull(index)?.let { handleCategorySelected(it) }
+                    },
+                )
             }
         }
     }
@@ -636,7 +527,7 @@ private fun ZeroStateAppItem(
 }
 
 @Composable
-private fun TopHitHeroPill(
+private fun TopAppHeroCard(
     app: AppItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -646,6 +537,7 @@ private fun TopHitHeroPill(
         modifier =
             modifier
                 .testTag("top_hit_card")
+                .testTag("top_app_hero_card")
                 .fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -661,12 +553,12 @@ private fun TopHitHeroPill(
                 drawable = app.icon,
                 contentDescription = app.label,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "TOP HIT",
+                    text = "TOP APP",
                     style =
                         TextStyle(
                             fontSize = 11.sp,
@@ -705,6 +597,786 @@ private fun TopHitHeroPill(
                             fontWeight = FontWeight.Bold,
                         ),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopSettingHeroCard(
+    setting: SettingItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier =
+            modifier
+                .testTag("top_setting_card")
+                .fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = resolveSettingIcon(setting),
+                        contentDescription = setting.title,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "TOP SETTING",
+                    style =
+                        TextStyle(
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = setting.title,
+                    style =
+                        TextStyle(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.SansSerif,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!setting.summary.isNullOrBlank()) {
+                    Text(
+                        text = setting.summary,
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "↵",
+                    style =
+                        TextStyle(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopContactHeroCard(
+    contact: ContactItem,
+    onClick: () -> Unit,
+    onCallClick: () -> Unit,
+    onSmsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier =
+            modifier
+                .testTag("top_contact_card")
+                .fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(44.dp)
+                            .background(
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+                                CircleShape,
+                            ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = contact.monogram,
+                        style =
+                            TextStyle(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "TOP CONTACT",
+                        style =
+                            TextStyle(
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = contact.displayName,
+                        style =
+                            TextStyle(
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = contact.phoneNumber,
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "↵",
+                        style =
+                            TextStyle(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                    )
+                }
+            }
+
+            // Dedicated prominent inline quick-action Bento pills
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    onClick = onCallClick,
+                    modifier =
+                        Modifier
+                            .testTag("call_action_button")
+                            .weight(1f)
+                            .height(38.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = "Call ${contact.displayName}",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Call",
+                            style =
+                                TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.SansSerif,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onSmsClick,
+                    modifier =
+                        Modifier
+                            .testTag("sms_action_button")
+                            .weight(1f)
+                            .height(38.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = "SMS ${contact.displayName}",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Message",
+                            style =
+                                TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.SansSerif,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopFileHeroCard(
+    file: FileItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val extension =
+        file.displayName
+            .substringAfterLast('.', "FILE")
+            .take(4)
+            .uppercase()
+
+    Surface(
+        onClick = onClick,
+        modifier =
+            modifier
+                .testTag("top_file_card")
+                .fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = extension,
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "TOP FILE",
+                    style =
+                        TextStyle(
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = file.displayName,
+                    style =
+                        TextStyle(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.SansSerif,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${formatFileSize(file.sizeBytes)} • ${file.parentDirectory}",
+                    style =
+                        TextStyle(
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "↵",
+                    style =
+                        TextStyle(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppsCategoryPage(
+    query: String,
+    uiState: OverlayUiState,
+    isNarrowScreen: Boolean,
+    onAppClick: (AppItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (query.isBlank()) {
+        if (uiState.isAppsCategoryEnabled && uiState.zeroStateApps.isNotEmpty()) {
+            Column(
+                modifier = modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Recent & Frequent",
+                    style =
+                        TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.SansSerif,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+
+                Row(
+                    modifier =
+                        Modifier
+                            .testTag("zero_state_row")
+                            .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    uiState.zeroStateApps.take(4).forEach { app ->
+                        ZeroStateAppItem(
+                            app = app,
+                            onClick = { onAppClick(app) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        } else {
+            EmptyCategoryState(message = "No recent apps", modifier = modifier)
+        }
+    } else {
+        if (uiState.searchResults.isEmpty()) {
+            EmptyCategoryState(message = "No matches for \"$query\"", modifier = modifier)
+        } else {
+            val topApp = uiState.topApp
+            val remainingApps = uiState.remainingApps
+            val chunkedApps = remainingApps.chunked(if (isNarrowScreen) 1 else 2)
+
+            LazyColumn(
+                modifier =
+                    modifier
+                        .testTag("results_list")
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                if (topApp != null) {
+                    item(key = "top_app_hero") {
+                        TopAppHeroCard(
+                            app = topApp,
+                            onClick = { onAppClick(topApp) },
+                        )
+                    }
+                }
+                items(
+                    items = chunkedApps,
+                    key = { pair -> pair.joinToString { it.packageName } },
+                ) { pair ->
+                    if (pair.size == 1) {
+                        CompactAppPill(
+                            app = pair[0],
+                            onClick = { onAppClick(pair[0]) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CompactAppPill(
+                                app = pair[0],
+                                onClick = { onAppClick(pair[0]) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            CompactAppPill(
+                                app = pair[1],
+                                onClick = { onAppClick(pair[1]) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryPage(
+    query: String,
+    uiState: OverlayUiState,
+    onSettingClick: (SettingItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (uiState.settingResults.isEmpty()) {
+        EmptyCategoryState(
+            message = if (query.isNotBlank()) "No matches for \"$query\"" else "No settings found",
+            modifier = modifier,
+        )
+    } else {
+        val topSetting = uiState.topSetting
+        val remainingSettings = uiState.remainingSettings
+
+        LazyColumn(
+            modifier =
+                modifier
+                    .testTag("results_list")
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            if (topSetting != null) {
+                item(key = "top_setting_hero") {
+                    TopSettingHeroCard(
+                        setting = topSetting,
+                        onClick = { onSettingClick(topSetting) },
+                    )
+                }
+            }
+            items(
+                items = remainingSettings,
+                key = { "setting_${it.id}" },
+            ) { setting ->
+                SettingRow(
+                    setting = setting,
+                    onClick = { onSettingClick(setting) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactsCategoryPage(
+    query: String,
+    uiState: OverlayUiState,
+    onContactCall: (ContactItem) -> Unit,
+    onContactSms: (ContactItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (uiState.contactResults.isEmpty()) {
+        EmptyCategoryState(
+            message = if (query.isNotBlank()) "No matches for \"$query\"" else "No contacts found",
+            modifier = modifier,
+        )
+    } else {
+        val topContact = uiState.topContact
+        val remainingContacts = uiState.remainingContacts
+
+        LazyColumn(
+            modifier =
+                modifier
+                    .testTag("results_list")
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            if (topContact != null) {
+                item(key = "top_contact_hero") {
+                    TopContactHeroCard(
+                        contact = topContact,
+                        onClick = { onContactCall(topContact) },
+                        onCallClick = { onContactCall(topContact) },
+                        onSmsClick = { onContactSms(topContact) },
+                    )
+                }
+            }
+            items(
+                items = remainingContacts,
+                key = { "contact_${it.id}_${it.phoneNumber}" },
+            ) { contact ->
+                ContactRow(
+                    contact = contact,
+                    onClick = { onContactCall(contact) },
+                    onCallClick = { onContactCall(contact) },
+                    onSmsClick = { onContactSms(contact) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilesCategoryPage(
+    query: String,
+    uiState: OverlayUiState,
+    onFileClick: (FileItem) -> Unit,
+    onLoadMoreFilesClicked: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (uiState.fileResults.isEmpty()) {
+        EmptyCategoryState(
+            message = if (query.isNotBlank()) "No matches for \"$query\"" else "No files found",
+            showDeepSearch = uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles && query.isNotBlank(),
+            isSearchingMoreFiles = uiState.isSearchingMoreFiles,
+            onDeepSearchClick = onLoadMoreFilesClicked,
+            modifier = modifier,
+        )
+    } else {
+        val topFile = uiState.topFile
+        val remainingFiles = uiState.remainingFiles
+
+        LazyColumn(
+            modifier =
+                modifier
+                    .testTag("results_list")
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            if (topFile != null) {
+                item(key = "top_file_hero") {
+                    TopFileHeroCard(
+                        file = topFile,
+                        onClick = { onFileClick(topFile) },
+                    )
+                }
+            }
+            items(
+                items = remainingFiles,
+                key = { "file_${it.id}_${it.path}" },
+            ) { file ->
+                FileRow(
+                    file = file,
+                    onClick = { onFileClick(file) },
+                )
+            }
+            if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
+                item(key = "deep_file_search") {
+                    DeepFileSearchButton(
+                        isSearching = uiState.isSearchingMoreFiles,
+                        onClick = onLoadMoreFilesClicked,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyCategoryState(
+    message: String,
+    modifier: Modifier = Modifier,
+    showDeepSearch: Boolean = false,
+    isSearchingMoreFiles: Boolean = false,
+    onDeepSearchClick: () -> Unit = {},
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        DotMatrixGlyph(
+            modifier = Modifier.size(24.dp),
+            accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+        )
+        Text(
+            text = message,
+            style =
+                TextStyle(
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                ),
+            modifier = Modifier.testTag("empty_state_text"),
+        )
+        if (showDeepSearch) {
+            DeepFileSearchButton(
+                isSearching = isSearchingMoreFiles,
+                onClick = onDeepSearchClick,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BentoCategoryTabBar(
+    categories: List<SearchCategory>,
+    currentPage: Int,
+    matchCounts: Map<SearchCategory, Int>,
+    isQueryEmpty: Boolean,
+    onCategorySelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("bento_category_tab_bar")
+                .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        categories.forEachIndexed { index, category ->
+            val isSelected = index == currentPage
+            val count = matchCounts[category] ?: 0
+
+            val pillBackground =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                }
+            val contentColor =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.surface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+
+            Surface(
+                onClick = { onCategorySelected(index) },
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .testTag("category_pill_${category.name.lowercase()}"),
+                shape = RoundedCornerShape(19.dp),
+                color = pillBackground,
+            ) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isSelected) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(5.dp)
+                                    .background(NothingSignalRed, CircleShape),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                    }
+                    Text(
+                        text = category.label,
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif,
+                                color = contentColor,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!isQueryEmpty) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "($count)",
+                            style =
+                                TextStyle(
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                        )
+                    }
+                }
             }
         }
     }
