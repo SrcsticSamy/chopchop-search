@@ -73,6 +73,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -856,6 +861,10 @@ private fun TopContactHeroCard(
                 ) {
                     Text(
                         text = "↵",
+                        modifier =
+                            Modifier.semantics {
+                                contentDescription = "Press Enter to open"
+                            },
                         style =
                             TextStyle(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -877,7 +886,8 @@ private fun TopContactHeroCard(
                         Modifier
                             .testTag("call_action_button")
                             .weight(1f)
-                            .height(38.dp),
+                            .height(38.dp)
+                            .minimumInteractiveComponentSize(),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
@@ -912,7 +922,8 @@ private fun TopContactHeroCard(
                         Modifier
                             .testTag("sms_action_button")
                             .weight(1f)
-                            .height(38.dp),
+                            .height(38.dp)
+                            .minimumInteractiveComponentSize(),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
@@ -1103,10 +1114,13 @@ private fun AppsCategoryPage(
             val remainingApps = uiState.remainingApps
             val chunkedApps = remainingApps.chunked(if (isNarrowScreen) 1 else 2)
             val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
+                userScrollEnabled = canScroll,
                 modifier =
                     modifier
                         .testTag("results_list")
@@ -1171,10 +1185,13 @@ private fun SettingsCategoryPage(
         val topSetting = uiState.topSetting
         val remainingSettings = uiState.remainingSettings
         val listState = rememberLazyListState()
+        val canScroll by remember(listState) {
+            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+        }
 
         LazyColumn(
             state = listState,
-            userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
+            userScrollEnabled = canScroll,
             modifier =
                 modifier
                     .testTag("results_list")
@@ -1220,10 +1237,13 @@ private fun ContactsCategoryPage(
         val topContact = uiState.topContact
         val remainingContacts = uiState.remainingContacts
         val listState = rememberLazyListState()
+        val canScroll by remember(listState) {
+            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+        }
 
         LazyColumn(
             state = listState,
-            userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
+            userScrollEnabled = canScroll,
             modifier =
                 modifier
                     .testTag("results_list")
@@ -1276,10 +1296,13 @@ private fun FilesCategoryPage(
         val topFile = uiState.topFile
         val remainingFiles = uiState.remainingFiles
         val listState = rememberLazyListState()
+        val canScroll by remember(listState) {
+            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+        }
 
         LazyColumn(
             state = listState,
-            userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
+            userScrollEnabled = canScroll,
             modifier =
                 modifier
                     .testTag("results_list")
@@ -1421,7 +1444,10 @@ private fun BentoCategoryTabBar(
                         .wrapContentWidth()
                         .height(38.dp)
                         .alpha(pillAlpha)
-                        .testTag("category_pill_${category.name.lowercase()}"),
+                        .semantics {
+                            role = Role.Tab
+                            selected = isSelected
+                        }.testTag("category_pill_${category.name.lowercase()}"),
                 shape = RoundedCornerShape(19.dp),
                 color = pillBackground,
             ) {
@@ -1432,21 +1458,21 @@ private fun BentoCategoryTabBar(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (isSelected) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(5.dp)
-                                    .background(NothingSignalRed, CircleShape),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
+                    // Constant-width Nothing red dot with alpha transition (eliminates mid-swipe pill resize jank)
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(5.dp)
+                                .alpha(if (isSelected) 1f else 0f)
+                                .background(NothingSignalRed, CircleShape),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = category.label,
                         style =
                             TextStyle(
                                 fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 fontFamily = FontFamily.SansSerif,
                                 color = contentColor,
                             ),
@@ -1462,7 +1488,10 @@ private fun BentoCategoryTabBar(
                                 .background(
                                     color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
                                     shape = CircleShape,
-                                ),
+                                ).semantics {
+                                    contentDescription =
+                                        if (hasResults) "${category.label} has results" else "${category.label} no results"
+                                },
                     )
                 }
             }

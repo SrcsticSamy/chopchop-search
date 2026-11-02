@@ -14,6 +14,7 @@ import dev.chopchop.search.search.ContactSearchFilter
 import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileSearchFilter
+import dev.chopchop.search.search.MatchTier
 import dev.chopchop.search.search.SearchConstants
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.SettingSearchFilter
@@ -90,6 +91,20 @@ data class OverlayUiState(
     val isSearchingMoreFiles: Boolean = false,
     val hasSearchedMoreFiles: Boolean = false,
 ) {
+    val topApp: AppItem? = topHit ?: searchResults.firstOrNull()
+    val topSetting: SettingItem? = settingResults.firstOrNull()
+    val topContact: ContactItem? = contactResults.firstOrNull()
+    val topFile: FileItem? = fileResults.firstOrNull()
+
+    val remainingApps: List<AppItem> =
+        if (topApp != null) searchResults.filter { it != topApp } else searchResults
+    val remainingSettings: List<SettingItem> =
+        if (settingResults.isNotEmpty()) settingResults.drop(1) else emptyList()
+    val remainingContacts: List<ContactItem> =
+        if (contactResults.isNotEmpty()) contactResults.drop(1) else emptyList()
+    val remainingFiles: List<FileItem> =
+        if (fileResults.isNotEmpty()) fileResults.drop(1) else emptyList()
+
     val categoryCounts: Map<SearchCategory, Int> =
         mapOf(
             SearchCategory.APPS to searchResults.size,
@@ -98,21 +113,10 @@ data class OverlayUiState(
             SearchCategory.FILES to fileResults.size,
         )
 
-    val selectedPageIndex: Int
-        get() = SearchCategory.entries.indexOf(selectedCategory).coerceAtLeast(0)
+    val selectedPageIndex: Int =
+        SearchCategory.entries.indexOf(selectedCategory).coerceAtLeast(0)
 
     fun matchCountFor(category: SearchCategory): Int = categoryCounts[category] ?: 0
-
-    val topApp: AppItem? get() = topHit ?: searchResults.firstOrNull()
-    val topSetting: SettingItem? get() = settingResults.firstOrNull()
-    val topContact: ContactItem? get() = contactResults.firstOrNull()
-    val topFile: FileItem? get() = fileResults.firstOrNull()
-
-    val remainingApps: List<AppItem>
-        get() = if (topApp != null) searchResults.filter { it != topApp } else searchResults
-    val remainingSettings: List<SettingItem> get() = settingResults.drop(1)
-    val remainingContacts: List<ContactItem> get() = contactResults.drop(1)
-    val remainingFiles: List<FileItem> get() = fileResults.drop(1)
 }
 
 private data class DeepFileSearchState(
@@ -172,6 +176,8 @@ class OverlayViewModel(
             val isSettingsEnabled = settings.enabledCategories.contains(SearchCategory.SETTINGS)
             val trimmed = query.trim()
 
+            val defaultFallback = settings.enabledCategories.firstOrNull() ?: SearchCategory.APPS
+
             if (trimmed.isEmpty()) {
                 val zeroApps =
                     if (isAppsEnabled) {
@@ -192,7 +198,7 @@ class OverlayViewModel(
                     fileResults = emptyList(),
                     settingResults = emptyList(),
                     topHit = null,
-                    selectedCategory = userSelectedCategory ?: SearchCategory.APPS,
+                    selectedCategory = userSelectedCategory ?: defaultFallback,
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
@@ -201,13 +207,15 @@ class OverlayViewModel(
                     hasSearchedMoreFiles = false,
                 )
             } else {
-                val (searchResults, topHit) =
+                val rankedApps =
                     if (isAppsEnabled) {
-                        val ranked = AppSearchFilter.rank(apps, trimmed, settings.appUsage)
-                        Pair(ranked.map { it.item }, AppSearchFilter.findTopHitFromRanked(ranked))
+                        AppSearchFilter.rank(apps, trimmed, settings.appUsage)
                     } else {
-                        Pair(emptyList(), null)
+                        emptyList()
                     }
+                val searchResults = rankedApps.map { it.item }
+                val topHit = if (isAppsEnabled) AppSearchFilter.findTopHitFromRanked(rankedApps) else null
+
                 val rankedContacts =
                     if (isContactsEnabled) ContactSearchFilter.rank(contacts, trimmed) else emptyList()
                 val contactResults = rankedContacts.map { it.item }
@@ -232,17 +240,36 @@ class OverlayViewModel(
                 val settingResults = rankedSettings.map { it.item }
 
                 val autoJumpCategory =
-                    if (searchResults.isNotEmpty()) {
+                    if (searchResults.isNotEmpty() &&
+                        (rankedApps.firstOrNull()?.tier?.baseScore ?: 0) >= MatchTier.SUBSEQUENCE.baseScore
+                    ) {
                         SearchCategory.APPS
                     } else {
                         val candidates =
-                            listOf(
-                                SearchCategory.SETTINGS to (rankedSettings.firstOrNull()?.score ?: 0),
-                                SearchCategory.CONTACTS to (rankedContacts.firstOrNull()?.score ?: 0),
-                                SearchCategory.FILES to (rankedFiles.firstOrNull()?.score ?: 0),
+                            listOfNotNull(
+                                if (searchResults.isNotEmpty()) {
+                                    SearchCategory.APPS to (rankedApps.firstOrNull()?.score ?: 0)
+                                } else {
+                                    null
+                                },
+                                if (settingResults.isNotEmpty()) {
+                                    SearchCategory.SETTINGS to (rankedSettings.firstOrNull()?.score ?: 0)
+                                } else {
+                                    null
+                                },
+                                if (contactResults.isNotEmpty()) {
+                                    SearchCategory.CONTACTS to (rankedContacts.firstOrNull()?.score ?: 0)
+                                } else {
+                                    null
+                                },
+                                if (fileResults.isNotEmpty()) {
+                                    SearchCategory.FILES to (rankedFiles.firstOrNull()?.score ?: 0)
+                                } else {
+                                    null
+                                },
                             )
                         val best = candidates.filter { it.second > 0 }.maxByOrNull { it.second }
-                        best?.first ?: SearchCategory.APPS
+                        best?.first ?: defaultFallback
                     }
 
                 val effectiveCategory = userSelectedCategory ?: autoJumpCategory
@@ -383,29 +410,33 @@ class OverlayViewModel(
                     viewModelScope.launch(searchDispatcher) {
                         settingsRepository.recordAppLaunch(app.packageName)
                     }
-                    appRepository.launchApp(app)
-                    _dismissEvent.tryEmit(Unit)
+                    if (appRepository.launchApp(app)) {
+                        _dismissEvent.tryEmit(Unit)
+                    }
                 }
             }
             SearchCategory.SETTINGS -> {
                 val setting = currentState.topSetting
                 if (setting != null) {
-                    systemSettingsRepository.launchSetting(setting)
-                    _dismissEvent.tryEmit(Unit)
+                    if (systemSettingsRepository.launchSetting(setting)) {
+                        _dismissEvent.tryEmit(Unit)
+                    }
                 }
             }
             SearchCategory.CONTACTS -> {
                 val contact = currentState.topContact
                 if (contact != null) {
-                    contactRepository.dialContact(contact)
-                    _dismissEvent.tryEmit(Unit)
+                    if (contactRepository.dialContact(contact)) {
+                        _dismissEvent.tryEmit(Unit)
+                    }
                 }
             }
             SearchCategory.FILES -> {
                 val file = currentState.topFile
                 if (file != null) {
-                    fileRepository.openFile(file)
-                    _dismissEvent.tryEmit(Unit)
+                    if (fileRepository.openFile(file)) {
+                        _dismissEvent.tryEmit(Unit)
+                    }
                 }
             }
         }

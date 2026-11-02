@@ -16,9 +16,6 @@ object SearchConstants {
     const val MAX_SEARCH_FILES = UNBOUNDED
     const val MAX_SEARCH_SETTINGS = UNBOUNDED
 
-    /** Incremental pagination chunk size for file results. */
-    const val FILES_PAGE_SIZE = 25
-
-    /** Maximum number of file search results displayed after tapping "Load more / Search all files". */
+    /** Maximum number of file search results queried from MediaStore/storage on deep search. */
     const val MAX_DEEP_SEARCH_FILES = 25
 }

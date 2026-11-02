@@ -465,7 +465,7 @@ class OverlayViewModelTest {
         }
 
     @Test
-    fun searchFiltering_resultCapMaxEightEnforced() =
+    fun searchFiltering_isUnboundedAndReturnsAllMatches() =
         runTest(testDispatcher) {
             subscribeUiState()
             advanceUntilIdle()
