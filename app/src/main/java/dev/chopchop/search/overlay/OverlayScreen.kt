@@ -2,7 +2,6 @@ package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
 import android.graphics.drawable.Drawable
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -243,14 +243,15 @@ fun OverlayScreen(
                         ),
                     ).padding(top = 24.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
                     .imePadding()
-                    .widthIn(max = 600.dp)
+                    .fillMaxHeight()
                     .fillMaxWidth()
+                    .widthIn(max = 600.dp)
                     .align(Alignment.TopCenter)
                     .clickable(
                         interactionSource = cardInteractionSource,
                         indication = null,
                         onClick = { /* Consume click to prevent scrim dismissal */ },
-                    ).animateContentSize(),
+                    ),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
@@ -259,7 +260,7 @@ fun OverlayScreen(
             Column(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -375,8 +376,8 @@ fun OverlayScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 440.dp),
+                            .weight(1f),
+                    verticalAlignment = Alignment.Top,
                 ) { pageIndex ->
                     when (categories.getOrNull(pageIndex)) {
                         SearchCategory.APPS ->
@@ -1044,8 +1045,7 @@ private fun AppsCategoryPage(
                 modifier =
                     modifier
                         .testTag("results_list")
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp),
+                        .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
@@ -1110,8 +1110,7 @@ private fun SettingsCategoryPage(
             modifier =
                 modifier
                     .testTag("results_list")
-                    .fillMaxWidth()
-                    .heightIn(max = 440.dp),
+                    .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
@@ -1157,8 +1156,7 @@ private fun ContactsCategoryPage(
             modifier =
                 modifier
                     .testTag("results_list")
-                    .fillMaxWidth()
-                    .heightIn(max = 440.dp),
+                    .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
@@ -1211,8 +1209,7 @@ private fun FilesCategoryPage(
             modifier =
                 modifier
                     .testTag("results_list")
-                    .fillMaxWidth()
-                    .heightIn(max = 440.dp),
+                    .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
