@@ -7,6 +7,8 @@ package dev.chopchop.search.search
  * O(N*M) Damerau-Levenshtein allocations across hundreds of files on every keystroke,
  * falling back to full [FuzzyMatcher.rank] only when fast matches return fewer than 3 hits.
  */
+private val WORD_DELIMITERS = Regex("[\\s\\-_.]+")
+
 object FileSearchFilter {
     fun rank(
         files: List<FileItem>,
@@ -33,7 +35,7 @@ object FileSearchFilter {
                         val bonus = ((q.length.toDouble() / name.length.coerceAtLeast(1)) * 400).toInt()
                         MatchTier.EXACT_OR_PREFIX to bonus
                     }
-                    name.split(Regex("[\\s\\-_.]+")).any { it.isNotEmpty() && it.startsWith(q, ignoreCase = true) } -> {
+                    name.split(WORD_DELIMITERS).any { it.isNotEmpty() && it.startsWith(q, ignoreCase = true) } -> {
                         val bonus = ((q.length.toDouble() / name.length.coerceAtLeast(1)) * 300).toInt()
                         MatchTier.EXACT_OR_PREFIX to bonus
                     }

@@ -126,6 +126,13 @@ class ContactAndFileSearchFilterTest {
     }
 
     @Test
+    fun contactSearchFilter_alphanumericQueryDoesNotMatchPhoneNumbersBySingleDigitSubstring() {
+        // "ps5" has digit '5', but contact phone numbers containing '5' must NOT match
+        val results = ContactSearchFilter.filter(sampleContacts, "ps5")
+        assertTrue(results.isEmpty())
+    }
+
+    @Test
     fun contactSearchFilter_isUnboundedByDefault() {
         val manyContacts =
             (1..12).map { index ->

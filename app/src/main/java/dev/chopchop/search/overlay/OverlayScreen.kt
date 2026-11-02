@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,7 +141,7 @@ fun OverlayScreen(
     onQueryChanged: (String) -> Unit = {},
     onClearQuery: () -> Unit = {},
     onAppClicked: (AppItem) -> Unit = {},
-    onImeGoTriggered: () -> Unit = {},
+    onImeGoTriggered: (SearchCategory) -> Unit = {},
     onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
     onContactDialClicked: (ContactItem) -> Unit = {},
@@ -238,11 +239,22 @@ fun OverlayScreen(
         }
     }
 
-    // Sync settled swipe to ViewModel only when scroll settles (prevents animation jitter loops)
+    var wasUserDragged by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.interactionSource) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> wasUserDragged = true
+                is DragInteraction.Cancel -> wasUserDragged = false
+            }
+        }
+    }
+
+    // Sync settled swipe to ViewModel only when scroll settles from user drag
     LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress && wasUserDragged) {
+            wasUserDragged = false
             val settledCategory = categories.getOrNull(pagerState.settledPage)
-            if (settledCategory != null && settledCategory != uiState.selectedCategory) {
+            if (settledCategory != null) {
                 userManuallySelected = true
                 handleCategorySelected(settledCategory)
             }
@@ -250,6 +262,12 @@ fun OverlayScreen(
     }
 
     val isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val outerTopPadding = if (isLandscape) 8.dp else 24.dp
+    val outerBottomPadding = if (isLandscape) 8.dp else 16.dp
+    val cardPadding = if (isLandscape) 10.dp else 16.dp
+    val cardSpacing = if (isLandscape) 6.dp else 12.dp
+    val searchBarMinHeight = if (isLandscape) 44.dp else 56.dp
 
     Box(
         modifier =
@@ -270,7 +288,7 @@ fun OverlayScreen(
                         WindowInsets.safeDrawing.only(
                             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                         ),
-                    ).padding(top = 24.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                    ).padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
                     .imePadding()
                     .fillMaxHeight()
                     .fillMaxWidth()
@@ -290,15 +308,15 @@ fun OverlayScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(cardPadding),
+                verticalArrangement = Arrangement.spacedBy(cardSpacing),
             ) {
                 // Integrated Pill Search Bar
                 Surface(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp),
+                            .heightIn(min = searchBarMinHeight),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
@@ -357,7 +375,14 @@ fun OverlayScreen(
                                 cursorBrush = SolidColor(NothingSignalRed),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { onImeGoTriggered() }),
+                                keyboardActions =
+                                    KeyboardActions(
+                                        onGo = {
+                                            val visibleCategory =
+                                                categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
+                                            onImeGoTriggered(visibleCategory)
+                                        },
+                                    ),
                             )
                         }
 

@@ -213,14 +213,19 @@ class OverlayViewModel(
                 val contactResults = rankedContacts.map { it.item }
 
                 val hasDeepMatch = isFilesEnabled && deepState.query == trimmed && deepState.results != null
-                val rankedFiles =
-                    when {
-                        !isFilesEnabled -> emptyList()
-                        hasDeepMatch -> FileSearchFilter.rank(deepState.results.orEmpty(), trimmed)
-                        else -> FileSearchFilter.rank(files, trimmed)
+                val combinedFiles =
+                    if (hasDeepMatch) {
+                        (files + deepState.results.orEmpty()).distinctBy { it.path }
+                    } else {
+                        files
                     }
-                val fileResults =
-                    if (hasDeepMatch) deepState.results.orEmpty() else rankedFiles.map { it.item }
+                val rankedFiles =
+                    if (isFilesEnabled) {
+                        FileSearchFilter.rank(combinedFiles, trimmed)
+                    } else {
+                        emptyList()
+                    }
+                val fileResults = rankedFiles.map { it.item }
 
                 val rankedSettings =
                     if (isSettingsEnabled) SettingSearchFilter.rank(settingsList, trimmed) else emptyList()
@@ -366,12 +371,12 @@ class OverlayViewModel(
     }
 
     /**
-     * Handles keyboard IME action "Go" / Enter.
+     * Handles keyboard IME action "Go" / Enter on requested (or active) category page.
      * Launches top hit or first result and dismisses overlay.
      */
-    fun onImeGoTriggered() {
+    fun onImeGoTriggered(category: SearchCategory = uiState.value.selectedCategory) {
         val currentState = uiState.value
-        when (currentState.selectedCategory) {
+        when (category) {
             SearchCategory.APPS -> {
                 val app = currentState.topApp
                 if (app != null) {

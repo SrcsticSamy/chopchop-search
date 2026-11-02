@@ -778,8 +778,9 @@ class OverlayViewModelTest {
             val state = viewModel.uiState.value
             assertTrue(state.hasSearchedMoreFiles)
             assertFalse(state.isSearchingMoreFiles)
-            assertEquals(1, state.fileResults.size)
-            assertEquals("DeepArchivedResume.pdf", state.fileResults[0].displayName)
+            assertEquals(2, state.fileResults.size)
+            assertEquals("Resume.pdf", state.fileResults[0].displayName)
+            assertEquals("DeepArchivedResume.pdf", state.fileResults[1].displayName)
         }
 
     @Test
@@ -1040,5 +1041,27 @@ class OverlayViewModelTest {
             advanceUntilIdle()
             assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
             assertEquals(0, viewModel.uiState.value.selectedPageIndex)
+        }
+
+    @Test
+    fun onImeGoTriggered_withExplicitVisibleCategory_respectsPassedCategory() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("wifi")
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            // ViewModel auto-jump candidate is SETTINGS
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+
+            // When UI passes APPS (page still visible before UI debounce / animation completes):
+            viewModel.onImeGoTriggered(SearchCategory.APPS)
+            advanceUntilIdle()
+
+            // Does not trigger SETTINGS launch
+            assertTrue(systemSettingsRepository.launchedSettings.isEmpty())
+            assertEquals(0, dismissCount)
         }
 }

@@ -17,6 +17,9 @@ object ContactSearchFilter {
 
         val results = mutableListOf<FuzzyMatchResult<ContactItem>>()
         val queryDigits = q.filter { it.isDigit() }
+        val isPhoneNumberQuery =
+            (q.all { it.isDigit() || it in "+- ()" } && queryDigits.isNotEmpty()) ||
+                (queryDigits.length >= 3 && queryDigits.length.toFloat() / q.length >= 0.5f)
 
         for (contact in contacts) {
             val nameResult = FuzzyMatcher.match(contact.displayName, q)
@@ -44,16 +47,22 @@ object ContactSearchFilter {
                         tier = bestFuzzy.tier,
                         score = bestFuzzy.score,
                     )
-                } else if (queryDigits.isNotEmpty()) {
+                } else if (isPhoneNumberQuery) {
                     val phoneDigits = contact.phoneNumber.filter { it.isDigit() }
-                    if (phoneDigits.contains(queryDigits)) {
-                        FuzzyMatchResult(
-                            item = contact,
-                            tier = MatchTier.SUBSEQUENCE,
-                            score = MatchTier.SUBSEQUENCE.baseScore + 100,
-                        )
-                    } else {
-                        null
+                    when {
+                        phoneDigits.startsWith(queryDigits) ->
+                            FuzzyMatchResult(
+                                item = contact,
+                                tier = MatchTier.EXACT_OR_PREFIX,
+                                score = MatchTier.EXACT_OR_PREFIX.baseScore + 100,
+                            )
+                        queryDigits.length >= 3 && phoneDigits.contains(queryDigits) ->
+                            FuzzyMatchResult(
+                                item = contact,
+                                tier = MatchTier.SUBSEQUENCE,
+                                score = MatchTier.SUBSEQUENCE.baseScore + 100,
+                            )
+                        else -> null
                     }
                 } else {
                     null
