@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +30,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -1294,13 +1297,24 @@ private fun BentoCategoryTabBar(
     onCategorySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(currentPage) {
+        if (categories.isNotEmpty() && scrollState.maxValue > 0) {
+            val progress = currentPage.toFloat() / (categories.size - 1).coerceAtLeast(1)
+            val targetScroll = (scrollState.maxValue * progress).toInt()
+            scrollState.animateScrollTo(targetScroll)
+        }
+    }
+
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .testTag("bento_category_tab_bar")
+                .horizontalScroll(scrollState)
                 .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         categories.forEachIndexed { index, category ->
@@ -1324,7 +1338,7 @@ private fun BentoCategoryTabBar(
                 onClick = { onCategorySelected(index) },
                 modifier =
                     Modifier
-                        .weight(1f)
+                        .wrapContentWidth()
                         .height(38.dp)
                         .testTag("category_pill_${category.name.lowercase()}"),
                 shape = RoundedCornerShape(19.dp),
@@ -1333,8 +1347,7 @@ private fun BentoCategoryTabBar(
                 Row(
                     modifier =
                         Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1345,7 +1358,7 @@ private fun BentoCategoryTabBar(
                                     .size(5.dp)
                                     .background(NothingSignalRed, CircleShape),
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
                         text = category.label,
@@ -1357,7 +1370,6 @@ private fun BentoCategoryTabBar(
                                 color = contentColor,
                             ),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!isQueryEmpty) {
                         Spacer(modifier = Modifier.width(4.dp))
