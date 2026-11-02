@@ -79,6 +79,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -1371,20 +1372,19 @@ private fun BentoCategoryTabBar(
                             ),
                         maxLines = 1,
                     )
-                    if (!isQueryEmpty) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "($count)",
-                            style =
-                                TextStyle(
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                        )
-                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isQueryEmpty) "(0)" else "($count)",
+                        style =
+                            TextStyle(
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
+                                fontFeatureSettings = "tnum",
+                            ),
+                        modifier = Modifier.alpha(if (isQueryEmpty) 0f else 1f),
+                    )
                 }
             }
         }
