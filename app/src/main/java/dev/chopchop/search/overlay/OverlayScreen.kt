@@ -110,6 +110,7 @@ import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.formatFileSize
 import dev.chopchop.search.theme.ChopChopTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val NothingSignalRed = Color(0xFFD71921)
@@ -208,19 +209,35 @@ fun OverlayScreen(
         keyboardController?.show()
     }
 
-    // Bidirectional Sync:
-    // 1. Sync from uiState.selectedCategory (e.g. auto-jump or clear query)
-    LaunchedEffect(uiState.selectedPageIndex) {
-        if (pagerState.currentPage != uiState.selectedPageIndex) {
-            pagerState.animateScrollToPage(uiState.selectedPageIndex)
+    var userManuallySelected by remember { mutableStateOf(false) }
+
+    // Query & Pager Synchronization:
+    // 1. When query is cleared, reset to Apps (page 0) and clear manual override flag
+    // 2. When query is typed, debounce 500ms and only auto-switch if active page has 0 matches
+    LaunchedEffect(localQuery) {
+        if (localQuery.isBlank()) {
+            userManuallySelected = false
+            if (pagerState.currentPage != 0) {
+                pagerState.animateScrollToPage(0)
+            }
+        } else {
+            delay(500)
+            val currentCategory = categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
+            val currentCount = uiState.matchCountFor(currentCategory)
+            if (!userManuallySelected && currentCount == 0 && uiState.selectedPageIndex != pagerState.currentPage) {
+                pagerState.animateScrollToPage(uiState.selectedPageIndex)
+            }
         }
     }
 
-    // 2. Sync to ViewModel when user swipes pager
-    LaunchedEffect(pagerState.currentPage) {
-        val currentCategory = categories.getOrNull(pagerState.currentPage)
-        if (currentCategory != null && currentCategory != uiState.selectedCategory) {
-            handleCategorySelected(currentCategory)
+    // Sync settled swipe to ViewModel only when scroll settles (prevents animation jitter loops)
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress) {
+            val settledCategory = categories.getOrNull(pagerState.settledPage)
+            if (settledCategory != null && settledCategory != uiState.selectedCategory) {
+                userManuallySelected = true
+                handleCategorySelected(settledCategory)
+            }
         }
     }
 
@@ -349,6 +366,10 @@ fun OverlayScreen(
                                             role = Role.Button,
                                             onClick = {
                                                 localQuery = ""
+                                                userManuallySelected = false
+                                                coroutineScope.launch {
+                                                    pagerState.animateScrollToPage(0)
+                                                }
                                                 onClearQuery()
                                             },
                                         ),
@@ -422,6 +443,7 @@ fun OverlayScreen(
                     matchCounts = uiState.categoryCounts,
                     isQueryEmpty = localQuery.isBlank(),
                     onCategorySelected = { index ->
+                        userManuallySelected = true
                         coroutineScope.launch {
                             pagerState.animateScrollToPage(index)
                         }
@@ -1321,6 +1343,14 @@ private fun BentoCategoryTabBar(
         categories.forEachIndexed { index, category ->
             val isSelected = index == currentPage
             val count = matchCounts[category] ?: 0
+            val hasResults = count > 0
+
+            val pillAlpha =
+                if (!isQueryEmpty && !hasResults && !isSelected) {
+                    0.38f
+                } else {
+                    1f
+                }
 
             val pillBackground =
                 if (isSelected) {
@@ -1341,6 +1371,7 @@ private fun BentoCategoryTabBar(
                     Modifier
                         .wrapContentWidth()
                         .height(38.dp)
+                        .alpha(pillAlpha)
                         .testTag("category_pill_${category.name.lowercase()}"),
                 shape = RoundedCornerShape(19.dp),
                 color = pillBackground,
@@ -1372,18 +1403,17 @@ private fun BentoCategoryTabBar(
                             ),
                         maxLines = 1,
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isQueryEmpty) "(0)" else "($count)",
-                        style =
-                            TextStyle(
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
-                                fontFeatureSettings = "tnum",
-                            ),
-                        modifier = Modifier.alpha(if (isQueryEmpty) 0f else 1f),
+                    // Visual indicator for whether category has results when searching
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(4.dp)
+                                .alpha(if (!isQueryEmpty && hasResults) 1f else 0f)
+                                .background(
+                                    color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
+                                    shape = CircleShape,
+                                ),
                     )
                 }
             }
