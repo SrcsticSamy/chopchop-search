@@ -278,6 +278,9 @@ class OverlayViewModel(
      */
     fun onQueryChanged(newQuery: String) {
         queryFlow.value = newQuery
+        if (newQuery.isBlank()) {
+            userSelectedCategoryFlow.value = null
+        }
     }
 
     /**

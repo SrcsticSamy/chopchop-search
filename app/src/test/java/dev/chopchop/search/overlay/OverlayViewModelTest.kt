@@ -1025,4 +1025,20 @@ class OverlayViewModelTest {
             assertTrue(appRepository.launchedApps.isEmpty())
             assertEquals(1, dismissCount)
         }
+
+    @Test
+    fun onQueryChanged_whenBlank_resetsUserSelectedCategory() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onCategorySelected(SearchCategory.SETTINGS)
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onQueryChanged("")
+            advanceUntilIdle()
+            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+            assertEquals(0, viewModel.uiState.value.selectedPageIndex)
+        }
 }

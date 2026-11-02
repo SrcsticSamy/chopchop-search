@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -75,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -210,6 +212,7 @@ fun OverlayScreen(
     }
 
     var userManuallySelected by remember { mutableStateOf(false) }
+    val currentUiState by rememberUpdatedState(uiState)
 
     // Query & Pager Synchronization:
     // 1. When query is cleared, reset to Apps (page 0) and clear manual override flag
@@ -217,15 +220,20 @@ fun OverlayScreen(
     LaunchedEffect(localQuery) {
         if (localQuery.isBlank()) {
             userManuallySelected = false
-            if (pagerState.currentPage != 0) {
+            if (!pagerState.isScrollInProgress && pagerState.currentPage != 0) {
                 pagerState.animateScrollToPage(0)
             }
         } else {
             delay(500)
+            val activeState = currentUiState
             val currentCategory = categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
-            val currentCount = uiState.matchCountFor(currentCategory)
-            if (!userManuallySelected && currentCount == 0 && uiState.selectedPageIndex != pagerState.currentPage) {
-                pagerState.animateScrollToPage(uiState.selectedPageIndex)
+            val currentCount = activeState.matchCountFor(currentCategory)
+            if (!pagerState.isScrollInProgress &&
+                !userManuallySelected &&
+                currentCount == 0 &&
+                activeState.selectedPageIndex != pagerState.currentPage
+            ) {
+                pagerState.animateScrollToPage(activeState.selectedPageIndex)
             }
         }
     }
@@ -403,6 +411,8 @@ fun OverlayScreen(
                             .fillMaxWidth()
                             .weight(1f),
                     verticalAlignment = Alignment.Top,
+                    beyondViewportPageCount = 1,
+                    key = { categories.getOrNull(it) ?: it },
                 ) { pageIndex ->
                     when (categories.getOrNull(pageIndex)) {
                         SearchCategory.APPS ->
@@ -442,6 +452,7 @@ fun OverlayScreen(
                     currentPage = pagerState.currentPage,
                     matchCounts = uiState.categoryCounts,
                     isQueryEmpty = localQuery.isBlank(),
+                    isScrollInProgress = pagerState.isScrollInProgress,
                     onCategorySelected = { index ->
                         userManuallySelected = true
                         coroutineScope.launch {
@@ -1066,8 +1077,11 @@ private fun AppsCategoryPage(
             val topApp = uiState.topApp
             val remainingApps = uiState.remainingApps
             val chunkedApps = remainingApps.chunked(if (isNarrowScreen) 1 else 2)
+            val listState = rememberLazyListState()
 
             LazyColumn(
+                state = listState,
+                userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
                 modifier =
                     modifier
                         .testTag("results_list")
@@ -1131,8 +1145,11 @@ private fun SettingsCategoryPage(
     } else {
         val topSetting = uiState.topSetting
         val remainingSettings = uiState.remainingSettings
+        val listState = rememberLazyListState()
 
         LazyColumn(
+            state = listState,
+            userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
             modifier =
                 modifier
                     .testTag("results_list")
@@ -1177,8 +1194,11 @@ private fun ContactsCategoryPage(
     } else {
         val topContact = uiState.topContact
         val remainingContacts = uiState.remainingContacts
+        val listState = rememberLazyListState()
 
         LazyColumn(
+            state = listState,
+            userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
             modifier =
                 modifier
                     .testTag("results_list")
@@ -1230,8 +1250,11 @@ private fun FilesCategoryPage(
     } else {
         val topFile = uiState.topFile
         val remainingFiles = uiState.remainingFiles
+        val listState = rememberLazyListState()
 
         LazyColumn(
+            state = listState,
+            userScrollEnabled = listState.canScrollForward || listState.canScrollBackward,
             modifier =
                 modifier
                     .testTag("results_list")
@@ -1317,13 +1340,14 @@ private fun BentoCategoryTabBar(
     currentPage: Int,
     matchCounts: Map<SearchCategory, Int>,
     isQueryEmpty: Boolean,
+    isScrollInProgress: Boolean = false,
     onCategorySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(currentPage) {
-        if (categories.isNotEmpty() && scrollState.maxValue > 0) {
+    LaunchedEffect(currentPage, isScrollInProgress) {
+        if (!isScrollInProgress && categories.isNotEmpty() && scrollState.maxValue > 0) {
             val progress = currentPage.toFloat() / (categories.size - 1).coerceAtLeast(1)
             val targetScroll = (scrollState.maxValue * progress).toInt()
             scrollState.animateScrollTo(targetScroll)
