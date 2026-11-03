@@ -1,7 +1,7 @@
 # Proguard rules for ChopChop Search
 
 # Compose rules
--keepattributes *Annotation*
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 -dontwarn androidx.compose.**
 
 # Kotlin Coroutines
@@ -16,8 +16,3 @@
     *;
 }
 -dontwarn androidx.datastore.**
-
-# Keep models used across Flows and State
--keep class dev.chopchop.search.data.** { *; }
--keep class dev.chopchop.search.search.** { *; }
--keep class dev.chopchop.search.service.** { *; }

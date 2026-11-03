@@ -5,6 +5,14 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+composeCompiler {
+    stabilityConfigurationFile.set(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+    if (providers.gradleProperty("composeReports").isPresent) {
+        reportsDestination = layout.buildDirectory.dir("compose_reports")
+        metricsDestination = layout.buildDirectory.dir("compose_metrics")
+    }
+}
+
 android {
     namespace = "dev.chopchop.search"
     compileSdk = 35
@@ -15,6 +23,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        resourceConfigurations += setOf("en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
