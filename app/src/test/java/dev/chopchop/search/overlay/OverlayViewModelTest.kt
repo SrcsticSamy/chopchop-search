@@ -1084,4 +1084,94 @@ class OverlayViewModelTest {
             advanceUntilIdle()
             assertEquals(1, viewModel.uiState.value.selectedPageIndex)
         }
+
+    @Test
+    fun enabledCategories_canonicalOrderFallback_whenSetHasNonEnumInsertionOrder() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // Turn off APPS, SETTINGS, CONTACTS so only FILES remains
+            settingsRepository.toggleCategory(SearchCategory.APPS, false)
+            settingsRepository.toggleCategory(SearchCategory.SETTINGS, false)
+            settingsRepository.toggleCategory(SearchCategory.CONTACTS, false)
+            // Re-enable SETTINGS after FILES, so Set insertion order is [FILES, SETTINGS]
+            settingsRepository.toggleCategory(SearchCategory.SETTINGS, true)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(listOf(SearchCategory.SETTINGS, SearchCategory.FILES), state.enabledCategories)
+            // defaultFallback must follow canonical enum order (SETTINGS before FILES), not Set iteration order
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+            assertEquals(0, state.selectedPageIndex)
+        }
+
+    @Test
+    fun disablingCurrentlyUserSelectedCategory_resetsToEnabledFallback_blankQuery() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            advanceUntilIdle()
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+
+            // Disable CONTACTS while user has it selected
+            settingsRepository.toggleCategory(SearchCategory.CONTACTS, false)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(SearchCategory.APPS, state.selectedCategory)
+            assertEquals(0, state.selectedPageIndex)
+            assertFalse(state.isContactsCategoryEnabled)
+        }
+
+    @Test
+    fun disablingCurrentlyUserSelectedCategory_resetsToAutoJumpOrFallback_nonBlankQuery() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onQueryChanged("wifi")
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            // User manually overrides to FILES
+            viewModel.onCategorySelected(SearchCategory.FILES)
+            advanceUntilIdle()
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            // Disable FILES in settings while query is active
+            settingsRepository.toggleCategory(SearchCategory.FILES, false)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            // Falls back to autoJumpCategory (SETTINGS for "wifi") instead of retaining disabled FILES
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+            assertFalse(state.isFilesCategoryEnabled)
+        }
+
+    @Test
+    fun disablingCurrentlyUserSelectedCategory_whenNoAutoJumpMatches_fallsBackToCanonicalFirstEnabled() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // Disable APPS so SETTINGS is canonical first
+            settingsRepository.toggleCategory(SearchCategory.APPS, false)
+            viewModel.onQueryChanged("nonexistentquery")
+            advanceUntilIdle()
+
+            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            advanceUntilIdle()
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+
+            // Disable CONTACTS: no query matches exist, so it must fall back to canonical first enabled (SETTINGS)
+            settingsRepository.toggleCategory(SearchCategory.CONTACTS, false)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+            assertEquals(0, state.selectedPageIndex)
+        }
 }

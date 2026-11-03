@@ -175,11 +175,15 @@ fun OverlayScreen(
             initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)),
             pageCount = { categories.size },
         )
+    val currentUiState by rememberUpdatedState(uiState)
 
     LaunchedEffect(categories) {
         val maxPage = (categories.size - 1).coerceAtLeast(0)
+        val targetPage = currentUiState.selectedPageIndex.coerceIn(0, maxPage)
         if (pagerState.currentPage > maxPage) {
             pagerState.scrollToPage(maxPage)
+        } else if (!pagerState.isScrollInProgress && pagerState.currentPage != targetPage) {
+            pagerState.scrollToPage(targetPage)
         }
     }
 
@@ -225,7 +229,6 @@ fun OverlayScreen(
     }
 
     var userManuallySelected by remember { mutableStateOf(false) }
-    val currentUiState by rememberUpdatedState(uiState)
 
     // Query & Pager Synchronization:
     // 1. When query is cleared, reset to default enabled category and clear manual override flag
@@ -242,10 +245,18 @@ fun OverlayScreen(
         } else {
             delay(500)
             val activeState = currentUiState
-            val maxPage = (activeState.enabledCategories.size - 1).coerceAtLeast(0)
+            val enabled = activeState.enabledCategories
+            val maxPage = (enabled.size - 1).coerceAtLeast(0)
+            val currentCategory =
+                enabled.getOrNull(pagerState.currentPage)
+                    ?: enabled.firstOrNull()
+                    ?: SearchCategory.APPS
+            val currentCount = activeState.matchCountFor(currentCategory)
             val targetPage = activeState.selectedPageIndex.coerceIn(0, maxPage)
+            val shouldAutoJump = currentCount == 0 || currentCategory == SearchCategory.APPS
             if (!pagerState.isScrollInProgress &&
                 !userManuallySelected &&
+                shouldAutoJump &&
                 targetPage != pagerState.currentPage
             ) {
                 pagerState.animateScrollToPage(targetPage)
@@ -253,26 +264,21 @@ fun OverlayScreen(
         }
     }
 
-    var isUserDragging by remember { mutableStateOf(false) }
     var userDragInitiatedScroll by remember { mutableStateOf(false) }
     var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
     LaunchedEffect(pagerState.interactionSource) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
-                    isUserDragging = true
+                    userDragInitiatedScroll = true
                     dragStartPage = pagerState.settledPage
                 }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    isUserDragging = false
+                    if (!pagerState.isScrollInProgress && pagerState.settledPage == dragStartPage) {
+                        userDragInitiatedScroll = false
+                    }
                 }
             }
-        }
-    }
-
-    LaunchedEffect(isUserDragging, pagerState.isScrollInProgress) {
-        if (isUserDragging && pagerState.isScrollInProgress) {
-            userDragInitiatedScroll = true
         }
     }
 

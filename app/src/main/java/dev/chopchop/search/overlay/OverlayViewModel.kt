@@ -184,7 +184,11 @@ class OverlayViewModel(
             val isSettingsEnabled = settings.enabledCategories.contains(SearchCategory.SETTINGS)
             val trimmed = query.trim()
 
-            val defaultFallback = settings.enabledCategories.firstOrNull() ?: SearchCategory.APPS
+            val defaultFallback =
+                SearchCategory.entries.firstOrNull { settings.enabledCategories.contains(it) }
+                    ?: SearchCategory.APPS
+            val activeUserSelectedCategory =
+                userSelectedCategory?.takeIf { settings.enabledCategories.contains(it) }
 
             if (trimmed.isEmpty()) {
                 val zeroApps =
@@ -206,7 +210,7 @@ class OverlayViewModel(
                     fileResults = emptyList(),
                     settingResults = emptyList(),
                     topHit = null,
-                    selectedCategory = userSelectedCategory ?: defaultFallback,
+                    selectedCategory = activeUserSelectedCategory ?: defaultFallback,
                     isAppsCategoryEnabled = isAppsEnabled,
                     isContactsCategoryEnabled = isContactsEnabled,
                     isFilesCategoryEnabled = isFilesEnabled,
@@ -280,7 +284,7 @@ class OverlayViewModel(
                         best?.first ?: defaultFallback
                     }
 
-                val effectiveCategory = userSelectedCategory ?: autoJumpCategory
+                val effectiveCategory = activeUserSelectedCategory ?: autoJumpCategory
 
                 OverlayUiState(
                     query = query,
