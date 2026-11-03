@@ -1,0 +1,6 @@
+# Baseline profile: pre-compile the app's own startup/overlay hot paths (AOT) so the
+# overlay's first frame is not paid in the JIT interpreter. Library profiles (Compose,
+# lifecycle, etc.) ship inside their AARs and are merged by androidx.profileinstaller.
+HSPLdev/chopchop/search/**;->**(**)**
+HSPLdev/chopchop/search/**;-><init>(**)V
+Ldev/chopchop/search/**;

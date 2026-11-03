@@ -1,7 +1,6 @@
 package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
-import android.graphics.drawable.Drawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -94,7 +93,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -113,7 +111,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.ContactItem
@@ -235,7 +232,7 @@ fun OverlayScreen(
 
     // Query & Pager Synchronization:
     // 1. When query is cleared, reset to default enabled category and clear manual override flag
-    // 2. When query is typed, debounce 500ms and auto-switch to ViewModel's selectedPageIndex
+    // 2. When query is typed, debounce 150ms and auto-switch to ViewModel's selectedPageIndex
     LaunchedEffect(localQuery) {
         if (localQuery.isBlank()) {
             userManuallySelected = false
@@ -246,7 +243,7 @@ fun OverlayScreen(
                 pagerState.animateScrollToPage(targetPage)
             }
         } else {
-            delay(500)
+            delay(150)
             val activeState = currentUiState
             val enabled = activeState.enabledCategories
             val maxPage = (enabled.size - 1).coerceAtLeast(0)
@@ -498,7 +495,7 @@ fun OverlayScreen(
                             .fillMaxWidth()
                             .weight(1f),
                     verticalAlignment = Alignment.Top,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 0,
                     key = { categories.getOrNull(it) ?: it },
                 ) { pageIndex ->
                     when (categories.getOrNull(pageIndex)) {
@@ -631,7 +628,7 @@ private fun ZeroStateAppItem(
                 contentAlignment = Alignment.Center,
             ) {
                 AppIcon(
-                    drawable = app.icon,
+                    icon = app.icon,
                     contentDescription = app.label,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxSize(),
@@ -678,7 +675,7 @@ private fun TopAppHeroCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIcon(
-                drawable = app.icon,
+                icon = app.icon,
                 contentDescription = app.label,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.size(48.dp),
@@ -1745,7 +1742,7 @@ private fun CompactAppPill(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AppIcon(
-                drawable = app.icon,
+                icon = app.icon,
                 contentDescription = app.label,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.size(32.dp),
@@ -2114,29 +2111,18 @@ private fun DeepFileSearchButton(
 }
 
 /**
- * App Icon renderer converting Android [Drawable] to Compose [ImageBitmap] with fallback.
+ * App Icon renderer for Compose [androidx.compose.ui.graphics.ImageBitmap] with fallback.
  */
 @Composable
 fun AppIcon(
-    drawable: Drawable?,
+    icon: androidx.compose.ui.graphics.ImageBitmap?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
 ) {
-    val bitmap =
-        remember(drawable) {
-            drawable?.let {
-                try {
-                    it.toBitmap(width = 96, height = 96).asImageBitmap()
-                } catch (_: Exception) {
-                    null
-                }
-            }
-        }
-
-    if (bitmap != null) {
+    if (icon != null) {
         Image(
-            bitmap = bitmap,
+            bitmap = icon,
             contentDescription = contentDescription,
             modifier = modifier.clip(shape),
         )

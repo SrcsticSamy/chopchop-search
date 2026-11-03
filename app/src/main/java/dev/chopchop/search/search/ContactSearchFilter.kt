@@ -48,7 +48,7 @@ object ContactSearchFilter {
                         score = bestFuzzy.score,
                     )
                 } else if (isPhoneNumberQuery) {
-                    val phoneDigits = contact.phoneNumber.filter { it.isDigit() }
+                    val phoneDigits = contact.digitsOnlyPhone
                     when {
                         phoneDigits.startsWith(queryDigits) ->
                             FuzzyMatchResult(

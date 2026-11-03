@@ -4,6 +4,9 @@ import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.min
 
+private val WORD_DELIMITERS = Regex("[\\s\\-_]+")
+private val WHITESPACE_REGEX = Regex("\\s+")
+
 enum class MatchTier(
     val baseScore: Int,
 ) {
@@ -47,7 +50,7 @@ object FuzzyMatcher {
             matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 400).toInt()
         } else if (
             candidate
-                .split(Regex("[\\s\\-_]+"))
+                .split(WORD_DELIMITERS)
                 .any { it.isNotEmpty() && it.startsWith(q, ignoreCase = true) }
         ) {
             // Word-start prefix (e.g. "chr" -> "Google Chrome"); slightly below a whole-string prefix.
@@ -92,7 +95,7 @@ object FuzzyMatcher {
             if (maxAllowedDistance > 0) {
                 val targets = mutableListOf<String>()
                 targets.add(candidate)
-                targets.addAll(candidate.split(Regex("[\\s\\-_]+")).filter { it.isNotEmpty() })
+                targets.addAll(candidate.split(WORD_DELIMITERS).filter { it.isNotEmpty() })
 
                 var minDistance = Int.MAX_VALUE
                 for (target in targets) {
@@ -155,28 +158,49 @@ object FuzzyMatcher {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
 
-        val results = mutableListOf<FuzzyMatchResult<T>>()
+        val candidates = ArrayList<RankedCandidate<T>>(items.size)
         for (item in items) {
             val label = labelSelector(item)
             val usage = usageSelector(item)
             val matchResult = match(label, q, usage, nowMillis)
             if (matchResult != null) {
-                results.add(FuzzyMatchResult(item = item, tier = matchResult.tier, score = matchResult.score))
+                candidates.add(
+                    RankedCandidate(
+                        item = item,
+                        label = label,
+                        tier = matchResult.tier,
+                        score = matchResult.score,
+                    ),
+                )
             }
         }
 
-        return results
-            .sortedWith(
-                compareByDescending<FuzzyMatchResult<T>> { it.score }
-                    .thenBy { labelSelector(it.item) },
-            ).take(maxResults)
+        candidates.sortWith(
+            compareByDescending<RankedCandidate<T>> { it.score }
+                .thenBy { it.label },
+        )
+
+        val limit = minOf(candidates.size, maxResults)
+        val finalResults = ArrayList<FuzzyMatchResult<T>>(limit)
+        for (i in 0 until limit) {
+            val c = candidates[i]
+            finalResults.add(FuzzyMatchResult(item = c.item, tier = c.tier, score = c.score))
+        }
+        return finalResults
     }
+
+    private class RankedCandidate<T>(
+        val item: T,
+        val label: String,
+        val tier: MatchTier,
+        val score: Int,
+    )
 
     internal fun extractAcronyms(candidate: String): Set<String> {
         if (candidate.isBlank()) return emptySet()
         val acronyms = mutableSetOf<String>()
 
-        val words = candidate.split(Regex("[\\s\\-_]+")).filter { it.isNotEmpty() }
+        val words = candidate.split(WORD_DELIMITERS).filter { it.isNotEmpty() }
         if (words.isNotEmpty()) {
             val wordInitials = words.map { it.first() }.joinToString("")
             acronyms.add(wordInitials)
@@ -257,33 +281,52 @@ object FuzzyMatcher {
         val n = a.length
         val m = b.length
         if (abs(n - m) > maxLimit) return maxLimit + 1
+        if (n == 0) return m
+        if (m == 0) return n
 
-        val d = Array(n + 1) { IntArray(m + 1) }
-        for (i in 0..n) d[i][0] = i
-        for (j in 0..m) d[0][j] = j
+        var prevPrev = IntArray(m + 1)
+        var prev = IntArray(m + 1) { it }
+        var curr = IntArray(m + 1)
 
         for (i in 1..n) {
+            curr[0] = i
+            var minRowValue = i
+
             for (j in 1..m) {
                 val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                d[i][j] =
+                var cell =
                     minOf(
-                        d[i - 1][j] + 1,
-                        d[i][j - 1] + 1,
-                        d[i - 1][j - 1] + cost,
+                        prev[j] + 1,
+                        curr[j - 1] + 1,
+                        prev[j - 1] + cost,
                     )
                 if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
-                    d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+                    cell = minOf(cell, prevPrev[j - 2] + 1)
+                }
+                curr[j] = cell
+                if (cell < minRowValue) {
+                    minRowValue = cell
                 }
             }
+
+            if (minRowValue > maxLimit) {
+                return maxLimit + 1
+            }
+
+            val temp = prevPrev
+            prevPrev = prev
+            prev = curr
+            curr = temp
         }
-        return d[n][m]
+
+        return prev[m]
     }
 
     internal fun matchMultiToken(
         candidate: String,
         query: String,
     ): Int? {
-        val tokens = query.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = query.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         if (tokens.size < 2) return null
 
         val candLower = candidate.lowercase()

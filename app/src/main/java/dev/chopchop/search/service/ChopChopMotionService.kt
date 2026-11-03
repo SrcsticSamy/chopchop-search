@@ -39,6 +39,10 @@ import dev.chopchop.search.gesture.DoubleChopDetector
 import dev.chopchop.search.gesture.SensorTraceRecorder
 import dev.chopchop.search.gesture.WristTwistDetector
 import dev.chopchop.search.overlay.OverlayActivity
+import dev.chopchop.search.search.DeviceContactsRepository
+import dev.chopchop.search.search.DeviceFileRepository
+import dev.chopchop.search.search.DeviceSystemSettingsRepository
+import dev.chopchop.search.search.LauncherAppsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -148,6 +152,7 @@ class ChopChopMotionService :
         )
 
         observeSettings()
+        warmSearchRepositories()
         _isRunning.value = true
     }
 
@@ -201,6 +206,30 @@ class ChopChopMotionService :
                 wristTwistDetector.sensitivity = settings.sensitivity
                 selectedGesture = settings.selectedGesture
                 updateSensorRegistration()
+            }
+        }
+    }
+
+    private fun warmSearchRepositories() {
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                LauncherAppsRepository.getInstance(applicationContext)
+                DeviceSystemSettingsRepository.getInstance(applicationContext)
+
+                val contactsRepo = DeviceContactsRepository.getInstance(applicationContext)
+                if (contactsRepo.hasContactsPermission()) {
+                    contactsRepo.refreshContacts()
+                }
+
+                val fileRepo = DeviceFileRepository.getInstance(applicationContext)
+                if (fileRepo.hasFileAccess()) {
+                    fileRepo.refreshFiles()
+                }
+
+                OverlayActivity.markFullRefresh()
+                getOrCreateOverlayPendingIntent(applicationContext)
+            }.onFailure { exception ->
+                DiagnosticsLogger.error(TAG, "Failed warming repositories", exception)
             }
         }
     }
@@ -555,17 +584,32 @@ class ChopChopMotionService :
             }
         }
 
+        @Volatile
+        private var cachedOverlayPendingIntent: PendingIntent? = null
+
+        fun getOrCreateOverlayPendingIntent(context: Context): PendingIntent =
+            cachedOverlayPendingIntent ?: synchronized(this) {
+                cachedOverlayPendingIntent ?: run {
+                    val overlayIntent =
+                        Intent(context.applicationContext, OverlayActivity::class.java).apply {
+                            flags =
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        }
+                    PendingIntent
+                        .getActivity(
+                            context.applicationContext,
+                            OVERLAY_REQUEST_CODE,
+                            overlayIntent,
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        ).also { cachedOverlayPendingIntent = it }
+                }
+            }
+
         fun launchOverlay(context: Context) {
             runCatching {
-                val overlayIntent =
-                    Intent(context, OverlayActivity::class.java).apply {
-                        flags =
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_NO_ANIMATION
-                    }
-
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     val options =
                         ActivityOptions.makeBasic().apply {
@@ -573,15 +617,17 @@ class ChopChopMotionService :
                                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
                             )
                         }
-                    val pendingIntent =
-                        PendingIntent.getActivity(
-                            context,
-                            OVERLAY_REQUEST_CODE,
-                            overlayIntent,
-                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                        )
+                    val pendingIntent = getOrCreateOverlayPendingIntent(context)
                     pendingIntent.send(context, 0, null, null, null, null, options.toBundle())
                 } else {
+                    val overlayIntent =
+                        Intent(context, OverlayActivity::class.java).apply {
+                            flags =
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        }
                     context.startActivity(overlayIntent)
                 }
             }.onSuccess {

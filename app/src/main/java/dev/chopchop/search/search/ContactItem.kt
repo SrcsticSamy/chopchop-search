@@ -10,6 +10,7 @@ package dev.chopchop.search.search
  * @param phoneNumber Primary phone number for calling or messaging.
  * @param nickname Optional user-assigned nickname or alias.
  * @param photoUri Optional content URI pointing to thumbnail photo.
+ * @param digitsOnlyPhone Precomputed digits-only phone number for fast numeric search filtering.
  */
 data class ContactItem(
     val id: Long,
@@ -17,6 +18,7 @@ data class ContactItem(
     val phoneNumber: String,
     val nickname: String? = null,
     val photoUri: String? = null,
+    val digitsOnlyPhone: String = phoneNumber.filter { it.isDigit() },
 ) {
     /**
      * Monogram initial character representing the contact in avatar badges.

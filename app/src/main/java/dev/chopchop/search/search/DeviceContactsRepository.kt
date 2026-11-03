@@ -60,6 +60,9 @@ class DeviceContactsRepository(
             Manifest.permission.READ_CONTACTS,
         ) == PackageManager.PERMISSION_GRANTED
 
+    fun isDirty(): Boolean =
+        isDirty.get() || (_contacts.value.isEmpty() && hasContactsPermission()) || (hasContactsPermission() != lastPermissionGranted)
+
     override fun refreshContacts() {
         val currentPermission = hasContactsPermission()
         if (!currentPermission) {

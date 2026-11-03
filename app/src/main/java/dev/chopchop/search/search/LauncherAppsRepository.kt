@@ -9,13 +9,19 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 
 /**
  * Concrete implementation of [AppRepository] using Android's [LauncherApps] API.
@@ -32,6 +38,9 @@ class LauncherAppsRepository(
 
     private val _installedApps = MutableStateFlow<List<AppItem>>(emptyList())
     override val installedApps: StateFlow<List<AppItem>> = _installedApps.asStateFlow()
+
+    private var refreshJob: Job? = null
+    private val refreshLock = Any()
 
     private val callback =
         object : LauncherApps.Callback() {
@@ -83,9 +92,14 @@ class LauncherAppsRepository(
     }
 
     override fun refreshApps() {
-        coroutineScope.launch(Dispatchers.Default) {
-            val apps = queryInstalledApps()
-            _installedApps.value = apps
+        synchronized(refreshLock) {
+            refreshJob?.cancel()
+            refreshJob =
+                coroutineScope.launch(Dispatchers.IO) {
+                    val apps = queryInstalledApps()
+                    coroutineContext.ensureActive()
+                    _installedApps.value = apps
+                }
         }
     }
 
@@ -114,7 +128,7 @@ class LauncherAppsRepository(
             false
         }
 
-    private fun queryInstalledApps(): List<AppItem> =
+    private suspend fun queryInstalledApps(): List<AppItem> =
         try {
             val userHandle = Process.myUserHandle()
             val activityList: List<LauncherActivityInfo> =
@@ -123,13 +137,21 @@ class LauncherAppsRepository(
             activityList
                 .filter { it.applicationInfo.packageName != context.packageName }
                 .map { info ->
+                    coroutineContext.ensureActive()
+                    val iconBitmap =
+                        runCatching {
+                            info.getBadgedIcon(0)?.toBitmap(width = 96, height = 96)?.asImageBitmap()
+                        }.getOrNull()
+
                     AppItem(
                         label = info.label?.toString() ?: info.applicationInfo.packageName,
                         packageName = info.applicationInfo.packageName,
                         className = info.componentName.className,
-                        icon = runCatching { info.getBadgedIcon(0) }.getOrNull(),
+                        icon = iconBitmap,
                     )
                 }.sortedBy { it.label.lowercase() }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
@@ -138,6 +160,10 @@ class LauncherAppsRepository(
      * Unregisters the [LauncherApps.Callback] to prevent memory leaks.
      */
     fun unregister() {
+        synchronized(refreshLock) {
+            refreshJob?.cancel()
+            refreshJob = null
+        }
         try {
             launcherApps.unregisterCallback(callback)
         } catch (_: Exception) {

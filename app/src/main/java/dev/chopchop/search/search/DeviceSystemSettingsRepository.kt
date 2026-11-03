@@ -37,6 +37,18 @@ class DeviceSystemSettingsRepository(
 
     private val isRefreshing = AtomicBoolean(false)
 
+    @Volatile
+    private var lastRefreshTimeMs: Long = 0L
+
+    fun isStale(timeoutMs: Long = 30_000L): Boolean =
+        _settings.value.isEmpty() || (android.os.SystemClock.elapsedRealtime() - lastRefreshTimeMs > timeoutMs)
+
+    fun refreshSettingsIfStale(timeoutMs: Long = 30_000L) {
+        if (isStale(timeoutMs)) {
+            refreshSettings()
+        }
+    }
+
     init {
         refreshSettings()
     }
@@ -74,6 +86,7 @@ class DeviceSystemSettingsRepository(
                     )
 
                 _settings.value = validated
+                lastRefreshTimeMs = android.os.SystemClock.elapsedRealtime()
             } finally {
                 isRefreshing.set(false)
             }

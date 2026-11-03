@@ -74,6 +74,8 @@ class DeviceFileRepository(
             ) == PackageManager.PERMISSION_GRANTED
         }
 
+    fun isDirty(): Boolean = isDirty.get() || (_files.value.isEmpty() && hasFileAccess()) || (hasFileAccess() != lastAccessGranted)
+
     override fun refreshFiles() {
         val currentAccess = hasFileAccess()
         if (!isDirty.get() && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {

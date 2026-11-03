@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
@@ -54,11 +56,23 @@ class OverlayActivity : ComponentActivity() {
         DataStoreSettingsRepository(applicationContext.settingsDataStore)
     }
 
+    private val appRepository by lazy {
+        LauncherAppsRepository.getInstance(applicationContext)
+    }
+
+    private val contactRepository by lazy {
+        DeviceContactsRepository.getInstance(applicationContext)
+    }
+
+    private val fileRepository by lazy {
+        DeviceFileRepository.getInstance(applicationContext)
+    }
+
+    private val systemSettingsRepository by lazy {
+        DeviceSystemSettingsRepository.getInstance(applicationContext)
+    }
+
     private val viewModel: OverlayViewModel by viewModels {
-        val appRepository = LauncherAppsRepository.getInstance(applicationContext)
-        val contactRepository = DeviceContactsRepository.getInstance(applicationContext)
-        val fileRepository = DeviceFileRepository.getInstance(applicationContext)
-        val systemSettingsRepository = DeviceSystemSettingsRepository.getInstance(applicationContext)
         OverlayViewModel.provideFactory(
             appRepository = appRepository,
             settingsRepository = settingsRepository,
@@ -179,11 +193,6 @@ class OverlayActivity : ComponentActivity() {
         val params = window.attributes
         params.blurBehindRadius = 32
         window.attributes = params
-        try {
-            window.setBackgroundBlurRadius(40)
-        } catch (_: Exception) {
-            // Ignore if graphics driver rejects background blur radius
-        }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -192,11 +201,6 @@ class OverlayActivity : ComponentActivity() {
         val params = window.attributes
         params.blurBehindRadius = 0
         window.attributes = params
-        try {
-            window.setBackgroundBlurRadius(0)
-        } catch (_: Exception) {
-            // Ignore if graphics driver rejects background blur radius
-        }
     }
 
     private fun setupDimFallback() {
@@ -231,10 +235,38 @@ class OverlayActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            WindowCompat
+                .getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.ime())
+        }
+    }
+
+    private fun refreshSourcesCheap() {
+        val now = SystemClock.elapsedRealtime()
+        val isStale = (now - lastFullRefreshMs) > REFRESH_TIMEOUT_MS
+        val contactsDirty = contactRepository.isDirty()
+        val filesDirty = fileRepository.isDirty()
+
+        if (isStale) {
+            lastFullRefreshMs = now
+            viewModel.refreshSources()
+        } else {
+            if (contactsDirty) {
+                contactRepository.refreshContacts()
+            }
+            if (filesDirty) {
+                fileRepository.refreshFiles()
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         isVisible = true
-        viewModel.refreshSources()
+        refreshSourcesCheap()
     }
 
     override fun onPause() {
@@ -265,5 +297,14 @@ class OverlayActivity : ComponentActivity() {
     companion object {
         @Volatile
         var isVisible: Boolean = false
+
+        private const val REFRESH_TIMEOUT_MS = 30_000L
+
+        @Volatile
+        var lastFullRefreshMs: Long = 0L
+
+        fun markFullRefresh(timestamp: Long = SystemClock.elapsedRealtime()) {
+            lastFullRefreshMs = timestamp
+        }
     }
 }
