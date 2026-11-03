@@ -2,6 +2,9 @@ package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
 import android.graphics.drawable.Drawable
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -304,15 +307,41 @@ fun OverlayScreen(
     val cardSpacing = if (isLandscape) 6.dp else 12.dp
     val searchBarMinHeight = if (isLandscape) 44.dp else 56.dp
 
+    var isDismissing by remember { mutableStateOf(false) }
+    val dismissAlpha by animateFloatAsState(
+        targetValue = if (isDismissing) 0f else 1f,
+        animationSpec = tween(durationMillis = 100),
+        label = "dismissAlpha",
+    )
+
+    LaunchedEffect(isDismissing) {
+        if (isDismissing) {
+            delay(100)
+            onDismiss()
+        }
+    }
+
+    val triggerDismiss: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            keyboardController?.hide()
+        }
+    }
+
+    BackHandler(enabled = !isDismissing) {
+        triggerDismiss()
+    }
+
     Box(
         modifier =
             modifier
                 .fillMaxSize()
+                .alpha(dismissAlpha)
                 .testTag("overlay_scrim")
                 .clickable(
                     interactionSource = scrimInteractionSource,
                     indication = null,
-                    onClick = onDismiss,
+                    onClick = triggerDismiss,
                 ),
     ) {
         Surface(
@@ -325,7 +354,7 @@ fun OverlayScreen(
                         ),
                     ).padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
                     .imePadding()
-                    .heightIn(max = 420.dp)
+                    .heightIn(max = 500.dp)
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
