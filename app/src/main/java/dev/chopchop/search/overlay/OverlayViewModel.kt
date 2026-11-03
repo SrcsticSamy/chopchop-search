@@ -78,6 +78,9 @@ internal object EmptySystemSettingsRepository : SystemSettingsRepository {
 data class OverlayUiState(
     val query: String = "",
     val zeroStateApps: List<AppItem> = emptyList(),
+    val zeroStateSettings: List<SettingItem> = emptyList(),
+    val zeroStateContacts: List<ContactItem> = emptyList(),
+    val zeroStateFiles: List<FileItem> = emptyList(),
     val searchResults: List<AppItem> = emptyList(),
     val contactResults: List<ContactItem> = emptyList(),
     val fileResults: List<FileItem> = emptyList(),
@@ -202,9 +205,30 @@ class OverlayViewModel(
                     } else {
                         emptyList()
                     }
+                val zeroSettings =
+                    if (isSettingsEnabled) {
+                        settingsList.take(SearchConstants.MAX_ZERO_STATE_APPS)
+                    } else {
+                        emptyList()
+                    }
+                val zeroContacts =
+                    if (isContactsEnabled) {
+                        contacts.take(SearchConstants.MAX_ZERO_STATE_APPS)
+                    } else {
+                        emptyList()
+                    }
+                val zeroFiles =
+                    if (isFilesEnabled) {
+                        files.take(SearchConstants.MAX_ZERO_STATE_APPS)
+                    } else {
+                        emptyList()
+                    }
                 OverlayUiState(
                     query = query,
                     zeroStateApps = zeroApps,
+                    zeroStateSettings = zeroSettings,
+                    zeroStateContacts = zeroContacts,
+                    zeroStateFiles = zeroFiles,
                     searchResults = emptyList(),
                     contactResults = emptyList(),
                     fileResults = emptyList(),
@@ -289,6 +313,9 @@ class OverlayViewModel(
                 OverlayUiState(
                     query = query,
                     zeroStateApps = emptyList(),
+                    zeroStateSettings = emptyList(),
+                    zeroStateContacts = emptyList(),
+                    zeroStateFiles = emptyList(),
                     searchResults = searchResults,
                     contactResults = contactResults,
                     fileResults = fileResults,

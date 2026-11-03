@@ -1174,4 +1174,117 @@ class OverlayViewModelTest {
             assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
             assertEquals(0, state.selectedPageIndex)
         }
+
+    @Test
+    fun zeroState_emitsUpToMaxZeroStateItemsForEachCategory_whenQueryIsBlank() =
+        runTest(testDispatcher) {
+            val fiveSettings =
+                (1..5).map { idx ->
+                    SettingItem(
+                        id = "setting.$idx",
+                        title = "Setting $idx",
+                        intentAction = "action.$idx",
+                    )
+                }
+            val fiveContacts =
+                (1..5).map { idx ->
+                    ContactItem(
+                        id = idx.toLong(),
+                        displayName = "Contact $idx",
+                        phoneNumber = "+10000$idx",
+                    )
+                }
+            val fiveFiles =
+                (1..5).map { idx ->
+                    FileItem(
+                        id = idx.toLong(),
+                        displayName = "File $idx.txt",
+                        path = "/sdcard/Documents/File$idx.txt",
+                        mimeType = "text/plain",
+                        sizeBytes = 100L * idx,
+                        parentDirectory = "Documents",
+                        fileType = FileType.DOCUMENT,
+                    )
+                }
+            systemSettingsRepository.setSettings(fiveSettings)
+            contactRepository.setContacts(fiveContacts)
+            fileRepository.setFiles(fiveFiles)
+
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("", state.query)
+            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateSettings.size)
+            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateContacts.size)
+            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateFiles.size)
+            assertEquals(fiveSettings.take(SearchConstants.MAX_ZERO_STATE_APPS), state.zeroStateSettings)
+            assertEquals(fiveContacts.take(SearchConstants.MAX_ZERO_STATE_APPS), state.zeroStateContacts)
+            assertEquals(fiveFiles.take(SearchConstants.MAX_ZERO_STATE_APPS), state.zeroStateFiles)
+        }
+
+    @Test
+    fun zeroState_disablingCategories_clearsCorrespondingZeroStateLists_whenQueryIsBlank() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            var state = viewModel.uiState.value
+            assertTrue(state.zeroStateSettings.isNotEmpty())
+            assertTrue(state.zeroStateContacts.isNotEmpty())
+            assertTrue(state.zeroStateFiles.isNotEmpty())
+
+            settingsRepository.toggleCategory(SearchCategory.SETTINGS, false)
+            advanceUntilIdle()
+            state = viewModel.uiState.value
+            assertTrue(state.zeroStateSettings.isEmpty())
+            assertTrue(state.zeroStateContacts.isNotEmpty())
+            assertTrue(state.zeroStateFiles.isNotEmpty())
+
+            settingsRepository.toggleCategory(SearchCategory.CONTACTS, false)
+            advanceUntilIdle()
+            state = viewModel.uiState.value
+            assertTrue(state.zeroStateSettings.isEmpty())
+            assertTrue(state.zeroStateContacts.isEmpty())
+            assertTrue(state.zeroStateFiles.isNotEmpty())
+
+            settingsRepository.toggleCategory(SearchCategory.FILES, false)
+            advanceUntilIdle()
+            state = viewModel.uiState.value
+            assertTrue(state.zeroStateSettings.isEmpty())
+            assertTrue(state.zeroStateContacts.isEmpty())
+            assertTrue(state.zeroStateFiles.isEmpty())
+        }
+
+    @Test
+    fun zeroState_whenQueryIsNonBlank_zeroStateListsAreEmpty() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val blankState = viewModel.uiState.value
+            assertTrue(blankState.zeroStateApps.isNotEmpty())
+            assertTrue(blankState.zeroStateSettings.isNotEmpty())
+            assertTrue(blankState.zeroStateContacts.isNotEmpty())
+            assertTrue(blankState.zeroStateFiles.isNotEmpty())
+
+            viewModel.onQueryChanged("test")
+            advanceUntilIdle()
+
+            val searchState = viewModel.uiState.value
+            assertEquals("test", searchState.query)
+            assertTrue(searchState.zeroStateApps.isEmpty())
+            assertTrue(searchState.zeroStateSettings.isEmpty())
+            assertTrue(searchState.zeroStateContacts.isEmpty())
+            assertTrue(searchState.zeroStateFiles.isEmpty())
+
+            viewModel.onClearQuery()
+            advanceUntilIdle()
+
+            val restoredState = viewModel.uiState.value
+            assertTrue(restoredState.zeroStateApps.isNotEmpty())
+            assertTrue(restoredState.zeroStateSettings.isNotEmpty())
+            assertTrue(restoredState.zeroStateContacts.isNotEmpty())
+            assertTrue(restoredState.zeroStateFiles.isNotEmpty())
+        }
 }

@@ -325,6 +325,7 @@ fun OverlayScreen(
                         ),
                     ).padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
                     .imePadding()
+                    .heightIn(max = 420.dp)
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
@@ -1216,46 +1217,95 @@ private fun SettingsCategoryPage(
     modifier: Modifier = Modifier,
     isCurrentPage: Boolean = true,
 ) {
-    if (uiState.settingResults.isEmpty()) {
-        EmptyCategoryState(
-            message = if (query.isNotBlank()) "No matches for \"$query\"" else "No settings found",
-            emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_settings",
-            modifier = modifier,
-        )
-    } else {
-        val topSetting = uiState.topSetting
-        val remainingSettings = uiState.remainingSettings
-        val listState = rememberLazyListState()
-        val canScroll by remember(listState) {
-            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-        }
+    if (query.isBlank()) {
+        if (uiState.isSettingsCategoryEnabled && uiState.zeroStateSettings.isNotEmpty()) {
+            val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+            }
 
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = canScroll,
-            modifier =
-                modifier
-                    .testTag(if (isCurrentPage) "results_list" else "results_list_settings")
-                    .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
-        ) {
-            if (topSetting != null) {
-                item(key = "top_setting_hero") {
-                    TopSettingHeroCard(
-                        setting = topSetting,
-                        onClick = { onSettingClick(topSetting) },
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier =
+                    modifier
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_settings")
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                item(key = "zero_settings_header") {
+                    Text(
+                        text = "Quick Settings",
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                items(
+                    items = uiState.zeroStateSettings.take(4),
+                    key = { "zero_setting_${it.id}" },
+                ) { setting ->
+                    SettingRow(
+                        setting = setting,
+                        onClick = { onSettingClick(setting) },
                     )
                 }
             }
-            items(
-                items = remainingSettings,
-                key = { "setting_${it.id}" },
-            ) { setting ->
-                SettingRow(
-                    setting = setting,
-                    onClick = { onSettingClick(setting) },
-                )
+        } else {
+            EmptyCategoryState(
+                message = "Search system settings",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_settings",
+                modifier = modifier,
+            )
+        }
+    } else {
+        if (uiState.settingResults.isEmpty()) {
+            EmptyCategoryState(
+                message = "No matches for \"$query\"",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_settings",
+                modifier = modifier,
+            )
+        } else {
+            val topSetting = uiState.topSetting
+            val remainingSettings = uiState.remainingSettings
+            val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+            }
+
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier =
+                    modifier
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_settings")
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                if (topSetting != null) {
+                    item(key = "top_setting_hero") {
+                        TopSettingHeroCard(
+                            setting = topSetting,
+                            onClick = { onSettingClick(topSetting) },
+                        )
+                    }
+                }
+                items(
+                    items = remainingSettings,
+                    key = { "setting_${it.id}" },
+                ) { setting ->
+                    SettingRow(
+                        setting = setting,
+                        onClick = { onSettingClick(setting) },
+                    )
+                }
             }
         }
     }
@@ -1270,50 +1320,101 @@ private fun ContactsCategoryPage(
     modifier: Modifier = Modifier,
     isCurrentPage: Boolean = true,
 ) {
-    if (uiState.contactResults.isEmpty()) {
-        EmptyCategoryState(
-            message = if (query.isNotBlank()) "No matches for \"$query\"" else "No contacts found",
-            emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_contacts",
-            modifier = modifier,
-        )
-    } else {
-        val topContact = uiState.topContact
-        val remainingContacts = uiState.remainingContacts
-        val listState = rememberLazyListState()
-        val canScroll by remember(listState) {
-            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-        }
+    if (query.isBlank()) {
+        if (uiState.isContactsCategoryEnabled && uiState.zeroStateContacts.isNotEmpty()) {
+            val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+            }
 
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = canScroll,
-            modifier =
-                modifier
-                    .testTag(if (isCurrentPage) "results_list" else "results_list_contacts")
-                    .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
-        ) {
-            if (topContact != null) {
-                item(key = "top_contact_hero") {
-                    TopContactHeroCard(
-                        contact = topContact,
-                        onClick = { onContactCall(topContact) },
-                        onCallClick = { onContactCall(topContact) },
-                        onSmsClick = { onContactSms(topContact) },
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier =
+                    modifier
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_contacts")
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                item(key = "zero_contacts_header") {
+                    Text(
+                        text = "Quick Contacts",
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                items(
+                    items = uiState.zeroStateContacts.take(4),
+                    key = { "zero_contact_${it.id}_${it.phoneNumber}" },
+                ) { contact ->
+                    ContactRow(
+                        contact = contact,
+                        onClick = { onContactCall(contact) },
+                        onCallClick = { onContactCall(contact) },
+                        onSmsClick = { onContactSms(contact) },
                     )
                 }
             }
-            items(
-                items = remainingContacts,
-                key = { "contact_${it.id}_${it.phoneNumber}" },
-            ) { contact ->
-                ContactRow(
-                    contact = contact,
-                    onClick = { onContactCall(contact) },
-                    onCallClick = { onContactCall(contact) },
-                    onSmsClick = { onContactSms(contact) },
-                )
+        } else {
+            EmptyCategoryState(
+                message = "Search contacts",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_contacts",
+                modifier = modifier,
+            )
+        }
+    } else {
+        if (uiState.contactResults.isEmpty()) {
+            EmptyCategoryState(
+                message = "No matches for \"$query\"",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_contacts",
+                modifier = modifier,
+            )
+        } else {
+            val topContact = uiState.topContact
+            val remainingContacts = uiState.remainingContacts
+            val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+            }
+
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier =
+                    modifier
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_contacts")
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                if (topContact != null) {
+                    item(key = "top_contact_hero") {
+                        TopContactHeroCard(
+                            contact = topContact,
+                            onClick = { onContactCall(topContact) },
+                            onCallClick = { onContactCall(topContact) },
+                            onSmsClick = { onContactSms(topContact) },
+                        )
+                    }
+                }
+                items(
+                    items = remainingContacts,
+                    key = { "contact_${it.id}_${it.phoneNumber}" },
+                ) { contact ->
+                    ContactRow(
+                        contact = contact,
+                        onClick = { onContactCall(contact) },
+                        onCallClick = { onContactCall(contact) },
+                        onSmsClick = { onContactSms(contact) },
+                    )
+                }
             }
         }
     }
@@ -1328,57 +1429,106 @@ private fun FilesCategoryPage(
     modifier: Modifier = Modifier,
     isCurrentPage: Boolean = true,
 ) {
-    if (uiState.fileResults.isEmpty()) {
-        EmptyCategoryState(
-            message = if (query.isNotBlank()) "No matches for \"$query\"" else "No files found",
-            showDeepSearch = uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles && query.isNotBlank(),
-            isSearchingMoreFiles = uiState.isSearchingMoreFiles,
-            onDeepSearchClick = onLoadMoreFilesClicked,
-            emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_files",
-            modifier = modifier,
-        )
-    } else {
-        val topFile = uiState.topFile
-        val remainingFiles = uiState.remainingFiles
-        val listState = rememberLazyListState()
-        val canScroll by remember(listState) {
-            derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-        }
+    if (query.isBlank()) {
+        if (uiState.isFilesCategoryEnabled && uiState.zeroStateFiles.isNotEmpty()) {
+            val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+            }
 
-        LazyColumn(
-            state = listState,
-            userScrollEnabled = canScroll,
-            modifier =
-                modifier
-                    .testTag(if (isCurrentPage) "results_list" else "results_list_files")
-                    .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
-        ) {
-            if (topFile != null) {
-                item(key = "top_file_hero") {
-                    TopFileHeroCard(
-                        file = topFile,
-                        onClick = { onFileClick(topFile) },
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier =
+                    modifier
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_files")
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                item(key = "zero_files_header") {
+                    Text(
+                        text = "Recent Files",
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                items(
+                    items = uiState.zeroStateFiles.take(4),
+                    key = { "zero_file_${it.id}_${it.path}" },
+                ) { file ->
+                    FileRow(
+                        file = file,
+                        onClick = { onFileClick(file) },
                     )
                 }
             }
-            items(
-                items = remainingFiles,
-                key = { "file_${it.id}_${it.path}" },
-            ) { file ->
-                FileRow(
-                    file = file,
-                    onClick = { onFileClick(file) },
-                )
+        } else {
+            EmptyCategoryState(
+                message = "Search files",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_files",
+                modifier = modifier,
+            )
+        }
+    } else {
+        if (uiState.fileResults.isEmpty()) {
+            EmptyCategoryState(
+                message = "No matches for \"$query\"",
+                showDeepSearch = uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles && query.isNotBlank(),
+                isSearchingMoreFiles = uiState.isSearchingMoreFiles,
+                onDeepSearchClick = onLoadMoreFilesClicked,
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_files",
+                modifier = modifier,
+            )
+        } else {
+            val topFile = uiState.topFile
+            val remainingFiles = uiState.remainingFiles
+            val listState = rememberLazyListState()
+            val canScroll by remember(listState) {
+                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
             }
-            if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
-                item(key = "deep_file_search") {
-                    DeepFileSearchButton(
-                        isSearching = uiState.isSearchingMoreFiles,
-                        onClick = onLoadMoreFilesClicked,
-                        modifier = Modifier.padding(top = 4.dp),
+
+            LazyColumn(
+                state = listState,
+                userScrollEnabled = canScroll,
+                modifier =
+                    modifier
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_files")
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                if (topFile != null) {
+                    item(key = "top_file_hero") {
+                        TopFileHeroCard(
+                            file = topFile,
+                            onClick = { onFileClick(topFile) },
+                        )
+                    }
+                }
+                items(
+                    items = remainingFiles,
+                    key = { "file_${it.id}_${it.path}" },
+                ) { file ->
+                    FileRow(
+                        file = file,
+                        onClick = { onFileClick(file) },
                     )
+                }
+                if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
+                    item(key = "deep_file_search") {
+                        DeepFileSearchButton(
+                            isSearching = uiState.isSearchingMoreFiles,
+                            onClick = onLoadMoreFilesClicked,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         }
