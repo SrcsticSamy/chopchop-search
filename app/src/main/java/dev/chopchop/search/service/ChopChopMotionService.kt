@@ -34,7 +34,6 @@ import dev.chopchop.search.R
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
-import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import dev.chopchop.search.gesture.DoubleChopDetector
 import dev.chopchop.search.gesture.SensorTraceRecorder
@@ -216,7 +215,7 @@ class ChopChopMotionService :
     }
 
     private fun observeSettings() {
-        val repository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
+        val repository = DataStoreSettingsRepository.getInstance(applicationContext)
         serviceScope.launch {
             repository.userSettings
                 .distinctUntilChangedBy { it.selectedGesture to it.sensitivity }
@@ -233,6 +232,7 @@ class ChopChopMotionService :
     private fun warmSearchRepositories() {
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
+                DataStoreSettingsRepository.getInstance(applicationContext)
                 LauncherAppsRepository.getInstance(applicationContext)
                 DeviceSystemSettingsRepository.getInstance(applicationContext)
 

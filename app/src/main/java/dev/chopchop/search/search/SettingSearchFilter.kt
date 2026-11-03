@@ -11,13 +11,21 @@ object SettingSearchFilter {
         query: String,
         maxResults: Int = SearchConstants.MAX_SEARCH_SETTINGS,
     ): List<FuzzyMatchResult<SettingItem>> {
-        val q = query.trim()
-        if (q.isEmpty() || settings.isEmpty()) return emptyList()
+        val pq = FuzzyMatcher.PreparedQuery(query)
+        return rankPrepared(settings, pq, maxResults)
+    }
+
+    internal fun rankPrepared(
+        settings: List<SettingItem>,
+        pq: FuzzyMatcher.PreparedQuery,
+        maxResults: Int = SearchConstants.MAX_SEARCH_SETTINGS,
+    ): List<FuzzyMatchResult<SettingItem>> {
+        if (pq.trimmed.isEmpty() || settings.isEmpty()) return emptyList()
 
         val results = mutableListOf<FuzzyMatchResult<SettingItem>>()
 
         for (setting in settings) {
-            val titleMatch = FuzzyMatcher.match(setting.title, q)
+            val titleMatch = FuzzyMatcher.matchPrepared(setting.title, pq)
             var bestScore = -1
             var bestTier: MatchTier? = null
 
@@ -33,7 +41,7 @@ object SettingSearchFilter {
                 var bestKeywordScore = -1
                 var bestKeywordTier: MatchTier? = null
                 for (keyword in setting.keywords) {
-                    val km = FuzzyMatcher.match(keyword, q)
+                    val km = FuzzyMatcher.matchPrepared(keyword, pq)
                     if (km != null && km.score > bestKeywordScore) {
                         bestKeywordScore = km.score
                         bestKeywordTier = km.tier
@@ -46,7 +54,7 @@ object SettingSearchFilter {
                 }
 
                 if (bestScore < 15_500 && setting.summary != null) {
-                    val summaryMatch = FuzzyMatcher.match(setting.summary, q)
+                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq)
                     if (summaryMatch != null && summaryMatch.score > bestScore) {
                         bestScore = summaryMatch.score
                         bestTier = summaryMatch.tier

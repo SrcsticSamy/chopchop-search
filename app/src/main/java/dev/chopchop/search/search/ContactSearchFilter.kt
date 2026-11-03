@@ -12,7 +12,16 @@ object ContactSearchFilter {
         query: String,
         maxResults: Int = SearchConstants.MAX_SEARCH_CONTACTS,
     ): List<FuzzyMatchResult<ContactItem>> {
-        val q = query.trim()
+        val pq = FuzzyMatcher.PreparedQuery(query)
+        return rankPrepared(contacts, pq, maxResults)
+    }
+
+    internal fun rankPrepared(
+        contacts: List<ContactItem>,
+        pq: FuzzyMatcher.PreparedQuery,
+        maxResults: Int = SearchConstants.MAX_SEARCH_CONTACTS,
+    ): List<FuzzyMatchResult<ContactItem>> {
+        val q = pq.trimmed
         if (q.isEmpty()) return emptyList()
 
         val results = mutableListOf<FuzzyMatchResult<ContactItem>>()
@@ -22,10 +31,10 @@ object ContactSearchFilter {
                 (queryDigits.length >= 3 && queryDigits.length.toFloat() / q.length >= 0.5f)
 
         for (contact in contacts) {
-            val nameResult = FuzzyMatcher.match(contact.displayName, q)
+            val nameResult = FuzzyMatcher.matchPrepared(contact.displayName, pq)
             val nickResult =
                 if (!contact.nickname.isNullOrBlank()) {
-                    FuzzyMatcher.match(contact.nickname, q)
+                    FuzzyMatcher.matchPrepared(contact.nickname, pq)
                 } else {
                     null
                 }

@@ -15,6 +15,8 @@ import dev.chopchop.search.search.ContactSearchFilter
 import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileSearchFilter
+import dev.chopchop.search.search.FuzzyMatchResult
+import dev.chopchop.search.search.FuzzyMatcher
 import dev.chopchop.search.search.MatchTier
 import dev.chopchop.search.search.SearchConstants
 import dev.chopchop.search.search.SettingItem
@@ -23,7 +25,9 @@ import dev.chopchop.search.search.SystemSettingsRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,7 +39,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 
 /**
  * Empty/no-op default implementation of [ContactRepository].
@@ -75,6 +78,18 @@ internal object EmptySystemSettingsRepository : SystemSettingsRepository {
 
     override fun refreshSettings() {}
 }
+
+private val DEFAULT_FALLBACK_CATEGORIES = listOf(SearchCategory.APPS)
+
+private val CANONICAL_ENABLED_CATEGORIES: Array<List<SearchCategory>> =
+    Array(16) { mask ->
+        val list = ArrayList<SearchCategory>(4)
+        if ((mask and 1) != 0) list.add(SearchCategory.APPS)
+        if ((mask and 2) != 0) list.add(SearchCategory.SETTINGS)
+        if ((mask and 4) != 0) list.add(SearchCategory.CONTACTS)
+        if ((mask and 8) != 0) list.add(SearchCategory.FILES)
+        if (list.isEmpty()) DEFAULT_FALLBACK_CATEGORIES else list.toList()
+    }
 
 /**
  * Immutable UI state for the ChopChop Spotlight search overlay.
@@ -116,26 +131,33 @@ data class OverlayUiState(
     val remainingFiles: List<FileItem> =
         if (fileResults.isNotEmpty()) fileResults.drop(1) else emptyList()
 
-    val categoryCounts: Map<SearchCategory, Int> =
+    val categoryCounts: Map<SearchCategory, Int> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         mapOf(
             SearchCategory.APPS to searchResults.size,
             SearchCategory.SETTINGS to settingResults.size,
             SearchCategory.CONTACTS to contactResults.size,
             SearchCategory.FILES to fileResults.size,
         )
+    }
 
     val enabledCategories: List<SearchCategory> =
-        buildList {
-            if (isAppsCategoryEnabled) add(SearchCategory.APPS)
-            if (isSettingsCategoryEnabled) add(SearchCategory.SETTINGS)
-            if (isContactsCategoryEnabled) add(SearchCategory.CONTACTS)
-            if (isFilesCategoryEnabled) add(SearchCategory.FILES)
-        }.ifEmpty { listOf(SearchCategory.APPS) }
+        CANONICAL_ENABLED_CATEGORIES[
+            (if (isAppsCategoryEnabled) 1 else 0) or
+                (if (isSettingsCategoryEnabled) 2 else 0) or
+                (if (isContactsCategoryEnabled) 4 else 0) or
+                (if (isFilesCategoryEnabled) 8 else 0),
+        ]
 
     val selectedPageIndex: Int =
         enabledCategories.indexOf(selectedCategory).coerceAtLeast(0)
 
-    fun matchCountFor(category: SearchCategory): Int = categoryCounts[category] ?: 0
+    fun matchCountFor(category: SearchCategory): Int =
+        when (category) {
+            SearchCategory.APPS -> searchResults.size
+            SearchCategory.SETTINGS -> settingResults.size
+            SearchCategory.CONTACTS -> contactResults.size
+            SearchCategory.FILES -> fileResults.size
+        }
 }
 
 private data class DeepFileSearchState(
@@ -185,6 +207,13 @@ private class CachedSearchResults(
     val fileResults: List<FileItem>,
     val settingResults: List<SettingItem>,
     val autoJumpCategory: SearchCategory,
+)
+
+private data class RankedCategoryResults(
+    val apps: List<FuzzyMatchResult<AppItem>>,
+    val contacts: List<FuzzyMatchResult<ContactItem>>,
+    val files: List<FuzzyMatchResult<FileItem>>,
+    val settings: List<FuzzyMatchResult<SettingItem>>,
 )
 
 /**
@@ -281,7 +310,7 @@ class OverlayViewModel(
                                 app = app,
                                 launchCount = usage?.launchCount ?: 0,
                                 lastLaunchedAtMillis = usage?.lastLaunchedAtMillis ?: 0L,
-                                lowercaseLabel = app.label.lowercase(),
+                                lowercaseLabel = app.lowercaseLabel,
                             ),
                         )
                     }
@@ -361,34 +390,55 @@ class OverlayViewModel(
                 settingResults = cached.settingResults
                 autoJumpCategory = cached.autoJumpCategory
             } else {
-                val rankedApps =
-                    if (isAppsEnabled) {
-                        AppSearchFilter.rank(apps, trimmed, settings.appUsage)
-                    } else {
-                        emptyList()
-                    }
-                yield()
+                val pq = FuzzyMatcher.PreparedQuery(trimmed)
+                val (rankedApps, rankedContacts, rankedFiles, rankedSettings) =
+                    coroutineScope {
+                        val appsDeferred =
+                            async {
+                                if (isAppsEnabled) {
+                                    AppSearchFilter.rankPrepared(apps, pq, settings.appUsage)
+                                } else {
+                                    emptyList()
+                                }
+                            }
+                        val contactsDeferred =
+                            async {
+                                if (isContactsEnabled) {
+                                    ContactSearchFilter.rankPrepared(contacts, pq)
+                                } else {
+                                    emptyList()
+                                }
+                            }
+                        val filesDeferred =
+                            async {
+                                if (isFilesEnabled) {
+                                    val combinedFiles =
+                                        if (hasDeepMatch) {
+                                            (files + deepState.results.orEmpty()).distinctBy { it.path }
+                                        } else {
+                                            files
+                                        }
+                                    FileSearchFilter.rankPrepared(combinedFiles, pq)
+                                } else {
+                                    emptyList()
+                                }
+                            }
+                        val settingsDeferred =
+                            async {
+                                if (isSettingsEnabled) {
+                                    SettingSearchFilter.rankPrepared(settingsList, pq)
+                                } else {
+                                    emptyList()
+                                }
+                            }
 
-                val rankedContacts =
-                    if (isContactsEnabled) ContactSearchFilter.rank(contacts, trimmed) else emptyList()
-                yield()
-
-                val combinedFiles =
-                    if (hasDeepMatch) {
-                        (files + deepState.results.orEmpty()).distinctBy { it.path }
-                    } else {
-                        files
+                        RankedCategoryResults(
+                            apps = appsDeferred.await(),
+                            contacts = contactsDeferred.await(),
+                            files = filesDeferred.await(),
+                            settings = settingsDeferred.await(),
+                        )
                     }
-                val rankedFiles =
-                    if (isFilesEnabled) {
-                        FileSearchFilter.rank(combinedFiles, trimmed)
-                    } else {
-                        emptyList()
-                    }
-                yield()
-
-                val rankedSettings =
-                    if (isSettingsEnabled) SettingSearchFilter.rank(settingsList, trimmed) else emptyList()
 
                 searchResults = rankedApps.map { it.item }
                 topHit = if (isAppsEnabled) AppSearchFilter.findTopHitFromRanked(rankedApps) else null

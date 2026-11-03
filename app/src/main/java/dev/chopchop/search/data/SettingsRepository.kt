@@ -10,16 +10,25 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.chopchop.search.search.UsageStats
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.io.IOException
 
 val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_settings")
 
 interface SettingsRepository {
     val userSettings: Flow<UserSettings>
+
+    val currentSettings: UserSettings
+        get() = UserSettings()
 
     suspend fun updateGesture(gesture: GestureType)
 
@@ -52,14 +61,20 @@ interface SettingsRepository {
     }
 
     companion object {
-        fun create(context: Context): SettingsRepository = DataStoreSettingsRepository(context.settingsDataStore)
+        fun create(context: Context): SettingsRepository = DataStoreSettingsRepository.getInstance(context)
     }
 }
 
 class DataStoreSettingsRepository(
     private val dataStore: DataStore<Preferences>,
 ) : SettingsRepository {
-    override val userSettings: Flow<UserSettings> =
+    @Volatile
+    override var currentSettings: UserSettings = UserSettings()
+        private set
+
+    private var warmStateFlow: StateFlow<UserSettings>? = null
+
+    private val coldUserSettings: Flow<UserSettings> =
         dataStore.data
             .catch { exception ->
                 if (exception is IOException) {
@@ -70,6 +85,20 @@ class DataStoreSettingsRepository(
             }.map { preferences ->
                 mapPreferencesToUserSettings(preferences)
             }.distinctUntilChanged()
+
+    override val userSettings: Flow<UserSettings>
+        get() = warmStateFlow ?: coldUserSettings
+
+    internal fun initWarmFlow(scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
+        if (warmStateFlow == null) {
+            warmStateFlow =
+                coldUserSettings.stateIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = currentSettings,
+                )
+        }
+    }
 
     override suspend fun updateGesture(gesture: GestureType) {
         dataStore.edit { preferences ->
@@ -201,14 +230,32 @@ class DataStoreSettingsRepository(
                 map
             } ?: emptyMap()
 
-        return UserSettings(
-            selectedGesture = gesture,
-            sensitivity = sensitivity,
-            enabledCategories = enabledCategories,
-            themeMode = themeMode,
-            dynamicColor = dynamicColor,
-            hasCompletedOnboarding = hasCompletedOnboarding,
-            appUsage = appUsage,
-        )
+        val settings =
+            UserSettings(
+                selectedGesture = gesture,
+                sensitivity = sensitivity,
+                enabledCategories = enabledCategories,
+                themeMode = themeMode,
+                dynamicColor = dynamicColor,
+                hasCompletedOnboarding = hasCompletedOnboarding,
+                appUsage = appUsage,
+            )
+        currentSettings = settings
+        return settings
+    }
+
+    companion object {
+        @Volatile
+        private var instance: DataStoreSettingsRepository? = null
+
+        fun getInstance(context: Context): DataStoreSettingsRepository =
+            instance ?: synchronized(this) {
+                instance ?: DataStoreSettingsRepository(
+                    (context.applicationContext ?: context).settingsDataStore,
+                ).also { repo ->
+                    repo.initWarmFlow()
+                    instance = repo
+                }
+            }
     }
 }

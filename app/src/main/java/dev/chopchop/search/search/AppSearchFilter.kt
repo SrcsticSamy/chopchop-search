@@ -7,11 +7,20 @@ object AppSearchFilter {
         appUsage: Map<String, UsageStats> = emptyMap(),
         maxResults: Int = SearchConstants.MAX_SEARCH_APPS,
     ): List<FuzzyMatchResult<AppItem>> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        return FuzzyMatcher.rank(
+        val pq = FuzzyMatcher.PreparedQuery(query)
+        return rankPrepared(apps, pq, appUsage, maxResults)
+    }
+
+    internal fun rankPrepared(
+        apps: List<AppItem>,
+        pq: FuzzyMatcher.PreparedQuery,
+        appUsage: Map<String, UsageStats> = emptyMap(),
+        maxResults: Int = SearchConstants.MAX_SEARCH_APPS,
+    ): List<FuzzyMatchResult<AppItem>> {
+        if (pq.trimmed.isEmpty()) return emptyList()
+        return FuzzyMatcher.rankPrepared(
             items = apps,
-            query = q,
+            pq = pq,
             labelSelector = { it.label },
             usageSelector = { appUsage[it.packageName] ?: UsageStats() },
             maxResults = maxResults,

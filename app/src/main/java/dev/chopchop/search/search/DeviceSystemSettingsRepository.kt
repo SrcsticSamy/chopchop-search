@@ -13,7 +13,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+
+private val KEYWORD_SPLIT_REGEX = Regex("[\\s\\-_/]+")
+private val CAMEL_CASE_SPLIT_REGEX = Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+private const val CACHE_FILE_NAME = "discovered_settings_v1.cache"
 
 /**
  * Concrete implementation of [SystemSettingsRepository] managing standard AOSP settings
@@ -74,7 +86,11 @@ class DeviceSystemSettingsRepository(
                 // 2. Dynamically discovered exported sub-settings activities
                 val discoveredEntries =
                     runCatching {
-                        dynamicDiscoverer(packageManager, settingsPackageName)
+                        if (dynamicDiscoverer == ::discoverSubSettingsActivities) {
+                            getOrFetchDiscoveredSettings(packageManager, settingsPackageName)
+                        } else {
+                            dynamicDiscoverer(packageManager, settingsPackageName)
+                        }
                     }.getOrDefault(emptyList())
 
                 // 3. Merge, deduplicate, and validate runtime resolution
@@ -89,6 +105,116 @@ class DeviceSystemSettingsRepository(
                 lastRefreshTimeMs = android.os.SystemClock.elapsedRealtime()
             } finally {
                 isRefreshing.set(false)
+            }
+        }
+    }
+
+    private fun getOrFetchDiscoveredSettings(
+        packageManager: PackageManager,
+        settingsPackageName: String,
+    ): List<SettingItem> {
+        val cacheDir =
+            runCatching { context.cacheDir }.getOrNull()
+                ?: return discoverSubSettingsActivities(packageManager, settingsPackageName)
+
+        val cacheFile = File(cacheDir, CACHE_FILE_NAME)
+        val cacheKey =
+            runCatching {
+                val packageInfo =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        packageManager.getPackageInfo(
+                            settingsPackageName,
+                            PackageManager.PackageInfoFlags.of(0L),
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        packageManager.getPackageInfo(settingsPackageName, 0)
+                    }
+                "$settingsPackageName|${packageInfo.longVersionCode}|${Locale.getDefault().toLanguageTag()}"
+            }.getOrNull()
+
+        if (cacheKey != null) {
+            val cached = readCachedSettings(cacheFile, cacheKey)
+            if (cached != null) {
+                return cached
+            }
+        }
+
+        val discovered = discoverSubSettingsActivities(packageManager, settingsPackageName)
+        if (cacheKey != null && discovered.isNotEmpty()) {
+            writeCachedSettings(cacheFile, cacheKey, discovered)
+        }
+        return discovered
+    }
+
+    private fun readCachedSettings(
+        cacheFile: File,
+        expectedKey: String,
+    ): List<SettingItem>? =
+        runCatching {
+            if (!cacheFile.exists() || !cacheFile.isFile) return null
+            DataInputStream(BufferedInputStream(FileInputStream(cacheFile))).use { dis ->
+                val header = dis.readUTF()
+                if (header != expectedKey) return null
+                val count = dis.readInt()
+                if (count < 0) return null
+                val result = ArrayList<SettingItem>(count)
+                for (i in 0 until count) {
+                    val id = dis.readUTF()
+                    val title = dis.readUTF()
+                    val pkg = dis.readUTF().ifEmpty { null }
+                    val cls = dis.readUTF().ifEmpty { null }
+                    val kwCount = dis.readInt()
+                    if (kwCount < 0) return null
+                    val keywords = ArrayList<String>(kwCount)
+                    for (j in 0 until kwCount) {
+                        keywords.add(dis.readUTF())
+                    }
+                    result.add(
+                        SettingItem(
+                            id = id,
+                            title = title,
+                            summary = "System Settings",
+                            packageName = pkg,
+                            className = cls,
+                            keywords = keywords,
+                            isExported = true,
+                        ),
+                    )
+                }
+                result
+            }
+        }.getOrNull()
+
+    private fun writeCachedSettings(
+        cacheFile: File,
+        key: String,
+        items: List<SettingItem>,
+    ) {
+        runCatching {
+            val parentDir = cacheFile.parentFile ?: return
+            if (!parentDir.exists()) {
+                parentDir.mkdirs()
+            }
+            val tempFile = File(parentDir, "${cacheFile.name}.tmp")
+            DataOutputStream(BufferedOutputStream(FileOutputStream(tempFile))).use { dos ->
+                dos.writeUTF(key)
+                dos.writeInt(items.size)
+                for (item in items) {
+                    dos.writeUTF(item.id)
+                    dos.writeUTF(item.title)
+                    dos.writeUTF(item.packageName ?: "")
+                    dos.writeUTF(item.className ?: "")
+                    dos.writeInt(item.keywords.size)
+                    for (kw in item.keywords) {
+                        dos.writeUTF(kw)
+                    }
+                }
+                dos.flush()
+            }
+            if (!tempFile.renameTo(cacheFile)) {
+                tempFile.copyTo(cacheFile, overwrite = true)
+                tempFile.delete()
             }
         }
     }
@@ -236,10 +362,10 @@ class DeviceSystemSettingsRepository(
         ): List<String> {
             val keywords = mutableSetOf<String>()
             keywords.add(label.lowercase())
-            label.split(Regex("[\\s\\-_/]+")).filter { it.length >= 2 }.forEach {
+            label.split(KEYWORD_SPLIT_REGEX).filter { it.length >= 2 }.forEach {
                 keywords.add(it.lowercase())
             }
-            val camelParts = simpleName.split(Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"))
+            val camelParts = simpleName.split(CAMEL_CASE_SPLIT_REGEX)
             camelParts.filter { it.length >= 2 }.forEach {
                 keywords.add(it.lowercase())
             }

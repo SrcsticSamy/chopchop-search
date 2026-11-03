@@ -18,6 +18,8 @@ data class AppItem(
     val className: String,
     val icon: ImageBitmap? = null,
 ) {
+    val lowercaseLabel: String = label.lowercase()
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AppItem) return false

@@ -19,6 +19,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
+private val PHONE_PROJECTION =
+    arrayOf(
+        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
+        ContactsContract.CommonDataKinds.Phone.NUMBER,
+        ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+    )
+private const val PHONE_SORT_ORDER = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY} ASC"
+
+private val NICKNAME_PROJECTION =
+    arrayOf(
+        ContactsContract.Data.CONTACT_ID,
+        ContactsContract.CommonDataKinds.Nickname.NAME,
+    )
+private const val NICKNAME_SELECTION = "${ContactsContract.Data.MIMETYPE} = ?"
+private val NICKNAME_SELECTION_ARGS = arrayOf(ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE)
+
 /**
  * Concrete implementation of [ContactRepository] backed by Android ContactsContract.
  */
@@ -91,33 +108,28 @@ class DeviceContactsRepository(
     }
 
     private fun queryContacts(): List<ContactItem> {
-        val nicknamesByContactId = queryNicknames()
-        val resultList = mutableListOf<ContactItem>()
-        val seenKeys = mutableSetOf<Pair<Long, String>>()
-
-        val projection =
-            arrayOf(
-                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
-                ContactsContract.CommonDataKinds.Phone.NUMBER,
-                ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
-            )
-
-        runCatching {
+        return runCatching {
             context.contentResolver
                 .query(
                     ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    projection,
+                    PHONE_PROJECTION,
                     null,
                     null,
-                    "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY} ASC",
+                    PHONE_SORT_ORDER,
                 )?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use emptyList<ContactItem>()
+
+                    val nicknamesByContactId = queryNicknames()
+                    val count = maxOf(cursor.count, 0)
+                    val resultList = ArrayList<ContactItem>(count)
+                    val seenKeys = HashSet<Pair<Long, String>>(count)
+
                     val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
                     val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
                     val numberIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                     val photoIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
 
-                    while (cursor.moveToNext()) {
+                    do {
                         val contactId = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
                         val displayName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                         val rawNumber = if (numberIdx >= 0) cursor.getString(numberIdx) ?: "" else ""
@@ -127,6 +139,7 @@ class DeviceContactsRepository(
                         val dedupeKey = Pair(contactId, normalizedNumber)
                         if (normalizedNumber.isNotBlank() && seenKeys.add(dedupeKey)) {
                             val nickname = nicknamesByContactId[contactId]
+                            val digitsOnly = rawNumber.filter { it.isDigit() }
                             resultList.add(
                                 ContactItem(
                                     id = contactId,
@@ -134,33 +147,26 @@ class DeviceContactsRepository(
                                     phoneNumber = rawNumber,
                                     nickname = nickname,
                                     photoUri = photoUri,
+                                    digitsOnlyPhone = digitsOnly,
                                 ),
                             )
                         }
-                    }
-                }
-        }
+                    } while (cursor.moveToNext())
 
-        return resultList
+                    resultList
+                } ?: emptyList()
+        }.getOrDefault(emptyList())
     }
 
     private fun queryNicknames(): Map<Long, String> {
         val map = mutableMapOf<Long, String>()
-        val projection =
-            arrayOf(
-                ContactsContract.Data.CONTACT_ID,
-                ContactsContract.CommonDataKinds.Nickname.NAME,
-            )
-        val selection = "${ContactsContract.Data.MIMETYPE} = ?"
-        val selectionArgs = arrayOf(ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE)
-
         runCatching {
             context.contentResolver
                 .query(
                     ContactsContract.Data.CONTENT_URI,
-                    projection,
-                    selection,
-                    selectionArgs,
+                    NICKNAME_PROJECTION,
+                    NICKNAME_SELECTION,
+                    NICKNAME_SELECTION_ARGS,
                     null,
                 )?.use { cursor ->
                     val idIdx = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)

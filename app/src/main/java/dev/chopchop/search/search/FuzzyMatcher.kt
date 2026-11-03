@@ -7,6 +7,15 @@ import kotlin.math.min
 private val WORD_DELIMITERS = Regex("[\\s\\-_]+")
 private val WHITESPACE_REGEX = Regex("\\s+")
 
+private fun isWordDelimiter(c: Char): Boolean = c.isWhitespace() || c == '-' || c == '_'
+
+private fun isAscii(s: String): Boolean {
+    for (i in 0 until s.length) {
+        if (s[i].code >= 128) return false
+    }
+    return true
+}
+
 enum class MatchTier(
     val baseScore: Int,
 ) {
@@ -28,14 +37,75 @@ data class FuzzyMatchResult<T>(
     val score: Int,
 )
 
+internal typealias PreparedQuery = FuzzyMatcher.PreparedQuery
+
 object FuzzyMatcher {
-    fun match(
+    internal class PreparedQuery(
+        val rawQuery: String,
+    ) {
+        val trimmed: String = rawQuery.trim()
+        val lower: String = trimmed.lowercase()
+        val maxAllowedDistance: Int =
+            when {
+                trimmed.length < 4 -> 0
+                trimmed.length in 4..7 -> 1
+                else -> 2
+            }
+        val multiTokensLower: List<String>
+        val multiTokensClean: List<String>
+        val isAscii: Boolean
+
+        init {
+            var ascii = true
+            for (i in 0 until lower.length) {
+                if (lower[i].code >= 128) {
+                    ascii = false
+                    break
+                }
+            }
+            isAscii = ascii
+
+            val tokens =
+                if (trimmed.isEmpty()) {
+                    emptyList()
+                } else {
+                    trimmed.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+                }
+            if (tokens.size >= 2) {
+                multiTokensLower = tokens.map { it.lowercase() }
+                multiTokensClean = tokens.map { it.filter { c -> c.isLetterOrDigit() }.lowercase() }
+            } else {
+                multiTokensLower = emptyList()
+                multiTokensClean = emptyList()
+            }
+        }
+    }
+
+    internal fun hasWordPrefix(
         candidate: String,
-        query: String,
+        prefix: String,
+    ): Boolean {
+        if (prefix.isEmpty() || candidate.isEmpty()) return false
+        for (i in 0 until prefix.length) {
+            if (isWordDelimiter(prefix[i])) return false
+        }
+        for (i in candidate.indices) {
+            if (!isWordDelimiter(candidate[i]) && (i == 0 || isWordDelimiter(candidate[i - 1]))) {
+                if (candidate.startsWith(prefix, i, ignoreCase = true)) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    internal fun matchPrepared(
+        candidate: String,
+        pq: PreparedQuery,
         usage: UsageStats = UsageStats(),
         nowMillis: Long = System.currentTimeMillis(),
     ): FuzzyMatchResult<String>? {
-        val q = query.trim()
+        val q = pq.trimmed
         if (q.isEmpty() || candidate.isBlank()) return null
 
         var tier: MatchTier? = null
@@ -48,11 +118,7 @@ object FuzzyMatcher {
         } else if (candidate.startsWith(q, ignoreCase = true)) {
             tier = MatchTier.EXACT_OR_PREFIX
             matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 400).toInt()
-        } else if (
-            candidate
-                .split(WORD_DELIMITERS)
-                .any { it.isNotEmpty() && it.startsWith(q, ignoreCase = true) }
-        ) {
+        } else if (hasWordPrefix(candidate, q)) {
             // Word-start prefix (e.g. "chr" -> "Google Chrome"); slightly below a whole-string prefix.
             tier = MatchTier.EXACT_OR_PREFIX
             matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 300).toInt()
@@ -61,10 +127,19 @@ object FuzzyMatcher {
         // Tier 2: ACRONYM
         if (tier == null && q.length >= 2) {
             val acronyms = extractAcronyms(candidate)
-            val matchingAcronyms = acronyms.filter { it.startsWith(q, ignoreCase = true) }
-            if (matchingAcronyms.isNotEmpty()) {
+            var anyMatch = false
+            var hasExact = false
+            for (acronym in acronyms) {
+                if (acronym.startsWith(q, ignoreCase = true)) {
+                    anyMatch = true
+                    if (acronym.equals(q, ignoreCase = true)) {
+                        hasExact = true
+                        break
+                    }
+                }
+            }
+            if (anyMatch) {
                 tier = MatchTier.ACRONYM
-                val hasExact = matchingAcronyms.any { it.equals(q, ignoreCase = true) }
                 matchQualityBonus = if (hasExact) 300 else 150
             }
         }
@@ -77,7 +152,7 @@ object FuzzyMatcher {
 
         // Tier 3B: SUBSEQUENCE (Non-contiguous character subsequence)
         if (tier == null && q.length >= 2) {
-            val subseqBonus = matchSubsequence(candidate, q)
+            val subseqBonus = matchSubsequence(candidate, pq)
             if (subseqBonus != null) {
                 tier = MatchTier.SUBSEQUENCE
                 matchQualityBonus = subseqBonus
@@ -86,26 +161,37 @@ object FuzzyMatcher {
 
         // Tier 4: TYPO_LEVENSHTEIN
         if (tier == null) {
-            val maxAllowedDistance =
-                when {
-                    q.length < 4 -> 0
-                    q.length in 4..7 -> 1
-                    else -> 2
-                }
+            val maxAllowedDistance = pq.maxAllowedDistance
             if (maxAllowedDistance > 0) {
-                val targets = mutableListOf<String>()
-                targets.add(candidate)
-                targets.addAll(candidate.split(WORD_DELIMITERS).filter { it.isNotEmpty() })
-
                 var minDistance = Int.MAX_VALUE
-                for (target in targets) {
-                    if (abs(target.length - q.length) <= maxAllowedDistance) {
-                        val dist = damerauLevenshtein(q, target, maxLimit = maxAllowedDistance)
-                        if (dist < minDistance) {
-                            minDistance = dist
-                        }
+                if (abs(candidate.length - q.length) <= maxAllowedDistance) {
+                    val dist = damerauLevenshtein(pq.lower, candidate, maxLimit = maxAllowedDistance)
+                    if (dist < minDistance) {
+                        minDistance = dist
                     }
                 }
+
+                // Check words without allocating candidate.split(...) lists
+                var start = -1
+                for (i in 0..candidate.length) {
+                    val isEnd = i == candidate.length || isWordDelimiter(candidate[i])
+                    if (isEnd) {
+                        if (start != -1) {
+                            val wordLen = i - start
+                            if (abs(wordLen - q.length) <= maxAllowedDistance) {
+                                val word = candidate.substring(start, i)
+                                val dist = damerauLevenshtein(pq.lower, word, maxLimit = maxAllowedDistance)
+                                if (dist < minDistance) {
+                                    minDistance = dist
+                                }
+                            }
+                            start = -1
+                        }
+                    } else if (start == -1) {
+                        start = i
+                    }
+                }
+
                 if (minDistance in 1..maxAllowedDistance) {
                     tier = MatchTier.TYPO_LEVENSHTEIN
                     matchQualityBonus = -500 * minDistance
@@ -115,7 +201,7 @@ object FuzzyMatcher {
 
         // Tier 5: MULTI_TOKEN
         if (tier == null) {
-            val multiBonus = matchMultiToken(candidate, q)
+            val multiBonus = matchMultiToken(candidate, pq)
             if (multiBonus != null) {
                 tier = MatchTier.MULTI_TOKEN
                 matchQualityBonus = multiBonus
@@ -147,6 +233,13 @@ object FuzzyMatcher {
         )
     }
 
+    fun match(
+        candidate: String,
+        query: String,
+        usage: UsageStats = UsageStats(),
+        nowMillis: Long = System.currentTimeMillis(),
+    ): FuzzyMatchResult<String>? = matchPrepared(candidate, PreparedQuery(query), usage, nowMillis)
+
     fun <T> rank(
         items: List<T>,
         query: String,
@@ -155,14 +248,25 @@ object FuzzyMatcher {
         nowMillis: Long = System.currentTimeMillis(),
         maxResults: Int = Int.MAX_VALUE,
     ): List<FuzzyMatchResult<T>> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
+        val pq = PreparedQuery(query)
+        return rankPrepared(items, pq, labelSelector, usageSelector, nowMillis, maxResults)
+    }
+
+    internal fun <T> rankPrepared(
+        items: List<T>,
+        pq: PreparedQuery,
+        labelSelector: (T) -> String,
+        usageSelector: (T) -> UsageStats = { UsageStats() },
+        nowMillis: Long = System.currentTimeMillis(),
+        maxResults: Int = Int.MAX_VALUE,
+    ): List<FuzzyMatchResult<T>> {
+        if (pq.trimmed.isEmpty()) return emptyList()
 
         val candidates = ArrayList<RankedCandidate<T>>(items.size)
         for (item in items) {
             val label = labelSelector(item)
             val usage = usageSelector(item)
-            val matchResult = match(label, q, usage, nowMillis)
+            val matchResult = matchPrepared(label, pq, usage, nowMillis)
             if (matchResult != null) {
                 candidates.add(
                     RankedCandidate(
@@ -236,27 +340,81 @@ object FuzzyMatcher {
         query: String,
     ): Int? {
         if (query.length < 2) return null
-        val candLower = candidate.lowercase()
-        val qLower = query.lowercase()
+        return matchSubsequenceInternal(candidate, query.lowercase(), query.length, isAscii(query))
+    }
 
+    internal fun matchSubsequence(
+        candidate: String,
+        pq: PreparedQuery,
+    ): Int? {
+        if (pq.lower.length < 2) return null
+        return matchSubsequenceInternal(candidate, pq.lower, pq.lower.length, pq.isAscii)
+    }
+
+    private fun matchSubsequenceInternal(
+        candidate: String,
+        qLower: String,
+        qLen: Int,
+        qIsAscii: Boolean,
+    ): Int? {
+        if (!qIsAscii || !isAscii(candidate)) {
+            val candLower = candidate.lowercase()
+
+            var candIdx = 0
+            var qIdx = 0
+            var firstMatch = -1
+            var lastMatch = -1
+            while (candIdx < candLower.length && qIdx < qLen) {
+                if (candLower[candIdx] == qLower[qIdx]) {
+                    if (firstMatch == -1) firstMatch = candIdx
+                    lastMatch = candIdx
+                    qIdx++
+                }
+                candIdx++
+            }
+            if (qIdx != qLen) return null
+
+            var bCandIdx = lastMatch
+            var bQIdx = qLen - 1
+            while (bCandIdx >= 0 && bQIdx >= 0) {
+                if (candLower[bCandIdx] == qLower[bQIdx]) {
+                    firstMatch = bCandIdx
+                    bQIdx--
+                }
+                bCandIdx--
+            }
+
+            val span = lastMatch - firstMatch + 1
+            val gaps = span - qLen
+            if (gaps <= qLen * 3) {
+                return (200 - gaps * 15).coerceAtLeast(0)
+            }
+            return null
+        }
+
+        val candLen = candidate.length
         var candIdx = 0
         var qIdx = 0
         var firstMatch = -1
         var lastMatch = -1
-        while (candIdx < candLower.length && qIdx < qLower.length) {
-            if (candLower[candIdx] == qLower[qIdx]) {
+        while (candIdx < candLen && qIdx < qLen) {
+            val c = candidate[candIdx]
+            val candChar = c.lowercaseChar()
+            if (candChar == qLower[qIdx]) {
                 if (firstMatch == -1) firstMatch = candIdx
                 lastMatch = candIdx
                 qIdx++
             }
             candIdx++
         }
-        if (qIdx != qLower.length) return null
+        if (qIdx != qLen) return null
 
         var bCandIdx = lastMatch
-        var bQIdx = qLower.length - 1
+        var bQIdx = qLen - 1
         while (bCandIdx >= 0 && bQIdx >= 0) {
-            if (candLower[bCandIdx] == qLower[bQIdx]) {
+            val c = candidate[bCandIdx]
+            val candChar = c.lowercaseChar()
+            if (candChar == qLower[bQIdx]) {
                 firstMatch = bCandIdx
                 bQIdx--
             }
@@ -264,8 +422,8 @@ object FuzzyMatcher {
         }
 
         val span = lastMatch - firstMatch + 1
-        val gaps = span - query.length
-        if (gaps <= query.length * 3) {
+        val gaps = span - qLen
+        if (gaps <= qLen * 3) {
             return (200 - gaps * 15).coerceAtLeast(0)
         }
         return null
@@ -275,9 +433,91 @@ object FuzzyMatcher {
         s1: String,
         s2: String,
         maxLimit: Int = Int.MAX_VALUE,
+    ): Int = damerauLevenshteinInternal(s1, s2, maxLimit, s1IsLower = false)
+
+    internal fun damerauLevenshtein(
+        pq: PreparedQuery,
+        s2: String,
+        maxLimit: Int = Int.MAX_VALUE,
+    ): Int = damerauLevenshteinInternal(pq.lower, s2, maxLimit, s1IsLower = true)
+
+    internal fun damerauLevenshteinLower(
+        aLower: String,
+        s2: String,
+        maxLimit: Int = Int.MAX_VALUE,
+    ): Int = damerauLevenshteinInternal(aLower, s2, maxLimit, s1IsLower = true)
+
+    private fun damerauLevenshteinInternal(
+        s1: String,
+        s2: String,
+        maxLimit: Int,
+        s1IsLower: Boolean,
     ): Int {
-        val a = s1.lowercase()
-        val b = s2.lowercase()
+        val n = s1.length
+        val m = s2.length
+        if (abs(n - m) > maxLimit) return maxLimit + 1
+        if (n == 0) return m
+        if (m == 0) return n
+
+        if (!isAscii(s1) || !isAscii(s2)) {
+            val a = if (s1IsLower) s1 else s1.lowercase()
+            val b = s2.lowercase()
+            return damerauLevenshteinFallback(a, b, maxLimit)
+        }
+
+        var prevPrev = IntArray(m + 1)
+        var prev = IntArray(m + 1) { it }
+        var curr = IntArray(m + 1)
+
+        for (i in 1..n) {
+            curr[0] = i
+            var minRowValue = i
+            val c1 = s1[i - 1]
+            val aChar = if (s1IsLower) c1 else c1.lowercaseChar()
+
+            for (j in 1..m) {
+                val c2 = s2[j - 1]
+                val bChar = c2.lowercaseChar()
+                val cost = if (aChar == bChar) 0 else 1
+                var cell =
+                    minOf(
+                        prev[j] + 1,
+                        curr[j - 1] + 1,
+                        prev[j - 1] + cost,
+                    )
+                if (i > 1 && j > 1) {
+                    val c1Prev = s1[i - 2]
+                    val aPrevChar = if (s1IsLower) c1Prev else c1Prev.lowercaseChar()
+                    val c2Prev = s2[j - 2]
+                    val bPrevChar = c2Prev.lowercaseChar()
+                    if (aChar == bPrevChar && aPrevChar == bChar) {
+                        cell = minOf(cell, prevPrev[j - 2] + 1)
+                    }
+                }
+                curr[j] = cell
+                if (cell < minRowValue) {
+                    minRowValue = cell
+                }
+            }
+
+            if (minRowValue > maxLimit) {
+                return maxLimit + 1
+            }
+
+            val temp = prevPrev
+            prevPrev = prev
+            prev = curr
+            curr = temp
+        }
+
+        return prev[m]
+    }
+
+    private fun damerauLevenshteinFallback(
+        a: String,
+        b: String,
+        maxLimit: Int,
+    ): Int {
         val n = a.length
         val m = b.length
         if (abs(n - m) > maxLimit) return maxLimit + 1
@@ -325,22 +565,36 @@ object FuzzyMatcher {
     internal fun matchMultiToken(
         candidate: String,
         query: String,
+    ): Int? = matchMultiToken(candidate, PreparedQuery(query))
+
+    internal fun matchMultiToken(
+        candidate: String,
+        pq: PreparedQuery,
     ): Int? {
-        val tokens = query.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
-        if (tokens.size < 2) return null
+        val tokensLower = pq.multiTokensLower
+        val tokensClean = pq.multiTokensClean
+        if (tokensLower.size < 2) return null
 
         val candLower = candidate.lowercase()
-        val candClean = candidate.filter { it.isLetterOrDigit() }.lowercase()
+        var candClean: String? = null
 
-        for (token in tokens) {
-            val tokenLower = token.lowercase()
-            val tokenClean = token.filter { it.isLetterOrDigit() }.lowercase()
+        for (i in tokensLower.indices) {
+            val tokenLower = tokensLower[i]
+            val tokenClean = tokensClean[i]
             val matches =
                 candLower.contains(tokenLower) ||
-                    (tokenClean.isNotEmpty() && candClean.contains(tokenClean))
+                    (
+                        tokenClean.isNotEmpty() &&
+                            run {
+                                if (candClean == null) {
+                                    candClean = candidate.filter { it.isLetterOrDigit() }.lowercase()
+                                }
+                                candClean!!.contains(tokenClean)
+                            }
+                    )
             if (!matches) return null
         }
 
-        return (tokens.size * 50).coerceAtMost(300)
+        return (tokensLower.size * 50).coerceAtMost(300)
     }
 }

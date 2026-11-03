@@ -24,8 +24,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
-import dev.chopchop.search.data.UserSettings
-import dev.chopchop.search.data.settingsDataStore
 import dev.chopchop.search.search.DeviceContactsRepository
 import dev.chopchop.search.search.DeviceFileRepository
 import dev.chopchop.search.search.DeviceSystemSettingsRepository
@@ -53,7 +51,7 @@ class OverlayActivity : ComponentActivity() {
         }
 
     private val settingsRepository by lazy {
-        DataStoreSettingsRepository(applicationContext.settingsDataStore)
+        DataStoreSettingsRepository.getInstance(applicationContext)
     }
 
     private val appRepository by lazy {
@@ -99,7 +97,7 @@ class OverlayActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val userSettings by settingsRepository.userSettings.collectAsStateWithLifecycle(
-                initialValue = UserSettings(),
+                initialValue = settingsRepository.currentSettings,
             )
 
             val darkTheme =
