@@ -1064,4 +1064,24 @@ class OverlayViewModelTest {
             assertTrue(systemSettingsRepository.launchedSettings.isEmpty())
             assertEquals(0, dismissCount)
         }
+
+    @Test
+    fun enabledCategories_whenAppsDisabled_excludesAppsAndComputesRelativePageIndex() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            settingsRepository.toggleCategory(SearchCategory.APPS, false)
+            settingsRepository.toggleCategory(SearchCategory.FILES, false)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(listOf(SearchCategory.SETTINGS, SearchCategory.CONTACTS), state.enabledCategories)
+            assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
+            assertEquals(0, state.selectedPageIndex)
+
+            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.selectedPageIndex)
+        }
 }

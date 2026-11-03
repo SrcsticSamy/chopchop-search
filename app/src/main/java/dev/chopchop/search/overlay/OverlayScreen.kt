@@ -169,12 +169,19 @@ fun OverlayScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val categories = remember { SearchCategory.entries }
+    val categories = uiState.enabledCategories
     val pagerState =
         rememberPagerState(
-            initialPage = uiState.selectedPageIndex,
+            initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)),
             pageCount = { categories.size },
         )
+
+    LaunchedEffect(categories) {
+        val maxPage = (categories.size - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > maxPage) {
+            pagerState.scrollToPage(maxPage)
+        }
+    }
 
     val handleQueryChange: (String) -> Unit = { query ->
         onQueryChanged(query)
@@ -221,47 +228,64 @@ fun OverlayScreen(
     val currentUiState by rememberUpdatedState(uiState)
 
     // Query & Pager Synchronization:
-    // 1. When query is cleared, reset to Apps (page 0) and clear manual override flag
-    // 2. When query is typed, debounce 500ms and only auto-switch if active page has 0 matches
+    // 1. When query is cleared, reset to default enabled category and clear manual override flag
+    // 2. When query is typed, debounce 500ms and auto-switch to ViewModel's selectedPageIndex
     LaunchedEffect(localQuery) {
         if (localQuery.isBlank()) {
             userManuallySelected = false
-            if (!pagerState.isScrollInProgress && pagerState.currentPage != 0) {
-                pagerState.animateScrollToPage(0)
+            val activeState = currentUiState
+            val maxPage = (activeState.enabledCategories.size - 1).coerceAtLeast(0)
+            val targetPage = activeState.selectedPageIndex.coerceIn(0, maxPage)
+            if (!pagerState.isScrollInProgress && pagerState.currentPage != targetPage) {
+                pagerState.animateScrollToPage(targetPage)
             }
         } else {
             delay(500)
             val activeState = currentUiState
-            val currentCategory = categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
-            val currentCount = activeState.matchCountFor(currentCategory)
+            val maxPage = (activeState.enabledCategories.size - 1).coerceAtLeast(0)
+            val targetPage = activeState.selectedPageIndex.coerceIn(0, maxPage)
             if (!pagerState.isScrollInProgress &&
                 !userManuallySelected &&
-                currentCount == 0 &&
-                activeState.selectedPageIndex != pagerState.currentPage
+                targetPage != pagerState.currentPage
             ) {
-                pagerState.animateScrollToPage(activeState.selectedPageIndex)
+                pagerState.animateScrollToPage(targetPage)
             }
         }
     }
 
-    var wasUserDragged by remember { mutableStateOf(false) }
+    var isUserDragging by remember { mutableStateOf(false) }
+    var userDragInitiatedScroll by remember { mutableStateOf(false) }
+    var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
     LaunchedEffect(pagerState.interactionSource) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> wasUserDragged = true
-                is DragInteraction.Cancel -> wasUserDragged = false
+                is DragInteraction.Start -> {
+                    isUserDragging = true
+                    dragStartPage = pagerState.settledPage
+                }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    isUserDragging = false
+                }
             }
         }
     }
 
-    // Sync settled swipe to ViewModel only when scroll settles from user drag
+    LaunchedEffect(isUserDragging, pagerState.isScrollInProgress) {
+        if (isUserDragging && pagerState.isScrollInProgress) {
+            userDragInitiatedScroll = true
+        }
+    }
+
+    // Sync settled swipe to ViewModel only when user drag scrolls to a different page
     LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress && wasUserDragged) {
-            wasUserDragged = false
-            val settledCategory = categories.getOrNull(pagerState.settledPage)
-            if (settledCategory != null) {
-                userManuallySelected = true
-                handleCategorySelected(settledCategory)
+        if (!pagerState.isScrollInProgress && userDragInitiatedScroll) {
+            userDragInitiatedScroll = false
+            if (pagerState.settledPage != dragStartPage) {
+                val settledCategory = categories.getOrNull(pagerState.settledPage)
+                if (settledCategory != null) {
+                    userManuallySelected = true
+                    handleCategorySelected(settledCategory)
+                }
             }
         }
     }
@@ -405,9 +429,6 @@ fun OverlayScreen(
                                             onClick = {
                                                 localQuery = ""
                                                 userManuallySelected = false
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(0)
-                                                }
                                                 onClearQuery()
                                             },
                                         ),
@@ -451,12 +472,14 @@ fun OverlayScreen(
                                 uiState = uiState,
                                 isNarrowScreen = isNarrowScreen,
                                 onAppClick = handleAppClick,
+                                isCurrentPage = pageIndex == pagerState.currentPage,
                             )
                         SearchCategory.SETTINGS ->
                             SettingsCategoryPage(
                                 query = localQuery,
                                 uiState = uiState,
                                 onSettingClick = handleSettingClick,
+                                isCurrentPage = pageIndex == pagerState.currentPage,
                             )
                         SearchCategory.CONTACTS ->
                             ContactsCategoryPage(
@@ -464,6 +487,7 @@ fun OverlayScreen(
                                 uiState = uiState,
                                 onContactCall = handleContactCall,
                                 onContactSms = handleContactSms,
+                                isCurrentPage = pageIndex == pagerState.currentPage,
                             )
                         SearchCategory.FILES ->
                             FilesCategoryPage(
@@ -471,6 +495,7 @@ fun OverlayScreen(
                                 uiState = uiState,
                                 onFileClick = handleFileClick,
                                 onLoadMoreFilesClicked = onLoadMoreFilesClicked,
+                                isCurrentPage = pageIndex == pagerState.currentPage,
                             )
                         null -> Unit
                     }
@@ -605,7 +630,6 @@ private fun TopAppHeroCard(
         modifier =
             modifier
                 .testTag("top_hit_card")
-                .testTag("top_app_hero_card")
                 .fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1067,6 +1091,7 @@ private fun AppsCategoryPage(
     isNarrowScreen: Boolean,
     onAppClick: (AppItem) -> Unit,
     modifier: Modifier = Modifier,
+    isCurrentPage: Boolean = true,
 ) {
     if (query.isBlank()) {
         if (uiState.isAppsCategoryEnabled && uiState.zeroStateApps.isNotEmpty()) {
@@ -1104,11 +1129,19 @@ private fun AppsCategoryPage(
                 }
             }
         } else {
-            EmptyCategoryState(message = "No recent apps", modifier = modifier)
+            EmptyCategoryState(
+                message = "No recent apps",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_apps",
+                modifier = modifier,
+            )
         }
     } else {
         if (uiState.searchResults.isEmpty()) {
-            EmptyCategoryState(message = "No matches for \"$query\"", modifier = modifier)
+            EmptyCategoryState(
+                message = "No matches for \"$query\"",
+                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_apps",
+                modifier = modifier,
+            )
         } else {
             val topApp = uiState.topApp
             val remainingApps = uiState.remainingApps
@@ -1123,7 +1156,7 @@ private fun AppsCategoryPage(
                 userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag("results_list")
+                        .testTag(if (isCurrentPage) "results_list" else "results_list_apps")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
@@ -1138,7 +1171,7 @@ private fun AppsCategoryPage(
                 }
                 items(
                     items = chunkedApps,
-                    key = { pair -> pair.joinToString { it.packageName } },
+                    key = { pair -> pair.joinToString { "${it.packageName}/${it.className}" } },
                 ) { pair ->
                     if (pair.size == 1) {
                         CompactAppPill(
@@ -1175,10 +1208,12 @@ private fun SettingsCategoryPage(
     uiState: OverlayUiState,
     onSettingClick: (SettingItem) -> Unit,
     modifier: Modifier = Modifier,
+    isCurrentPage: Boolean = true,
 ) {
     if (uiState.settingResults.isEmpty()) {
         EmptyCategoryState(
             message = if (query.isNotBlank()) "No matches for \"$query\"" else "No settings found",
+            emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_settings",
             modifier = modifier,
         )
     } else {
@@ -1194,7 +1229,7 @@ private fun SettingsCategoryPage(
             userScrollEnabled = canScroll,
             modifier =
                 modifier
-                    .testTag("results_list")
+                    .testTag(if (isCurrentPage) "results_list" else "results_list_settings")
                     .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
@@ -1227,10 +1262,12 @@ private fun ContactsCategoryPage(
     onContactCall: (ContactItem) -> Unit,
     onContactSms: (ContactItem) -> Unit,
     modifier: Modifier = Modifier,
+    isCurrentPage: Boolean = true,
 ) {
     if (uiState.contactResults.isEmpty()) {
         EmptyCategoryState(
             message = if (query.isNotBlank()) "No matches for \"$query\"" else "No contacts found",
+            emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_contacts",
             modifier = modifier,
         )
     } else {
@@ -1246,7 +1283,7 @@ private fun ContactsCategoryPage(
             userScrollEnabled = canScroll,
             modifier =
                 modifier
-                    .testTag("results_list")
+                    .testTag(if (isCurrentPage) "results_list" else "results_list_contacts")
                     .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
@@ -1283,6 +1320,7 @@ private fun FilesCategoryPage(
     onFileClick: (FileItem) -> Unit,
     onLoadMoreFilesClicked: () -> Unit,
     modifier: Modifier = Modifier,
+    isCurrentPage: Boolean = true,
 ) {
     if (uiState.fileResults.isEmpty()) {
         EmptyCategoryState(
@@ -1290,6 +1328,7 @@ private fun FilesCategoryPage(
             showDeepSearch = uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles && query.isNotBlank(),
             isSearchingMoreFiles = uiState.isSearchingMoreFiles,
             onDeepSearchClick = onLoadMoreFilesClicked,
+            emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_files",
             modifier = modifier,
         )
     } else {
@@ -1305,7 +1344,7 @@ private fun FilesCategoryPage(
             userScrollEnabled = canScroll,
             modifier =
                 modifier
-                    .testTag("results_list")
+                    .testTag(if (isCurrentPage) "results_list" else "results_list_files")
                     .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
@@ -1347,6 +1386,7 @@ private fun EmptyCategoryState(
     showDeepSearch: Boolean = false,
     isSearchingMoreFiles: Boolean = false,
     onDeepSearchClick: () -> Unit = {},
+    emptyTag: String = "empty_state_text",
 ) {
     Column(
         modifier =
@@ -1370,7 +1410,7 @@ private fun EmptyCategoryState(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 ),
-            modifier = Modifier.testTag("empty_state_text"),
+            modifier = Modifier.testTag(emptyTag),
         )
         if (showDeepSearch) {
             DeepFileSearchButton(

@@ -113,8 +113,16 @@ data class OverlayUiState(
             SearchCategory.FILES to fileResults.size,
         )
 
+    val enabledCategories: List<SearchCategory> =
+        buildList {
+            if (isAppsCategoryEnabled) add(SearchCategory.APPS)
+            if (isSettingsCategoryEnabled) add(SearchCategory.SETTINGS)
+            if (isContactsCategoryEnabled) add(SearchCategory.CONTACTS)
+            if (isFilesCategoryEnabled) add(SearchCategory.FILES)
+        }.ifEmpty { listOf(SearchCategory.APPS) }
+
     val selectedPageIndex: Int =
-        SearchCategory.entries.indexOf(selectedCategory).coerceAtLeast(0)
+        enabledCategories.indexOf(selectedCategory).coerceAtLeast(0)
 
     fun matchCountFor(category: SearchCategory): Int = categoryCounts[category] ?: 0
 }
