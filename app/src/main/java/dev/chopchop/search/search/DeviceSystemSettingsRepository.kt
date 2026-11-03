@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class DeviceSystemSettingsRepository(
     private val context: Context,
-    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val intentValidator: (SettingItem) -> Boolean = { item ->
         runCatching {
             val intent = item.createIntent()
@@ -218,11 +218,9 @@ class DeviceSystemSettingsRepository(
                 val key = "${item.packageName}/${item.className}"
                 val titleKey = item.title.lowercase()
                 if (!seenKeys.contains(key) && !seenTitles.contains(titleKey)) {
-                    if (intentValidator(item)) {
-                        result.add(item)
-                        seenTitles.add(titleKey)
-                        seenKeys.add(key)
-                    }
+                    result.add(item)
+                    seenTitles.add(titleKey)
+                    seenKeys.add(key)
                 }
             }
 

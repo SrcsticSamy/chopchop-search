@@ -64,8 +64,9 @@ import dev.chopchop.search.theme.NothingRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,8 +82,6 @@ fun DiagnosticsSheet(
     val entries by DiagnosticsLogger.entries.collectAsState()
     val isServiceRunning by ChopChopMotionService.isRunning.collectAsState()
     val isSensorListening by ChopChopMotionService.sensorListenersActiveFlow.collectAsState()
-
-    var uptimeMillis by remember { mutableLongStateOf(ChopChopMotionService.serviceUptimeMillis) }
 
     val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     val keyguardManager = remember(context) { context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
@@ -106,7 +105,6 @@ fun DiagnosticsSheet(
 
     LaunchedEffect(isServiceRunning) {
         while (isActive) {
-            uptimeMillis = ChopChopMotionService.serviceUptimeMillis
             isInteractive = powerManager?.isInteractive == true
             isKeyguardLocked = keyguardManager?.isKeyguardLocked == true
             canDrawOverlays = Settings.canDrawOverlays(context)
@@ -156,7 +154,6 @@ fun DiagnosticsSheet(
                 item {
                     LiveStatusCards(
                         isServiceRunning = isServiceRunning,
-                        uptimeMillis = uptimeMillis,
                         isSensorListening = isSensorListening,
                         hasAccelerometer = hasAccelerometer,
                         hasGyroscope = hasGyroscope,
@@ -291,7 +288,6 @@ private fun DiagnosticsHeader(
 @Composable
 private fun LiveStatusCards(
     isServiceRunning: Boolean,
-    uptimeMillis: Long,
     isSensorListening: Boolean,
     hasAccelerometer: Boolean,
     hasGyroscope: Boolean,
@@ -311,7 +307,6 @@ private fun LiveStatusCards(
         ) {
             ServiceStatusCard(
                 isServiceRunning = isServiceRunning,
-                uptimeMillis = uptimeMillis,
                 modifier = Modifier.weight(1f),
             )
             SensorStatusCard(
@@ -342,9 +337,17 @@ private fun LiveStatusCards(
 @Composable
 private fun ServiceStatusCard(
     isServiceRunning: Boolean,
-    uptimeMillis: Long,
     modifier: Modifier = Modifier,
 ) {
+    var uptimeMillis by remember { mutableLongStateOf(ChopChopMotionService.serviceUptimeMillis) }
+
+    LaunchedEffect(isServiceRunning) {
+        while (isActive) {
+            uptimeMillis = ChopChopMotionService.serviceUptimeMillis
+            delay(1000L)
+        }
+    }
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -722,6 +725,8 @@ private fun LogEntryRow(
     entry: DiagnosticsEntry,
     modifier: Modifier = Modifier,
 ) {
+    val formattedTime = remember(entry.timestampMs) { formatLogTime(entry.timestampMs) }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -794,7 +799,7 @@ private fun LogEntryRow(
                 }
 
                 Text(
-                    text = formatLogTime(entry.timestampMs),
+                    text = formattedTime,
                     style =
                         MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
@@ -859,6 +864,17 @@ private fun EmptyLogState(modifier: Modifier = Modifier) {
     }
 }
 
+private val SEARCH_GLYPH_PATTERN =
+    arrayOf(
+        intArrayOf(0, 1, 1, 1, 0, 0, 0),
+        intArrayOf(1, 0, 0, 0, 1, 0, 0),
+        intArrayOf(1, 0, 0, 0, 1, 0, 0),
+        intArrayOf(0, 1, 1, 1, 0, 0, 0),
+        intArrayOf(0, 0, 0, 0, 1, 0, 0),
+        intArrayOf(0, 0, 0, 0, 0, 1, 0),
+        intArrayOf(0, 0, 0, 0, 0, 0, 1),
+    )
+
 @Composable
 private fun DotMatrixSearchGlyph(
     modifier: Modifier = Modifier,
@@ -872,20 +888,9 @@ private fun DotMatrixSearchGlyph(
         val colSpacing = (size.width - 2 * dotRadius) / (cols - 1)
         val rowSpacing = (size.height - 2 * dotRadius) / (rows - 1)
 
-        val pattern =
-            arrayOf(
-                intArrayOf(0, 1, 1, 1, 0, 0, 0),
-                intArrayOf(1, 0, 0, 0, 1, 0, 0),
-                intArrayOf(1, 0, 0, 0, 1, 0, 0),
-                intArrayOf(0, 1, 1, 1, 0, 0, 0),
-                intArrayOf(0, 0, 0, 0, 1, 0, 0),
-                intArrayOf(0, 0, 0, 0, 0, 1, 0),
-                intArrayOf(0, 0, 0, 0, 0, 0, 1),
-            )
-
         for (r in 0 until rows) {
             for (c in 0 until cols) {
-                val isActive = pattern[r][c] == 1
+                val isActive = SEARCH_GLYPH_PATTERN[r][c] == 1
                 val color = if (isActive) activeColor else inactiveColor.copy(alpha = 0.35f)
                 drawCircle(
                     color = color,
@@ -909,4 +914,7 @@ private fun formatUptime(uptimeMillis: Long): String {
     }
 }
 
-private fun formatLogTime(timestampMs: Long): String = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(timestampMs))
+private val logTimeFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.US).withZone(ZoneId.systemDefault())
+
+private fun formatLogTime(timestampMs: Long): String = logTimeFormatter.format(Instant.ofEpochMilli(timestampMs))

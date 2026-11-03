@@ -1,6 +1,9 @@
 package dev.chopchop.search.gesture
 
+import java.io.BufferedWriter
 import java.io.File
+import java.io.StringWriter
+import java.io.Writer
 import java.util.Locale
 
 data class SensorTraceSample(
@@ -41,6 +44,17 @@ class SensorTraceRecorder {
     fun stopRecording(): List<SensorTraceSample> {
         isRecording = false
         return samples.toList()
+    }
+
+    @Synchronized
+    fun clear() {
+        samples.clear()
+        lastAccelX = 0f
+        lastAccelY = 0f
+        lastAccelZ = 0f
+        lastGyroX = 0f
+        lastGyroY = 0f
+        lastGyroZ = 0f
     }
 
     @Synchronized
@@ -100,30 +114,40 @@ class SensorTraceRecorder {
 
     @Synchronized
     fun toCsvString(): String {
-        val sb = StringBuilder()
-        sb.append(CSV_HEADER).append('\n')
-        for (sample in samples) {
-            sb
-                .append(
-                    String.format(
-                        Locale.US,
-                        "%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f",
-                        sample.timestampNs,
-                        sample.accelX,
-                        sample.accelY,
-                        sample.accelZ,
-                        sample.gyroX,
-                        sample.gyroY,
-                        sample.gyroZ,
-                    ),
-                ).append('\n')
-        }
-        return sb.toString()
+        val sw = StringWriter()
+        writeTo(sw)
+        return sw.toString()
     }
 
+    @Synchronized
     fun writeToFile(file: File): File {
-        file.writeText(toCsvString())
+        file.bufferedWriter().use { writer ->
+            writeTo(writer)
+        }
         return file
+    }
+
+    @Synchronized
+    fun writeTo(writer: Writer) {
+        val bw = (writer as? BufferedWriter) ?: BufferedWriter(writer)
+        bw.write(CSV_HEADER)
+        bw.write("\n")
+        for (sample in samples) {
+            bw.write(
+                String.format(
+                    Locale.US,
+                    "%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+                    sample.timestampNs,
+                    sample.accelX,
+                    sample.accelY,
+                    sample.accelZ,
+                    sample.gyroX,
+                    sample.gyroY,
+                    sample.gyroZ,
+                ),
+            )
+        }
+        bw.flush()
     }
 
     companion object {

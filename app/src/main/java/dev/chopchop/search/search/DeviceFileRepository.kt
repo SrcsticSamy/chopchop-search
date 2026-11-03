@@ -1,15 +1,17 @@
 package dev.chopchop.search.search
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -45,11 +47,15 @@ class DeviceFileRepository(
     @Volatile
     private var lastAccessGranted: Boolean = false
     private var contentObserver: ContentObserver? = null
+    private var observerThread: HandlerThread? = null
 
     init {
         runCatching {
+            val thread = HandlerThread("device-file-observer").apply { start() }
+            observerThread = thread
+            val handler = Handler(thread.looper)
             val observer =
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
                         isDirty.set(true)
                     }
@@ -124,13 +130,20 @@ class DeviceFileRepository(
                 val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
                 val externalUri = MediaStore.Files.getContentUri("external")
 
+                val queryArgs =
+                    Bundle().apply {
+                        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+                        putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
+                        putInt(ContentResolver.QUERY_ARG_LIMIT, 250)
+                    }
+
                 context.contentResolver
                     .query(
                         externalUri,
                         projection,
-                        selection,
-                        selectionArgs,
-                        sortOrder,
+                        queryArgs,
+                        null,
                     )?.use { cursor ->
                         val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
                         val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
@@ -222,13 +235,19 @@ class DeviceFileRepository(
             val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
             val externalUri = MediaStore.Files.getContentUri("external")
 
+            val queryArgs =
+                Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
+                    putInt(ContentResolver.QUERY_ARG_LIMIT, 800)
+                }
+
             context.contentResolver
                 .query(
                     externalUri,
                     projection,
-                    selection,
+                    queryArgs,
                     null,
-                    sortOrder,
                 )?.use { cursor ->
                     val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
                     val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
@@ -370,6 +389,10 @@ class DeviceFileRepository(
                 context.contentResolver.unregisterContentObserver(observer)
             }
             contentObserver = null
+        }
+        observerThread?.let { thread ->
+            runCatching { thread.quitSafely() }
+            observerThread = null
         }
     }
 

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class SensorTraceRecorderTest {
     @Test
@@ -134,5 +135,41 @@ class SensorTraceRecorderTest {
         recorder.onAccelSample(4f, 5f, 6f, 200L)
         recorder.onGyroSample(1f, 1f, 1f, 300L)
         assertEquals(1, recorder.sampleCount())
+    }
+
+    @Test
+    fun clear_removesAllRecordedSamples() {
+        val recorder = SensorTraceRecorder()
+        recorder.startRecording()
+        recorder.onAccelSample(1f, 2f, 3f, 100L)
+        assertEquals(1, recorder.sampleCount())
+
+        recorder.clear()
+        assertEquals(0, recorder.sampleCount())
+        assertEquals(listOf(SensorTraceRecorder.CSV_HEADER), recorder.toCsvString().lines().filter { it.isNotBlank() })
+    }
+
+    @Test
+    fun writeToFile_streamsValidCsv() {
+        val recorder = SensorTraceRecorder()
+        recorder.startRecording()
+        recorder.onAccelSample(1.5f, 2.5f, 3.5f, 100_000_000L)
+        recorder.onGyroSample(0.1f, 0.2f, 0.3f, 120_000_000L)
+
+        val tempFile = File.createTempFile("sensor_trace_test", ".csv")
+        try {
+            recorder.writeToFile(tempFile)
+            val parsed = SensorTraceRecorder.parseCsv(tempFile.readText())
+            assertEquals(2, parsed.size)
+            assertEquals(100_000_000L, parsed[0].timestampNs)
+            assertEquals(1.5f, parsed[0].accelX, 0.0001f)
+            assertEquals(2.5f, parsed[0].accelY, 0.0001f)
+            assertEquals(3.5f, parsed[0].accelZ, 0.0001f)
+            assertEquals(0.1f, parsed[1].gyroX, 0.0001f)
+            assertEquals(0.2f, parsed[1].gyroY, 0.0001f)
+            assertEquals(0.3f, parsed[1].gyroZ, 0.0001f)
+        } finally {
+            tempFile.delete()
+        }
     }
 }

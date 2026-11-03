@@ -93,6 +93,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -187,34 +188,55 @@ fun OverlayScreen(
         }
     }
 
-    val handleQueryChange: (String) -> Unit = { query ->
-        onQueryChanged(query)
-        onQueryChange?.invoke(query)
-    }
-    val handleAppClick: (AppItem) -> Unit = { app ->
-        onAppClicked(app)
-        onAppClick?.invoke(app)
-    }
-    val handleContactCall: (ContactItem) -> Unit = { contact ->
-        onContactDialClicked(contact)
-        onContactCall?.invoke(contact)
-        onContactClick?.invoke(contact)
-    }
-    val handleContactSms: (ContactItem) -> Unit = { contact ->
-        onContactMessageClicked(contact)
-        onContactSms?.invoke(contact)
-    }
-    val handleFileClick: (FileItem) -> Unit = { file ->
-        onFileClicked(file)
-        onFileClick?.invoke(file)
-    }
-    val handleSettingClick: (SettingItem) -> Unit = { setting ->
-        onSettingClicked(setting)
-        onSettingClick?.invoke(setting)
-    }
-    val handleCategorySelected: (SearchCategory) -> Unit = { category ->
-        onCategorySelected(category)
-    }
+    val handleQueryChange: (String) -> Unit =
+        remember(onQueryChanged, onQueryChange) {
+            { query ->
+                onQueryChanged(query)
+                onQueryChange?.invoke(query)
+            }
+        }
+    val handleAppClick: (AppItem) -> Unit =
+        remember(onAppClicked, onAppClick) {
+            { app ->
+                onAppClicked(app)
+                onAppClick?.invoke(app)
+            }
+        }
+    val handleContactCall: (ContactItem) -> Unit =
+        remember(onContactDialClicked, onContactCall, onContactClick) {
+            { contact ->
+                onContactDialClicked(contact)
+                onContactCall?.invoke(contact)
+                onContactClick?.invoke(contact)
+            }
+        }
+    val handleContactSms: (ContactItem) -> Unit =
+        remember(onContactMessageClicked, onContactSms) {
+            { contact ->
+                onContactMessageClicked(contact)
+                onContactSms?.invoke(contact)
+            }
+        }
+    val handleFileClick: (FileItem) -> Unit =
+        remember(onFileClicked, onFileClick) {
+            { file ->
+                onFileClicked(file)
+                onFileClick?.invoke(file)
+            }
+        }
+    val handleSettingClick: (SettingItem) -> Unit =
+        remember(onSettingClicked, onSettingClick) {
+            { setting ->
+                onSettingClicked(setting)
+                onSettingClick?.invoke(setting)
+            }
+        }
+    val handleCategorySelected: (SearchCategory) -> Unit =
+        remember(onCategorySelected) {
+            { category ->
+                onCategorySelected(category)
+            }
+        }
 
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
     LaunchedEffect(uiState.query) {
@@ -318,12 +340,15 @@ fun OverlayScreen(
         }
     }
 
-    val triggerDismiss: () -> Unit = {
-        if (!isDismissing) {
-            isDismissing = true
-            keyboardController?.hide()
+    val triggerDismiss: () -> Unit =
+        remember(keyboardController) {
+            {
+                if (!isDismissing) {
+                    isDismissing = true
+                    keyboardController?.hide()
+                }
+            }
         }
-    }
 
     BackHandler(enabled = !isDismissing) {
         triggerDismiss()
@@ -333,7 +358,7 @@ fun OverlayScreen(
         modifier =
             modifier
                 .fillMaxSize()
-                .alpha(dismissAlpha)
+                .graphicsLayer { alpha = dismissAlpha }
                 .testTag("overlay_scrim")
                 .clickable(
                     interactionSource = scrimInteractionSource,
@@ -502,33 +527,51 @@ fun OverlayScreen(
                         SearchCategory.APPS ->
                             AppsCategoryPage(
                                 query = localQuery,
-                                uiState = uiState,
+                                searchResults = uiState.searchResults,
+                                topApp = uiState.topApp,
+                                remainingApps = uiState.remainingApps,
+                                zeroStateApps = uiState.zeroStateApps,
+                                isAppsCategoryEnabled = uiState.isAppsCategoryEnabled,
                                 isNarrowScreen = isNarrowScreen,
                                 onAppClick = handleAppClick,
-                                isCurrentPage = pageIndex == pagerState.currentPage,
+                                isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.SETTINGS ->
                             SettingsCategoryPage(
                                 query = localQuery,
-                                uiState = uiState,
+                                settingResults = uiState.settingResults,
+                                topSetting = uiState.topSetting,
+                                remainingSettings = uiState.remainingSettings,
+                                zeroStateSettings = uiState.zeroStateSettings,
+                                isSettingsCategoryEnabled = uiState.isSettingsCategoryEnabled,
                                 onSettingClick = handleSettingClick,
-                                isCurrentPage = pageIndex == pagerState.currentPage,
+                                isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.CONTACTS ->
                             ContactsCategoryPage(
                                 query = localQuery,
-                                uiState = uiState,
+                                contactResults = uiState.contactResults,
+                                topContact = uiState.topContact,
+                                remainingContacts = uiState.remainingContacts,
+                                zeroStateContacts = uiState.zeroStateContacts,
+                                isContactsCategoryEnabled = uiState.isContactsCategoryEnabled,
                                 onContactCall = handleContactCall,
                                 onContactSms = handleContactSms,
-                                isCurrentPage = pageIndex == pagerState.currentPage,
+                                isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.FILES ->
                             FilesCategoryPage(
                                 query = localQuery,
-                                uiState = uiState,
+                                fileResults = uiState.fileResults,
+                                topFile = uiState.topFile,
+                                remainingFiles = uiState.remainingFiles,
+                                zeroStateFiles = uiState.zeroStateFiles,
+                                isFilesCategoryEnabled = uiState.isFilesCategoryEnabled,
+                                hasSearchedMoreFiles = uiState.hasSearchedMoreFiles,
+                                isSearchingMoreFiles = uiState.isSearchingMoreFiles,
                                 onFileClick = handleFileClick,
                                 onLoadMoreFilesClicked = onLoadMoreFilesClicked,
-                                isCurrentPage = pageIndex == pagerState.currentPage,
+                                isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         null -> Unit
                     }
@@ -537,10 +580,10 @@ fun OverlayScreen(
                 // Bottom: Nothing OS Bento Category Pill Tab Bar
                 BentoCategoryTabBar(
                     categories = categories,
-                    currentPage = pagerState.currentPage,
+                    currentPage = { pagerState.currentPage },
                     matchCounts = uiState.categoryCounts,
                     isQueryEmpty = localQuery.isBlank(),
-                    isScrollInProgress = pagerState.isScrollInProgress,
+                    isScrollInProgress = { pagerState.isScrollInProgress },
                     onCategorySelected = { index ->
                         userManuallySelected = true
                         coroutineScope.launch {
@@ -1120,14 +1163,19 @@ private fun TopFileHeroCard(
 @Composable
 private fun AppsCategoryPage(
     query: String,
-    uiState: OverlayUiState,
+    searchResults: List<AppItem>,
+    topApp: AppItem?,
+    remainingApps: List<AppItem>,
+    zeroStateApps: List<AppItem>,
+    isAppsCategoryEnabled: Boolean,
     isNarrowScreen: Boolean,
     onAppClick: (AppItem) -> Unit,
     modifier: Modifier = Modifier,
-    isCurrentPage: Boolean = true,
+    isCurrentPage: () -> Boolean = { true },
 ) {
+    val isCurrent by remember(isCurrentPage) { derivedStateOf(isCurrentPage) }
     if (query.isBlank()) {
-        if (uiState.isAppsCategoryEnabled && uiState.zeroStateApps.isNotEmpty()) {
+        if (isAppsCategoryEnabled && zeroStateApps.isNotEmpty()) {
             Column(
                 modifier = modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1152,7 +1200,7 @@ private fun AppsCategoryPage(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    uiState.zeroStateApps.take(4).forEach { app ->
+                    zeroStateApps.take(4).forEach { app ->
                         ZeroStateAppItem(
                             app = app,
                             onClick = { onAppClick(app) },
@@ -1164,38 +1212,35 @@ private fun AppsCategoryPage(
         } else {
             EmptyCategoryState(
                 message = "No recent apps",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_apps",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_apps",
                 modifier = modifier,
             )
         }
     } else {
-        if (uiState.searchResults.isEmpty()) {
+        if (searchResults.isEmpty()) {
             EmptyCategoryState(
                 message = "No matches for \"$query\"",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_apps",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_apps",
                 modifier = modifier,
             )
         } else {
-            val topApp = uiState.topApp
-            val remainingApps = uiState.remainingApps
-            val chunkedApps = remainingApps.chunked(if (isNarrowScreen) 1 else 2)
+            val chunkedApps =
+                remember(remainingApps, isNarrowScreen) {
+                    remainingApps.chunked(if (isNarrowScreen) 1 else 2)
+                }
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_apps")
+                        .testTag(if (isCurrent) "results_list" else "results_list_apps")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 if (topApp != null) {
-                    item(key = "top_app_hero") {
+                    item(key = "top_app_hero", contentType = "top_app_hero") {
                         TopAppHeroCard(
                             app = topApp,
                             onClick = { onAppClick(topApp) },
@@ -1204,7 +1249,14 @@ private fun AppsCategoryPage(
                 }
                 items(
                     items = chunkedApps,
-                    key = { pair -> pair.joinToString { "${it.packageName}/${it.className}" } },
+                    key = { pair ->
+                        if (pair.size == 1) {
+                            "${pair[0].packageName}/${pair[0].className}"
+                        } else {
+                            "${pair[0].packageName}/${pair[0].className}, ${pair[1].packageName}/${pair[1].className}"
+                        }
+                    },
+                    contentType = { "app_row" },
                 ) { pair ->
                     if (pair.size == 1) {
                         CompactAppPill(
@@ -1238,29 +1290,30 @@ private fun AppsCategoryPage(
 @Composable
 private fun SettingsCategoryPage(
     query: String,
-    uiState: OverlayUiState,
+    settingResults: List<SettingItem>,
+    topSetting: SettingItem?,
+    remainingSettings: List<SettingItem>,
+    zeroStateSettings: List<SettingItem>,
+    isSettingsCategoryEnabled: Boolean,
     onSettingClick: (SettingItem) -> Unit,
     modifier: Modifier = Modifier,
-    isCurrentPage: Boolean = true,
+    isCurrentPage: () -> Boolean = { true },
 ) {
+    val isCurrent by remember(isCurrentPage) { derivedStateOf(isCurrentPage) }
     if (query.isBlank()) {
-        if (uiState.isSettingsCategoryEnabled && uiState.zeroStateSettings.isNotEmpty()) {
+        if (isSettingsCategoryEnabled && zeroStateSettings.isNotEmpty()) {
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_settings")
+                        .testTag(if (isCurrent) "results_list" else "results_list_settings")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                item(key = "zero_settings_header") {
+                item(key = "zero_settings_header", contentType = "header") {
                     Text(
                         text = "Quick Settings",
                         style =
@@ -1274,8 +1327,9 @@ private fun SettingsCategoryPage(
                     )
                 }
                 items(
-                    items = uiState.zeroStateSettings.take(4),
+                    items = zeroStateSettings.take(4),
                     key = { "zero_setting_${it.id}" },
+                    contentType = { "setting_row" },
                 ) { setting ->
                     SettingRow(
                         setting = setting,
@@ -1286,37 +1340,31 @@ private fun SettingsCategoryPage(
         } else {
             EmptyCategoryState(
                 message = "Search system settings",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_settings",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_settings",
                 modifier = modifier,
             )
         }
     } else {
-        if (uiState.settingResults.isEmpty()) {
+        if (settingResults.isEmpty()) {
             EmptyCategoryState(
                 message = "No matches for \"$query\"",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_settings",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_settings",
                 modifier = modifier,
             )
         } else {
-            val topSetting = uiState.topSetting
-            val remainingSettings = uiState.remainingSettings
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_settings")
+                        .testTag(if (isCurrent) "results_list" else "results_list_settings")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 if (topSetting != null) {
-                    item(key = "top_setting_hero") {
+                    item(key = "top_setting_hero", contentType = "top_setting_hero") {
                         TopSettingHeroCard(
                             setting = topSetting,
                             onClick = { onSettingClick(topSetting) },
@@ -1326,6 +1374,7 @@ private fun SettingsCategoryPage(
                 items(
                     items = remainingSettings,
                     key = { "setting_${it.id}" },
+                    contentType = { "setting_row" },
                 ) { setting ->
                     SettingRow(
                         setting = setting,
@@ -1340,30 +1389,31 @@ private fun SettingsCategoryPage(
 @Composable
 private fun ContactsCategoryPage(
     query: String,
-    uiState: OverlayUiState,
+    contactResults: List<ContactItem>,
+    topContact: ContactItem?,
+    remainingContacts: List<ContactItem>,
+    zeroStateContacts: List<ContactItem>,
+    isContactsCategoryEnabled: Boolean,
     onContactCall: (ContactItem) -> Unit,
     onContactSms: (ContactItem) -> Unit,
     modifier: Modifier = Modifier,
-    isCurrentPage: Boolean = true,
+    isCurrentPage: () -> Boolean = { true },
 ) {
+    val isCurrent by remember(isCurrentPage) { derivedStateOf(isCurrentPage) }
     if (query.isBlank()) {
-        if (uiState.isContactsCategoryEnabled && uiState.zeroStateContacts.isNotEmpty()) {
+        if (isContactsCategoryEnabled && zeroStateContacts.isNotEmpty()) {
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_contacts")
+                        .testTag(if (isCurrent) "results_list" else "results_list_contacts")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                item(key = "zero_contacts_header") {
+                item(key = "zero_contacts_header", contentType = "header") {
                     Text(
                         text = "Quick Contacts",
                         style =
@@ -1377,8 +1427,9 @@ private fun ContactsCategoryPage(
                     )
                 }
                 items(
-                    items = uiState.zeroStateContacts.take(4),
+                    items = zeroStateContacts.take(4),
                     key = { "zero_contact_${it.id}_${it.phoneNumber}" },
+                    contentType = { "contact_row" },
                 ) { contact ->
                     ContactRow(
                         contact = contact,
@@ -1391,37 +1442,31 @@ private fun ContactsCategoryPage(
         } else {
             EmptyCategoryState(
                 message = "Search contacts",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_contacts",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_contacts",
                 modifier = modifier,
             )
         }
     } else {
-        if (uiState.contactResults.isEmpty()) {
+        if (contactResults.isEmpty()) {
             EmptyCategoryState(
                 message = "No matches for \"$query\"",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_contacts",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_contacts",
                 modifier = modifier,
             )
         } else {
-            val topContact = uiState.topContact
-            val remainingContacts = uiState.remainingContacts
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_contacts")
+                        .testTag(if (isCurrent) "results_list" else "results_list_contacts")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 if (topContact != null) {
-                    item(key = "top_contact_hero") {
+                    item(key = "top_contact_hero", contentType = "top_contact_hero") {
                         TopContactHeroCard(
                             contact = topContact,
                             onClick = { onContactCall(topContact) },
@@ -1433,6 +1478,7 @@ private fun ContactsCategoryPage(
                 items(
                     items = remainingContacts,
                     key = { "contact_${it.id}_${it.phoneNumber}" },
+                    contentType = { "contact_row" },
                 ) { contact ->
                     ContactRow(
                         contact = contact,
@@ -1449,30 +1495,33 @@ private fun ContactsCategoryPage(
 @Composable
 private fun FilesCategoryPage(
     query: String,
-    uiState: OverlayUiState,
+    fileResults: List<FileItem>,
+    topFile: FileItem?,
+    remainingFiles: List<FileItem>,
+    zeroStateFiles: List<FileItem>,
+    isFilesCategoryEnabled: Boolean,
+    hasSearchedMoreFiles: Boolean,
+    isSearchingMoreFiles: Boolean,
     onFileClick: (FileItem) -> Unit,
     onLoadMoreFilesClicked: () -> Unit,
     modifier: Modifier = Modifier,
-    isCurrentPage: Boolean = true,
+    isCurrentPage: () -> Boolean = { true },
 ) {
+    val isCurrent by remember(isCurrentPage) { derivedStateOf(isCurrentPage) }
     if (query.isBlank()) {
-        if (uiState.isFilesCategoryEnabled && uiState.zeroStateFiles.isNotEmpty()) {
+        if (isFilesCategoryEnabled && zeroStateFiles.isNotEmpty()) {
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_files")
+                        .testTag(if (isCurrent) "results_list" else "results_list_files")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                item(key = "zero_files_header") {
+                item(key = "zero_files_header", contentType = "header") {
                     Text(
                         text = "Recent Files",
                         style =
@@ -1486,8 +1535,9 @@ private fun FilesCategoryPage(
                     )
                 }
                 items(
-                    items = uiState.zeroStateFiles.take(4),
+                    items = zeroStateFiles.take(4),
                     key = { "zero_file_${it.id}_${it.path}" },
+                    contentType = { "file_row" },
                 ) { file ->
                     FileRow(
                         file = file,
@@ -1498,40 +1548,34 @@ private fun FilesCategoryPage(
         } else {
             EmptyCategoryState(
                 message = "Search files",
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_files",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_files",
                 modifier = modifier,
             )
         }
     } else {
-        if (uiState.fileResults.isEmpty()) {
+        if (fileResults.isEmpty()) {
             EmptyCategoryState(
                 message = "No matches for \"$query\"",
-                showDeepSearch = uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles && query.isNotBlank(),
-                isSearchingMoreFiles = uiState.isSearchingMoreFiles,
+                showDeepSearch = isFilesCategoryEnabled && !hasSearchedMoreFiles && query.isNotBlank(),
+                isSearchingMoreFiles = isSearchingMoreFiles,
                 onDeepSearchClick = onLoadMoreFilesClicked,
-                emptyTag = if (isCurrentPage) "empty_state_text" else "empty_state_text_files",
+                emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_files",
                 modifier = modifier,
             )
         } else {
-            val topFile = uiState.topFile
-            val remainingFiles = uiState.remainingFiles
             val listState = rememberLazyListState()
-            val canScroll by remember(listState) {
-                derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-            }
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = canScroll,
                 modifier =
                     modifier
-                        .testTag(if (isCurrentPage) "results_list" else "results_list_files")
+                        .testTag(if (isCurrent) "results_list" else "results_list_files")
                         .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 if (topFile != null) {
-                    item(key = "top_file_hero") {
+                    item(key = "top_file_hero", contentType = "top_file_hero") {
                         TopFileHeroCard(
                             file = topFile,
                             onClick = { onFileClick(topFile) },
@@ -1541,16 +1585,17 @@ private fun FilesCategoryPage(
                 items(
                     items = remainingFiles,
                     key = { "file_${it.id}_${it.path}" },
+                    contentType = { "file_row" },
                 ) { file ->
                     FileRow(
                         file = file,
                         onClick = { onFileClick(file) },
                     )
                 }
-                if (uiState.isFilesCategoryEnabled && !uiState.hasSearchedMoreFiles) {
-                    item(key = "deep_file_search") {
+                if (isFilesCategoryEnabled && !hasSearchedMoreFiles) {
+                    item(key = "deep_file_search", contentType = "deep_file_search") {
                         DeepFileSearchButton(
-                            isSearching = uiState.isSearchingMoreFiles,
+                            isSearching = isSearchingMoreFiles,
                             onClick = onLoadMoreFilesClicked,
                             modifier = Modifier.padding(top = 4.dp),
                         )
@@ -1607,18 +1652,20 @@ private fun EmptyCategoryState(
 @Composable
 private fun BentoCategoryTabBar(
     categories: List<SearchCategory>,
-    currentPage: Int,
+    currentPage: () -> Int,
     matchCounts: Map<SearchCategory, Int>,
     isQueryEmpty: Boolean,
-    isScrollInProgress: Boolean = false,
+    isScrollInProgress: () -> Boolean = { false },
     onCategorySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
+    val current = currentPage()
+    val scrolling = isScrollInProgress()
 
-    LaunchedEffect(currentPage, isScrollInProgress) {
-        if (!isScrollInProgress && categories.isNotEmpty() && scrollState.maxValue > 0) {
-            val progress = currentPage.toFloat() / (categories.size - 1).coerceAtLeast(1)
+    LaunchedEffect(current, scrolling) {
+        if (!scrolling && categories.isNotEmpty() && scrollState.maxValue > 0) {
+            val progress = current.toFloat() / (categories.size - 1).coerceAtLeast(1)
             val targetScroll = (scrollState.maxValue * progress).toInt()
             scrollState.animateScrollTo(targetScroll)
         }
@@ -1635,7 +1682,7 @@ private fun BentoCategoryTabBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         categories.forEachIndexed { index, category ->
-            val isSelected = index == currentPage
+            val isSelected = index == current
             val count = matchCounts[category] ?: 0
             val hasResults = count > 0
 

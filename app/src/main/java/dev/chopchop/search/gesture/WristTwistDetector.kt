@@ -2,7 +2,6 @@ package dev.chopchop.search.gesture
 
 import dev.chopchop.search.data.GestureSensitivity
 import kotlin.math.abs
-import kotlin.math.hypot
 
 /**
  * State machine detector for Motorola-style double wrist-twist gestures.
@@ -47,8 +46,10 @@ class WristTwistDetector(
     private var secondPeakTimestampNs = 0L
     private var secondPeakMag = 0f
 
-    private var restStartTimeNs: Long? = null
-    private var lastSampleTimestampNs: Long? = null
+    private var hasRestStartTime = false
+    private var restStartTimeNs = 0L
+    private var hasLastSample = false
+    private var lastSampleTimestampNs = 0L
     private var currentStrokeAngleRad: Float = 0f
 
     val currentState: State
@@ -77,19 +78,20 @@ class WristTwistDetector(
         timestampNs: Long,
     ): Boolean {
         val dtSec =
-            if (lastSampleTimestampNs != null && timestampNs > lastSampleTimestampNs!!) {
-                ((timestampNs - lastSampleTimestampNs!!) / 1_000_000_000f).coerceIn(0.005f, 0.060f)
+            if (hasLastSample && timestampNs > lastSampleTimestampNs) {
+                ((timestampNs - lastSampleTimestampNs) / 1_000_000_000f).coerceIn(0.005f, 0.060f)
             } else {
                 0.020f
             }
         lastSampleTimestampNs = timestampNs
+        hasLastSample = true
 
         val peakThreshold = getPeakThreshold(sensitivity)
         val minTwistAngleRad = getMinTwistAngleRad(sensitivity)
         val returnThreshold = peakThreshold * RETURN_RATIO
 
-        val pitchYawMag = hypot(gyroX.toDouble(), gyroZ.toDouble()).toFloat()
-        val isAxialRollDominant = abs(gyroY) >= pitchYawMag * AXIAL_ROLL_MIN_RATIO
+        val pitchYawSq = gyroX * gyroX + gyroZ * gyroZ
+        val isAxialRollDominant = (gyroY * gyroY) >= pitchYawSq * AXIAL_ROLL_MIN_RATIO_SQ
 
         when (state) {
             State.IDLE -> {
@@ -118,7 +120,8 @@ class WristTwistDetector(
                 } else if (signedGyro <= -returnThreshold && isAxialRollDominant) {
                     if (currentStrokeAngleRad >= minTwistAngleRad) {
                         firstReturnTimestampNs = timestampNs
-                        restStartTimeNs = null
+                        hasRestStartTime = false
+                        restStartTimeNs = 0L
                         state = State.WAIT_FOR_SECOND_TWIST
                     } else {
                         reset()
@@ -134,14 +137,16 @@ class WristTwistDetector(
                 }
 
                 if (abs(gyroY) < STILLNESS_MAX_RAD_S) {
-                    if (restStartTimeNs == null) {
+                    if (!hasRestStartTime) {
+                        hasRestStartTime = true
                         restStartTimeNs = timestampNs
-                    } else if (timestampNs - restStartTimeNs!! > REST_RESET_DURATION_NS) {
+                    } else if (timestampNs - restStartTimeNs > REST_RESET_DURATION_NS) {
                         reset()
                         return false
                     }
                 } else {
-                    restStartTimeNs = null
+                    hasRestStartTime = false
+                    restStartTimeNs = 0L
                 }
 
                 val elapsedFromFirstPeak = timestampNs - firstPeakTimestampNs
@@ -192,12 +197,14 @@ class WristTwistDetector(
         firstReturnTimestampNs = 0L
         secondPeakTimestampNs = 0L
         secondPeakMag = 0f
-        restStartTimeNs = null
+        hasRestStartTime = false
+        restStartTimeNs = 0L
         currentStrokeAngleRad = 0f
     }
 
     companion object {
         const val AXIAL_ROLL_MIN_RATIO = 1.15f
+        const val AXIAL_ROLL_MIN_RATIO_SQ = AXIAL_ROLL_MIN_RATIO * AXIAL_ROLL_MIN_RATIO
         const val RETURN_RATIO = 0.55f
         const val SECOND_TWIST_RATIO = 0.90f
 

@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -35,11 +35,15 @@ class DeviceContactsRepository(
     @Volatile
     private var lastPermissionGranted = false
     private var contentObserver: ContentObserver? = null
+    private var observerThread: HandlerThread? = null
 
     init {
         runCatching {
+            val thread = HandlerThread("device-contacts-observer").apply { start() }
+            observerThread = thread
+            val handler = Handler(thread.looper)
             val observer =
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
                         isDirty.set(true)
                     }
@@ -205,6 +209,10 @@ class DeviceContactsRepository(
                 context.contentResolver.unregisterContentObserver(observer)
             }
             contentObserver = null
+        }
+        observerThread?.let { thread ->
+            runCatching { thread.quitSafely() }
+            observerThread = null
         }
     }
 

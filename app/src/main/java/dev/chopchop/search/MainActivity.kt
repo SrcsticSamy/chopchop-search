@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
@@ -71,16 +71,16 @@ class MainActivity : ComponentActivity() {
         refreshPermissionStatus()
 
         setContent {
-            val uiState by viewModel.uiState.collectAsState()
-            val permissionStatus by permissionStatusFlow.collectAsState()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val permissionStatus by permissionStatusFlow.collectAsStateWithLifecycle()
 
-            val isServiceRunning by ChopChopMotionService.isRunning.collectAsState()
-            val isSensorListening by ChopChopMotionService.sensorListenersActiveFlow.collectAsState()
-            val isPracticeMode by ChopChopMotionService.isPracticeMode.collectAsState()
-            val liveReading by ChopChopMotionService.livePracticeReading.collectAsState()
-            val lastTrigger by ChopChopMotionService.lastPracticeTrigger.collectAsState()
-            val isRecordingCsv by ChopChopMotionService.isRecordingCsv.collectAsState()
-            val recordedSampleCount by ChopChopMotionService.recordedSampleCount.collectAsState()
+            val isServiceRunning by ChopChopMotionService.isRunning.collectAsStateWithLifecycle()
+            val isSensorListening by ChopChopMotionService.sensorListenersActiveFlow.collectAsStateWithLifecycle()
+            val isPracticeMode by ChopChopMotionService.isPracticeMode.collectAsStateWithLifecycle()
+            val liveReading = ChopChopMotionService.livePracticeReading.collectAsStateWithLifecycle()
+            val lastTrigger by ChopChopMotionService.lastPracticeTrigger.collectAsStateWithLifecycle()
+            val isRecordingCsv by ChopChopMotionService.isRecordingCsv.collectAsStateWithLifecycle()
+            val recordedSampleCount by ChopChopMotionService.recordedSampleCount.collectAsStateWithLifecycle()
 
             val darkTheme =
                 when (uiState.userSettings.themeMode) {
@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
                             },
                             degradationWarnings = permissionStatus.degradationWarnings(),
                             isPracticeMode = isPracticeMode,
-                            livePracticeReading = liveReading,
+                            livePracticeReading = { liveReading.value },
                             lastPracticeTrigger = lastTrigger,
                             onTogglePracticeMode = { enabled ->
                                 ChopChopMotionService.setPracticeMode(enabled)

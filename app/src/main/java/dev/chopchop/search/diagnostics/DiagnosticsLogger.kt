@@ -2,17 +2,20 @@ package dev.chopchop.search.diagnostics
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicLong
 
 enum class LogLevel {
@@ -40,29 +43,95 @@ object DiagnosticsLogger {
     private val _entries = MutableStateFlow<List<DiagnosticsEntry>>(emptyList())
     val entries: StateFlow<List<DiagnosticsEntry>> = _entries.asStateFlow()
 
+    private val memoryBuffer = ArrayDeque<DiagnosticsEntry>(MAX_BUFFER_SIZE)
+
     private val idCounter = AtomicLong(0L)
     private var logFile: File? = null
+    private var isInitialized = false
     private val diskLock = Any()
+    private val consumerLock = Any()
+
+    private var diskLineCount: Int = 0
+    private var diskByteCount: Long = 0L
+
+    private sealed interface DiskCommand {
+        data class Init(
+            val file: File,
+        ) : DiskCommand
+
+        data class Write(
+            val file: File,
+            val entry: DiagnosticsEntry,
+        ) : DiskCommand
+
+        data class Flush(
+            val ack: CompletableDeferred<Unit>,
+        ) : DiskCommand
+    }
+
+    private var writeChannel = Channel<DiskCommand>(Channel.UNLIMITED)
+    private var consumerJob: Job? = null
 
     @VisibleForTesting
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
         set(value) {
             field = value
+            stopConsumer()
             ioScope = CoroutineScope(SupervisorJob() + value)
         }
 
     private var ioScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
-    @Volatile
-    private var lastDiskJob: Job? = null
+    private fun ensureConsumerStarted() {
+        synchronized(consumerLock) {
+            if (consumerJob == null || consumerJob?.isActive != true) {
+                consumerJob =
+                    ioScope.launch {
+                        for (command in writeChannel) {
+                            try {
+                                when (command) {
+                                    is DiskCommand.Init -> loadFromDisk(command.file)
+                                    is DiskCommand.Write -> appendEntryToDisk(command.file, command.entry)
+                                    is DiskCommand.Flush -> command.ack.complete(Unit)
+                                }
+                            } catch (ignored: Throwable) {
+                                if (command is DiskCommand.Flush) {
+                                    command.ack.complete(Unit)
+                                }
+                            }
+                        }
+                    }
+            }
+        }
+    }
 
-    @Synchronized
+    private fun stopConsumer() {
+        synchronized(consumerLock) {
+            consumerJob?.cancel()
+            consumerJob = null
+            writeChannel.close()
+            writeChannel = Channel(Channel.UNLIMITED)
+        }
+    }
+
+    private fun sendDiskCommand(command: DiskCommand) {
+        ensureConsumerStarted()
+        val result = writeChannel.trySend(command)
+        if (result.isFailure && command is DiskCommand.Flush) {
+            command.ack.complete(Unit)
+        }
+    }
+
     fun init(context: Context) {
         val file = getLogFile(context)
-        logFile = file
-        if (file.exists()) {
-            loadFromDisk(file)
+        synchronized(this) {
+            if (logFile == file && isInitialized) {
+                return
+            }
+            logFile = file
+            isInitialized = true
         }
+        sendDiskCommand(DiskCommand.Init(file))
     }
 
     fun getLogFile(context: Context): File = File(context.cacheDir, LOG_FILE_NAME)
@@ -73,6 +142,7 @@ object DiagnosticsLogger {
         level: LogLevel = LogLevel.INFO,
     ) {
         val newEntry: DiagnosticsEntry
+        val targetFile: File?
         synchronized(this) {
             val id = idCounter.incrementAndGet()
             val timestamp = System.currentTimeMillis()
@@ -84,24 +154,16 @@ object DiagnosticsLogger {
                     message = message,
                     level = level,
                 )
-            val current = _entries.value
-            val updated =
-                if (current.size >= MAX_BUFFER_SIZE) {
-                    current.drop(current.size - MAX_BUFFER_SIZE + 1) + newEntry
-                } else {
-                    current + newEntry
-                }
-            _entries.value = updated
+            if (memoryBuffer.size >= MAX_BUFFER_SIZE) {
+                memoryBuffer.removeFirst()
+            }
+            memoryBuffer.addLast(newEntry)
+            _entries.value = memoryBuffer.toList()
+            targetFile = logFile
         }
 
-        val targetFile = logFile
         if (targetFile != null) {
-            lastDiskJob =
-                ioScope.launch {
-                    synchronized(diskLock) {
-                        appendEntryToDisk(targetFile, newEntry)
-                    }
-                }
+            sendDiskCommand(DiskCommand.Write(targetFile, newEntry))
         }
     }
 
@@ -130,15 +192,21 @@ object DiagnosticsLogger {
         log(tag, formattedMessage, LogLevel.ERROR)
     }
 
-    @Synchronized
     fun clear(context: Context) {
-        _entries.value = emptyList()
-        idCounter.set(0L)
+        synchronized(this) {
+            memoryBuffer.clear()
+            _entries.value = emptyList()
+            idCounter.set(0L)
+            isInitialized = false
+        }
         val file = getLogFile(context)
+        flush()
         synchronized(diskLock) {
             if (file.exists()) {
                 file.delete()
             }
+            diskLineCount = 0
+            diskByteCount = 0L
         }
     }
 
@@ -160,7 +228,18 @@ object DiagnosticsLogger {
 
     private fun loadFromDisk(file: File) {
         runCatching {
-            val lines = synchronized(diskLock) { file.readLines() }
+            val lines: List<String>
+            synchronized(diskLock) {
+                if (!file.exists()) {
+                    diskLineCount = 0
+                    diskByteCount = 0L
+                    return
+                }
+                lines = file.readLines()
+                diskLineCount = lines.size
+                diskByteCount = file.length()
+            }
+
             val loaded = mutableListOf<DiagnosticsEntry>()
             var nextId = 1L
             for (line in lines) {
@@ -185,14 +264,47 @@ object DiagnosticsLogger {
                     loaded.add(last.copy(message = "${last.message}\n$line"))
                 }
             }
-            val retained =
-                if (loaded.size > MAX_BUFFER_SIZE) {
-                    loaded.takeLast(MAX_BUFFER_SIZE)
+
+            mergeLoadedEntries(loaded)
+        }
+    }
+
+    private fun mergeLoadedEntries(loaded: List<DiagnosticsEntry>) {
+        synchronized(this) {
+            val maxLoadedId = loaded.lastOrNull()?.id ?: 0L
+            val currentEntries = memoryBuffer.toList()
+
+            val combined =
+                if (currentEntries.isEmpty()) {
+                    val retained =
+                        if (loaded.size > MAX_BUFFER_SIZE) {
+                            loaded.takeLast(MAX_BUFFER_SIZE)
+                        } else {
+                            loaded
+                        }
+                    idCounter.set(maxLoadedId)
+                    retained
                 } else {
-                    loaded
+                    var currentId = maxLoadedId
+                    val reindexedCurrent =
+                        currentEntries.map { entry ->
+                            entry.copy(id = ++currentId)
+                        }
+                    idCounter.set(currentId)
+
+                    val availableForLoaded = (MAX_BUFFER_SIZE - reindexedCurrent.size).coerceAtLeast(0)
+                    val retainedLoaded =
+                        if (loaded.size > availableForLoaded) {
+                            loaded.takeLast(availableForLoaded)
+                        } else {
+                            loaded
+                        }
+                    retainedLoaded + reindexedCurrent
                 }
-            _entries.value = retained
-            idCounter.set(loaded.lastOrNull()?.id ?: 0L)
+
+            memoryBuffer.clear()
+            memoryBuffer.addAll(combined)
+            _entries.value = memoryBuffer.toList()
         }
     }
 
@@ -201,33 +313,55 @@ object DiagnosticsLogger {
         entry: DiagnosticsEntry,
     ) {
         runCatching {
-            if (!file.exists()) {
-                file.parentFile?.mkdirs()
-                file.createNewFile()
-            }
+            synchronized(diskLock) {
+                if (!file.exists()) {
+                    file.parentFile?.mkdirs()
+                    file.createNewFile()
+                    diskLineCount = 0
+                    diskByteCount = 0L
+                }
 
-            val lines = file.readLines()
-            if (lines.size >= MAX_DISK_LINES || file.length() >= MAX_DISK_BYTES) {
-                val retained = lines.takeLast(MAX_DISK_LINES / 2)
-                file.writeText(if (retained.isEmpty()) "" else retained.joinToString("\n") + "\n")
-            }
+                if (diskLineCount >= MAX_DISK_LINES || diskByteCount >= MAX_DISK_BYTES) {
+                    val lines = file.readLines()
+                    val retained = lines.takeLast(MAX_DISK_LINES / 2)
+                    file.writeText(if (retained.isEmpty()) "" else retained.joinToString("\n") + "\n")
+                    diskLineCount = retained.size
+                    diskByteCount = file.length()
+                }
 
-            file.appendText(formatEntry(entry) + "\n")
+                val formatted = formatEntry(entry) + "\n"
+                val bytes = formatted.toByteArray(Charsets.UTF_8)
+                FileOutputStream(file, true).use { out ->
+                    out.write(bytes)
+                }
+                diskLineCount += formatted.count { it == '\n' }
+                diskByteCount += bytes.size
+            }
         }
     }
 
     @VisibleForTesting
     internal fun flush() {
+        val ack = CompletableDeferred<Unit>()
+        sendDiskCommand(DiskCommand.Flush(ack))
         runBlocking {
-            lastDiskJob?.join()
+            ack.await()
         }
     }
 
     @VisibleForTesting
     internal fun resetForTesting() {
-        _entries.value = emptyList()
-        idCounter.set(0L)
-        logFile = null
-        lastDiskJob = null
+        stopConsumer()
+        synchronized(this) {
+            memoryBuffer.clear()
+            _entries.value = emptyList()
+            idCounter.set(0L)
+            logFile = null
+            isInitialized = false
+        }
+        synchronized(diskLock) {
+            diskLineCount = 0
+            diskByteCount = 0L
+        }
     }
 }

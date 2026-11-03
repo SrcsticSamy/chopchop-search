@@ -140,4 +140,50 @@ class DiagnosticsLoggerTest {
         assertTrue(lines.size in 100..200)
         assertTrue(lines.last().contains("Rolling line 250"))
     }
+
+    @Test
+    fun entriesLoggedBeforeInitCompletes_areMergedCorrectly() {
+        // Pre-populate disk file with 2 entries
+        DiagnosticsLogger.init(mockContext)
+        DiagnosticsLogger.info("DiskTag", "Disk Line 1")
+        DiagnosticsLogger.info("DiskTag", "Disk Line 2")
+        DiagnosticsLogger.flush()
+
+        // Reset in-memory state, leaving file on disk
+        DiagnosticsLogger.resetForTesting()
+        DiagnosticsLogger.ioDispatcher = Dispatchers.Unconfined
+
+        // Log in memory before re-init
+        DiagnosticsLogger.info("MemTag", "Mem Line 1")
+        assertEquals(1, DiagnosticsLogger.entries.value.size)
+
+        // Now init: loaded disk entries should merge ahead of Mem Line 1
+        DiagnosticsLogger.init(mockContext)
+        DiagnosticsLogger.flush()
+
+        val merged = DiagnosticsLogger.entries.value
+        assertEquals(3, merged.size)
+        assertEquals("Disk Line 1", merged[0].message)
+        assertEquals("Disk Line 2", merged[1].message)
+        assertEquals("Mem Line 1", merged[2].message)
+        assertEquals(1L, merged[0].id)
+        assertEquals(2L, merged[1].id)
+        assertEquals(3L, merged[2].id)
+    }
+
+    @Test
+    fun serializedWrites_preservesOrderAcrossMultipleLogs() {
+        DiagnosticsLogger.init(mockContext)
+        for (i in 1..50) {
+            DiagnosticsLogger.info("Tag", "Item $i")
+        }
+        DiagnosticsLogger.flush()
+
+        val logFile = DiagnosticsLogger.getLogFile(mockContext)
+        val lines = logFile.readLines()
+        assertEquals(50, lines.size)
+        for (i in 1..50) {
+            assertTrue(lines[i - 1].contains("Item $i"))
+        }
+    }
 }

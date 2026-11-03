@@ -53,12 +53,38 @@ class DoubleChopDetector(
     var sensitivity: GestureSensitivity = sensitivity
         set(value) {
             field = value
+            updateTimingWindow(value)
             reset()
         }
+
+    private var minGapNs: Long = 80_000_000L
+    private var maxGapNs: Long = 720_000_000L
+
+    init {
+        updateTimingWindow(sensitivity)
+    }
+
+    private fun updateTimingWindow(sens: GestureSensitivity) {
+        when (sens) {
+            GestureSensitivity.LOW -> {
+                minGapNs = 85_000_000L
+                maxGapNs = 680_000_000L
+            }
+            GestureSensitivity.MEDIUM -> {
+                minGapNs = 80_000_000L
+                maxGapNs = 720_000_000L
+            }
+            GestureSensitivity.HIGH -> {
+                minGapNs = 75_000_000L
+                maxGapNs = 760_000_000L
+            }
+        }
+    }
 
     private var gravityX: Float = 0f
     private var gravityY: Float = 9.81f
     private var gravityZ: Float = 0f
+    private var gravityMag: Float = 9.81f
     private var gravityInitialized: Boolean = false
 
     private var state: State = State.IDLE
@@ -69,12 +95,14 @@ class DoubleChopDetector(
     private var firstPeakTimestampNs: Long = 0L
     private var firstPeakMag: Float = 0f
     private var firstRecoilTimestampNs: Long = 0L
-    private var quietSinceTimestampNs: Long? = null
+    private var hasQuietSince: Boolean = false
+    private var quietSinceTimestampNs: Long = 0L
 
     private var secondPeakTimestampNs: Long = 0L
     private var secondPeakMag: Float = 0f
 
-    private var lastWristTwistTimestampNs: Long? = null
+    private var hasWristTwist: Boolean = false
+    private var lastWristTwistTimestampNs: Long = 0L
 
     /**
      * Processes a single 3-axis accelerometer sample in m/s².
@@ -86,8 +114,7 @@ class DoubleChopDetector(
         timestampNs: Long,
     ): Boolean {
         // Axial gyro lockout guard: reject chops if phone was rotating around Y-axis (wrist twist)
-        val lastTwist = lastWristTwistTimestampNs
-        if (lastTwist != null && timestampNs - lastTwist < WRIST_TWIST_LOCKOUT_NS) {
+        if (hasWristTwist && timestampNs - lastWristTwistTimestampNs < WRIST_TWIST_LOCKOUT_NS) {
             reset()
             return false
         }
@@ -98,11 +125,13 @@ class DoubleChopDetector(
             gravityX = accelX
             gravityY = accelY
             gravityZ = accelZ
+            gravityMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
             gravityInitialized = true
         } else if (state == State.IDLE && rawMag in 8.5f..11.2f) {
             gravityX = GRAVITY_ALPHA * gravityX + (1f - GRAVITY_ALPHA) * accelX
             gravityY = GRAVITY_ALPHA * gravityY + (1f - GRAVITY_ALPHA) * accelY
             gravityZ = GRAVITY_ALPHA * gravityZ + (1f - GRAVITY_ALPHA) * accelZ
+            gravityMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
         }
 
         val linX = accelX - gravityX
@@ -115,7 +144,7 @@ class DoubleChopDetector(
         val isBladePlaneDominant = inPlaneMag >= linMag * BLADE_PLANE_MIN_RATIO
 
         // Gravity-aligned motion check: projects linear acceleration onto vertical gravity axis
-        val gMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
+        val gMag = gravityMag
         val gravityDot =
             if (gMag > 0.1f) {
                 abs(linX * gravityX + linY * gravityY + linZ * gravityZ) / gMag
@@ -126,7 +155,6 @@ class DoubleChopDetector(
 
         val peakThreshold = getDynamicThreshold(sensitivity)
         val recoilThreshold = peakThreshold * RECOIL_RATIO
-        val (minGapNs, maxGapNs) = getTimingWindow(sensitivity)
 
         val signedProj = linX * dirX + linY * dirY + linZ * dirZ
 
@@ -154,7 +182,8 @@ class DoubleChopDetector(
                         firstPeakTimestampNs = timestampNs
                     } else if (signedProj <= -recoilThreshold) {
                         firstRecoilTimestampNs = timestampNs
-                        quietSinceTimestampNs = null
+                        hasQuietSince = false
+                        quietSinceTimestampNs = 0L
                         state = State.WAIT_FOR_SECOND_PEAK
                     }
                     false
@@ -170,13 +199,21 @@ class DoubleChopDetector(
                 } else {
                     // Dead-stop / rest reset: if hand pauses still for 160ms, cancel armed double-chop
                     if (linMag < REST_MAGNITUDE_MAX) {
-                        val quietStart = quietSinceTimestampNs ?: timestampNs.also { quietSinceTimestampNs = it }
+                        val quietStart =
+                            if (hasQuietSince) {
+                                quietSinceTimestampNs
+                            } else {
+                                hasQuietSince = true
+                                quietSinceTimestampNs = timestampNs
+                                timestampNs
+                            }
                         if (timestampNs - quietStart >= REST_RESET_DURATION_NS) {
                             reset()
                             return false
                         }
                     } else {
-                        quietSinceTimestampNs = null
+                        hasQuietSince = false
+                        quietSinceTimestampNs = 0L
                     }
 
                     if (linMag >= peakThreshold * SECOND_PEAK_RATIO &&
@@ -228,6 +265,7 @@ class DoubleChopDetector(
         val pitchYawMag = sqrt(gyroX * gyroX + gyroZ * gyroZ)
         if (abs(gyroY) >= WRIST_TWIST_GYRO_Y_MIN && abs(gyroY) > pitchYawMag * WRIST_TWIST_ROLL_DOMINANCE) {
             lastWristTwistTimestampNs = timestampNs
+            hasWristTwist = true
             reset()
         }
     }
@@ -244,7 +282,8 @@ class DoubleChopDetector(
         firstPeakTimestampNs = 0L
         firstPeakMag = 0f
         firstRecoilTimestampNs = 0L
-        quietSinceTimestampNs = null
+        hasQuietSince = false
+        quietSinceTimestampNs = 0L
         secondPeakTimestampNs = 0L
         secondPeakMag = 0f
     }
@@ -254,10 +293,12 @@ class DoubleChopDetector(
      */
     fun resetAll() {
         reset()
-        lastWristTwistTimestampNs = null
+        hasWristTwist = false
+        lastWristTwistTimestampNs = 0L
         gravityX = 0f
         gravityY = 9.81f
         gravityZ = 0f
+        gravityMag = 9.81f
         gravityInitialized = false
     }
 

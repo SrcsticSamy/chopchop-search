@@ -124,7 +124,7 @@ class DeviceSystemSettingsRepositoryTest {
 
     @Test
     fun mergeAndValidateSettings_filtersUnresolvableExplicitItems() {
-        val discoveredItems =
+        val staticCatalog =
             listOf(
                 SettingItem(
                     id = "com.android.settings/com.android.settings.ValidActivity",
@@ -146,12 +146,38 @@ class DeviceSystemSettingsRepositoryTest {
 
         val result =
             DeviceSystemSettingsRepository.mergeAndValidateSettings(
+                staticCatalog = staticCatalog,
+                discoveredItems = emptyList(),
+                intentValidator = validator,
+            )
+
+        assertEquals(1, result.size)
+        assertEquals("Valid Setting", result[0].title)
+    }
+
+    @Test
+    fun mergeAndValidateSettings_discoveredItemsBypassIntentValidator() {
+        val discoveredItems =
+            listOf(
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.DiscoveredActivity",
+                    title = "Discovered Setting",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.DiscoveredActivity",
+                ),
+            )
+
+        // Validator rejects everything; discovered items should still be included
+        val validator: (SettingItem) -> Boolean = { false }
+
+        val result =
+            DeviceSystemSettingsRepository.mergeAndValidateSettings(
                 staticCatalog = emptyList(),
                 discoveredItems = discoveredItems,
                 intentValidator = validator,
             )
 
         assertEquals(1, result.size)
-        assertEquals("Valid Setting", result[0].title)
+        assertEquals("Discovered Setting", result[0].title)
     }
 }

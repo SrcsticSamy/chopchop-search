@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,21 +49,21 @@ class LauncherAppsRepository(
                 packageName: String,
                 user: UserHandle,
             ) {
-                refreshApps()
+                debouncedRefreshApps()
             }
 
             override fun onPackageRemoved(
                 packageName: String,
                 user: UserHandle,
             ) {
-                refreshApps()
+                debouncedRefreshApps()
             }
 
             override fun onPackageChanged(
                 packageName: String,
                 user: UserHandle,
             ) {
-                refreshApps()
+                debouncedRefreshApps()
             }
 
             override fun onPackagesAvailable(
@@ -70,7 +71,7 @@ class LauncherAppsRepository(
                 user: UserHandle,
                 replacing: Boolean,
             ) {
-                refreshApps()
+                debouncedRefreshApps()
             }
 
             override fun onPackagesUnavailable(
@@ -78,7 +79,7 @@ class LauncherAppsRepository(
                 user: UserHandle,
                 replacing: Boolean,
             ) {
-                refreshApps()
+                debouncedRefreshApps()
             }
         }
 
@@ -92,10 +93,21 @@ class LauncherAppsRepository(
     }
 
     override fun refreshApps() {
+        triggerRefresh(delayMs = 0L)
+    }
+
+    private fun debouncedRefreshApps(delayMs: Long = 300L) {
+        triggerRefresh(delayMs = delayMs)
+    }
+
+    private fun triggerRefresh(delayMs: Long) {
         synchronized(refreshLock) {
             refreshJob?.cancel()
             refreshJob =
                 coroutineScope.launch(Dispatchers.IO) {
+                    if (delayMs > 0L) {
+                        delay(delayMs)
+                    }
                     val apps = queryInstalledApps()
                     coroutineContext.ensureActive()
                     _installedApps.value = apps

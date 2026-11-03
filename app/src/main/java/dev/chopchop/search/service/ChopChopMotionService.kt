@@ -23,6 +23,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
@@ -84,7 +86,15 @@ class ChopChopMotionService :
 
     @Volatile
     private var currentSensitivity: GestureSensitivity = GestureSensitivity.MEDIUM
+
+    @Volatile
     private var isListening = false
+
+    @Volatile
+    private var registeredAccel = false
+
+    @Volatile
+    private var registeredGyro = false
 
     private var gravX = 0f
     private var gravY = 9.81f
@@ -105,12 +115,16 @@ class ChopChopMotionService :
                     "Broadcast received: action=$action, isInteractive=$isInteractive, isKeyguardLocked=$isLocked",
                 )
                 when (action) {
-                    Intent.ACTION_SCREEN_OFF -> updateSensorRegistration()
-                    Intent.ACTION_SCREEN_ON,
-                    Intent.ACTION_USER_PRESENT,
-                    -> {
+                    Intent.ACTION_SCREEN_OFF -> {
+                        sensorHandler?.removeCallbacksAndMessages(null)
+                        updateSensorRegistration()
+                    }
+                    Intent.ACTION_SCREEN_ON -> {
                         updateSensorRegistration()
                         sensorHandler?.postDelayed({ updateSensorRegistration() }, 300L)
+                    }
+                    Intent.ACTION_USER_PRESENT -> {
+                        updateSensorRegistration()
                     }
                 }
             }
@@ -191,7 +205,11 @@ class ChopChopMotionService :
         _sensorListenersActive.value = false
         serviceStartTimeMs = 0L
         runCatching { unregisterReceiver(screenReceiver) }
+        sensorHandler?.removeCallbacksAndMessages(null)
         sensorManager?.unregisterListener(this)
+        registeredAccel = false
+        registeredGyro = false
+        isListening = false
         sensorThread?.quitSafely()
         serviceScope.cancel()
         super.onDestroy()
@@ -200,13 +218,15 @@ class ChopChopMotionService :
     private fun observeSettings() {
         val repository = DataStoreSettingsRepository(applicationContext.settingsDataStore)
         serviceScope.launch {
-            repository.userSettings.collectLatest { settings ->
-                currentSensitivity = settings.sensitivity
-                doubleChopDetector.sensitivity = settings.sensitivity
-                wristTwistDetector.sensitivity = settings.sensitivity
-                selectedGesture = settings.selectedGesture
-                updateSensorRegistration()
-            }
+            repository.userSettings
+                .distinctUntilChangedBy { it.selectedGesture to it.sensitivity }
+                .collectLatest { settings ->
+                    currentSensitivity = settings.sensitivity
+                    doubleChopDetector.sensitivity = settings.sensitivity
+                    wristTwistDetector.sensitivity = settings.sensitivity
+                    selectedGesture = settings.selectedGesture
+                    updateSensorRegistration()
+                }
         }
     }
 
@@ -235,42 +255,74 @@ class ChopChopMotionService :
     }
 
     private fun updateSensorRegistration() {
+        val handler = sensorHandler
+        if (handler != null && Looper.myLooper() != handler.looper) {
+            handler.post { updateSensorRegistrationInternal() }
+        } else {
+            updateSensorRegistrationInternal()
+        }
+    }
+
+    private fun updateSensorRegistrationInternal() {
         val isInteractive = powerManager?.isInteractive == true
         val isUnlocked = keyguardManager?.isKeyguardLocked == false
         val shouldListen = isInteractive && isUnlocked
 
         if (shouldListen) {
-            if (!isListening) {
-                DiagnosticsLogger.info(
-                    TAG,
-                    "Registering sensors: isInteractive=$isInteractive, isUnlocked=$isUnlocked",
-                )
+            val needAccel = (selectedGesture == GestureType.DOUBLE_CHOP) || _isRecordingCsv.value
+            val needGyro = true
+
+            if (needAccel && !registeredAccel) {
                 accelerometerSensor?.let { accel ->
-                    sensorManager?.registerListener(
-                        this,
-                        accel,
-                        SensorManager.SENSOR_DELAY_GAME,
-                        sensorHandler,
-                    )
+                    val success =
+                        sensorManager?.registerListener(
+                            this,
+                            accel,
+                            SensorManager.SENSOR_DELAY_GAME,
+                            sensorHandler,
+                        ) == true
+                    registeredAccel = success
+                    DiagnosticsLogger.info(TAG, "Registered accelerometer: success=$success")
                 }
-                gyroscopeSensor?.let { gyro ->
-                    sensorManager?.registerListener(
-                        this,
-                        gyro,
-                        SensorManager.SENSOR_DELAY_GAME,
-                        sensorHandler,
-                    )
+            } else if (!needAccel && registeredAccel) {
+                accelerometerSensor?.let { accel ->
+                    sensorManager?.unregisterListener(this, accel)
+                    registeredAccel = false
+                    DiagnosticsLogger.info(TAG, "Unregistered accelerometer (not needed for $selectedGesture)")
                 }
-                isListening = true
-                _sensorListenersActive.value = true
             }
+
+            if (needGyro && !registeredGyro) {
+                gyroscopeSensor?.let { gyro ->
+                    val success =
+                        sensorManager?.registerListener(
+                            this,
+                            gyro,
+                            SensorManager.SENSOR_DELAY_GAME,
+                            sensorHandler,
+                        ) == true
+                    registeredGyro = success
+                    DiagnosticsLogger.info(TAG, "Registered gyroscope: success=$success")
+                }
+            } else if (!needGyro && registeredGyro) {
+                gyroscopeSensor?.let { gyro ->
+                    sensorManager?.unregisterListener(this, gyro)
+                    registeredGyro = false
+                    DiagnosticsLogger.info(TAG, "Unregistered gyroscope")
+                }
+            }
+
+            isListening = registeredAccel || registeredGyro
+            _sensorListenersActive.value = isListening
         } else {
-            if (isListening) {
+            if (registeredAccel || registeredGyro || isListening) {
                 DiagnosticsLogger.info(
                     TAG,
                     "Unregistering sensors: isInteractive=$isInteractive, isUnlocked=$isUnlocked",
                 )
                 sensorManager?.unregisterListener(this)
+                registeredAccel = false
+                registeredGyro = false
                 doubleChopDetector.reset()
                 wristTwistDetector.reset()
                 isListening = false
@@ -380,8 +432,16 @@ class ChopChopMotionService :
     ) = Unit
 
     private fun onGestureTriggered(gesture: GestureType) {
-        if (OverlayActivity.isVisible) {
-            DiagnosticsLogger.warn(TAG, "Gesture $gesture blocked: OverlayActivity already visible")
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val inCooldown =
+            lastOverlayLaunchElapsedMs > 0L &&
+                (nowElapsedMs - lastOverlayLaunchElapsedMs < OVERLAY_LAUNCH_COOLDOWN_MS)
+
+        if (OverlayActivity.isVisible || inCooldown) {
+            DiagnosticsLogger.warn(
+                TAG,
+                "Gesture $gesture blocked: OverlayActivity isVisible=${OverlayActivity.isVisible}, inCooldown=$inCooldown",
+            )
             doubleChopDetector.reset()
             wristTwistDetector.reset()
             return
@@ -397,7 +457,6 @@ class ChopChopMotionService :
         }
 
         DiagnosticsLogger.info(TAG, "Gesture triggered: $gesture")
-
         if (_isPracticeMode.value) {
             triggerHapticFeedback()
             practiceTriggerCounter++
@@ -418,6 +477,7 @@ class ChopChopMotionService :
             return
         }
 
+        lastOverlayLaunchElapsedMs = nowElapsedMs
         triggerHapticFeedback()
         launchOverlay(this)
     }
@@ -481,6 +541,10 @@ class ChopChopMotionService :
         const val CHANNEL_ID = "chopchop_motion_channel"
         const val NOTIFICATION_ID = 1001
         private const val OVERLAY_REQUEST_CODE = 2001
+        const val OVERLAY_LAUNCH_COOLDOWN_MS = 1000L
+
+        @Volatile
+        private var lastOverlayLaunchElapsedMs = 0L
 
         @Volatile
         private var instance: ChopChopMotionService? = null
@@ -571,16 +635,21 @@ class ChopChopMotionService :
             traceRecorder.startRecording()
             _isRecordingCsv.value = true
             _recordedSampleCount.value = 0
+            instance?.updateSensorRegistration()
         }
 
         fun stopAndExportCsv(context: Context): File? {
             traceRecorder.stopRecording()
             _isRecordingCsv.value = false
+            _recordedSampleCount.value = 0
             return try {
                 val file = File(context.cacheDir, "chopchop_sensor_trace_${System.currentTimeMillis()}.csv")
                 traceRecorder.writeToFile(file)
             } catch (_: Exception) {
                 null
+            } finally {
+                traceRecorder.clear()
+                instance?.updateSensorRegistration()
             }
         }
 
@@ -609,6 +678,7 @@ class ChopChopMotionService :
             }
 
         fun launchOverlay(context: Context) {
+            lastOverlayLaunchElapsedMs = SystemClock.elapsedRealtime()
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     val options =

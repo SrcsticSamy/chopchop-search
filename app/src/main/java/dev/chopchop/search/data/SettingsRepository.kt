@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -68,7 +69,7 @@ class DataStoreSettingsRepository(
                 }
             }.map { preferences ->
                 mapPreferencesToUserSettings(preferences)
-            }
+            }.distinctUntilChanged()
 
     override suspend fun updateGesture(gesture: GestureType) {
         dataStore.edit { preferences ->
@@ -124,11 +125,37 @@ class DataStoreSettingsRepository(
     ) {
         dataStore.edit { preferences ->
             val currentSet = preferences[SettingsRepository.Keys.APP_USAGE] ?: emptySet()
-            val existingEntry = currentSet.firstOrNull { it.substringBefore(':') == packageName }
-            val count = existingEntry?.split(':')?.getOrNull(1)?.toIntOrNull() ?: 0
-            val newEntry = "$packageName:${count + 1}:$timestamp"
-            val remaining = currentSet.filterNot { it.substringBefore(':') == packageName }
-            preferences[SettingsRepository.Keys.APP_USAGE] = remaining.toSet() + newEntry
+            val usageMap = HashMap<String, Pair<Int, Long>>(currentSet.size + 1)
+            for (entry in currentSet) {
+                val parts = entry.split(':')
+                if (parts.size >= 3) {
+                    val pkg = parts[0]
+                    val count = parts[1].toIntOrNull() ?: 0
+                    val ts = parts[2].toLongOrNull() ?: 0L
+                    usageMap[pkg] = Pair(count, ts)
+                }
+            }
+
+            val existing = usageMap[packageName]
+            val newCount = (existing?.first ?: 0) + 1
+            usageMap[packageName] = Pair(newCount, timestamp)
+
+            // Cap to 100 most recently launched entries (drop oldest by timestamp)
+            val topEntries =
+                if (usageMap.size > 100) {
+                    usageMap.entries
+                        .sortedByDescending { it.value.second }
+                        .take(100)
+                } else {
+                    usageMap.entries
+                }
+
+            val newSet = HashSet<String>(topEntries.size)
+            for (e in topEntries) {
+                newSet.add("${e.key}:${e.value.first}:${e.value.second}")
+            }
+
+            preferences[SettingsRepository.Keys.APP_USAGE] = newSet
         }
     }
 
@@ -160,18 +187,19 @@ class DataStoreSettingsRepository(
         val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
 
         val appUsage =
-            preferences[SettingsRepository.Keys.APP_USAGE]
-                ?.mapNotNull { entry ->
+            preferences[SettingsRepository.Keys.APP_USAGE]?.let { set ->
+                val map = LinkedHashMap<String, UsageStats>(set.size)
+                for (entry in set) {
                     val parts = entry.split(':')
                     if (parts.size >= 3) {
                         val pkg = parts[0]
                         val count = parts[1].toIntOrNull() ?: 0
                         val lastTimestamp = parts[2].toLongOrNull() ?: 0L
-                        pkg to UsageStats(launchCount = count, lastLaunchedAtMillis = lastTimestamp)
-                    } else {
-                        null
+                        map[pkg] = UsageStats(launchCount = count, lastLaunchedAtMillis = lastTimestamp)
                     }
-                }?.toMap() ?: emptyMap()
+                }
+                map
+            } ?: emptyMap()
 
         return UserSettings(
             selectedGesture = gesture,

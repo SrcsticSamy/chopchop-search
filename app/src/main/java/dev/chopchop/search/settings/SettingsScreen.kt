@@ -96,7 +96,7 @@ fun SettingsScreen(
     onOpenOnboarding: () -> Unit = {},
     degradationWarnings: List<String> = emptyList(),
     isPracticeMode: Boolean = false,
-    livePracticeReading: Float = 0f,
+    livePracticeReading: () -> Float = { 0f },
     lastPracticeTrigger: PracticeTriggerEvent? = null,
     onTogglePracticeMode: (Boolean) -> Unit = {},
     onSimulatePracticeTrigger: () -> Unit = {},
@@ -928,7 +928,7 @@ private fun SensorLabBento(
     gestureType: GestureType,
     sensitivity: GestureSensitivity,
     isPracticeMode: Boolean,
-    livePracticeReading: Float,
+    livePracticeReading: () -> Float = { 0f },
     lastPracticeTrigger: PracticeTriggerEvent?,
     onTogglePracticeMode: (Boolean) -> Unit,
     onSimulatePracticeTrigger: () -> Unit,
@@ -955,7 +955,6 @@ private fun SensorLabBento(
                 }
         }
     val unitLabel = if (gestureType == GestureType.DOUBLE_CHOP) "m/s²" else "rad/s"
-    val progress = (livePracticeReading / targetThreshold).coerceIn(0f, 1f)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1024,7 +1023,7 @@ private fun SensorLabBento(
                 ) {
                     // 24-Column × 3-Row Canvas Dot-Matrix Visualizer
                     DotMatrixVisualizer(
-                        progress = progress,
+                        progress = { (livePracticeReading() / targetThreshold).coerceIn(0f, 1f) },
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
 
@@ -1034,18 +1033,10 @@ private fun SensorLabBento(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = String.format(Locale.US, "%.1f %s", livePracticeReading, unitLabel),
-                            style =
-                                MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                        SensorReadingReadout(
+                            readingProvider = livePracticeReading,
+                            unitLabel = unitLabel,
                             modifier = Modifier.weight(1f, fill = false),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         if (lastPracticeTrigger != null) {
@@ -1250,8 +1241,29 @@ private fun SystemDiagnosticsBento(
 }
 
 @Composable
+private fun SensorReadingReadout(
+    readingProvider: () -> Float,
+    unitLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = String.format(Locale.US, "%.1f %s", readingProvider(), unitLabel),
+        style =
+            MaterialTheme.typography.titleMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+            ),
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
 private fun DotMatrixVisualizer(
-    progress: Float,
+    progress: () -> Float = { 0f },
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.onSurface,
     inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1267,7 +1279,7 @@ private fun DotMatrixVisualizer(
         val cols = 24
         val rows = 3
         val dotRadius = 2.8.dp.toPx()
-        val totalActiveCols = (progress * cols).toInt().coerceIn(0, cols)
+        val totalActiveCols = (progress() * cols).toInt().coerceIn(0, cols)
         val colSpacing = (size.width - 2 * dotRadius) / (cols - 1).coerceAtLeast(1)
         val rowSpacing = (size.height - 2 * dotRadius) / (rows - 1).coerceAtLeast(1)
 

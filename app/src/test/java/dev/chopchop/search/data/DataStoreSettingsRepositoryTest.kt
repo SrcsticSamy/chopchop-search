@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -145,5 +146,26 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(3000L, settings.appUsage["com.example.app1"]?.lastLaunchedAtMillis)
             assertEquals(1, settings.appUsage["com.example.app2"]?.launchCount)
             assertEquals(2000L, settings.appUsage["com.example.app2"]?.lastLaunchedAtMillis)
+        }
+
+    @Test
+    fun recordAppLaunch_capsTo100MostRecentlyLaunchedEntries() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            for (i in 1..105) {
+                repository.recordAppLaunch("com.example.app$i", timestamp = i.toLong() * 1000L)
+            }
+
+            val settings = repository.userSettings.first()
+            assertEquals(100, settings.appUsage.size)
+            // Oldest entries 1..5 must be dropped
+            for (i in 1..5) {
+                assertNull(settings.appUsage["com.example.app$i"])
+            }
+            // Entries 6..105 must be present
+            for (i in 6..105) {
+                assertNotNull(settings.appUsage["com.example.app$i"])
+            }
         }
 }
