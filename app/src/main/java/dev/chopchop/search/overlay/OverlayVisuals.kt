@@ -1,0 +1,132 @@
+package dev.chopchop.search.overlay
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import dev.chopchop.search.search.SettingItem
+
+internal val NothingSignalRed = Color(0xFFD71921)
+
+@Composable
+internal fun DotMatrixGlyph(
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    inactiveColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+) {
+    Canvas(modifier = modifier) {
+        val dotRadius = 1.5.dp.toPx()
+        val stepX = size.width / 4f
+        val stepY = size.height / 4f
+        for (row in 0..4) {
+            for (col in 0..4) {
+                val isAccent = (row == col || row + col == 4)
+                drawCircle(
+                    color = if (isAccent) accentColor else inactiveColor,
+                    radius = dotRadius,
+                    center = Offset(col * stepX, row * stepY),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * App Icon renderer for Compose [androidx.compose.ui.graphics.ImageBitmap] with fallback.
+ */
+@Composable
+internal fun AppIcon(
+    icon: androidx.compose.ui.graphics.ImageBitmap?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(8.dp),
+) {
+    if (icon != null) {
+        Image(
+            bitmap = icon,
+            contentDescription = contentDescription,
+            modifier = modifier.clip(shape),
+        )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Apps,
+                    contentDescription = contentDescription,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+internal fun resolveSettingIcon(setting: SettingItem): ImageVector {
+    val lower = setting.title.lowercase()
+    val action = setting.intentAction.orEmpty().lowercase()
+    return when {
+        lower.contains("wi-fi") || lower.contains("wifi") || action.contains("wifi") -> Icons.Default.Wifi
+        lower.contains("bluetooth") || action.contains("bluetooth") -> Icons.Default.Bluetooth
+        lower.contains("battery") || action.contains("battery") || action.contains("power") -> Icons.Default.BatteryChargingFull
+        lower.contains(
+            "display",
+        ) ||
+            lower.contains("screen") ||
+            lower.contains("brightness") ||
+            action.contains("display") -> Icons.Default.Brightness6
+        lower.contains(
+            "sound",
+        ) ||
+            lower.contains("volume") ||
+            lower.contains("audio") ||
+            action.contains("sound") -> Icons.AutoMirrored.Filled.VolumeUp
+        lower.contains("storage") || action.contains("storage") -> Icons.Default.Storage
+        lower.contains("nfc") || action.contains("nfc") -> Icons.Default.Nfc
+        lower.contains("vpn") || action.contains("vpn") -> Icons.Default.VpnKey
+        lower.contains("security") || lower.contains("lock") || action.contains("security") -> Icons.Default.Security
+        lower.contains("developer") || action.contains("development") -> Icons.Default.Code
+        lower.contains("accessibility") || action.contains("accessibility") -> Icons.Default.Accessibility
+        lower.contains("location") || action.contains("location") -> Icons.Default.LocationOn
+        lower.contains("dark") || lower.contains("night") -> Icons.Default.DarkMode
+        lower.contains("wallpaper") || lower.contains("style") || lower.contains("glyph") -> Icons.Default.Palette
+        lower.contains("notification") -> Icons.Default.Notifications
+        lower.contains("airplane") -> Icons.Default.AirplanemodeActive
+        else -> Icons.Default.Settings
+    }
+}
