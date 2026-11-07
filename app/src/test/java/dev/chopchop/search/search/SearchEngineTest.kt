@@ -1,6 +1,7 @@
 package dev.chopchop.search.search
 
 import dev.chopchop.search.data.SearchCategory
+import dev.chopchop.search.data.UsageStats
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame

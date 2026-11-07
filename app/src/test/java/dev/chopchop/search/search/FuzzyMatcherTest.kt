@@ -1,5 +1,6 @@
 package dev.chopchop.search.search
 
+import dev.chopchop.search.data.UsageStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

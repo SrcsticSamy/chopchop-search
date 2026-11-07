@@ -5,6 +5,7 @@ import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.data.UsageStats
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.CatalogSnapshot
@@ -14,7 +15,6 @@ import dev.chopchop.search.search.FileType
 import dev.chopchop.search.search.SearchCatalog
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SettingItem
-import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -142,9 +142,13 @@ class FakeSearchCatalog(
  */
 class FakeOverlaySettingsRepository(
     initialSettings: UserSettings = UserSettings(),
+    initialAppUsage: Map<String, UsageStats> = emptyMap(),
 ) : SettingsRepository {
     private val _userSettings = MutableStateFlow(initialSettings)
-    override val userSettings: Flow<UserSettings> = _userSettings.asStateFlow()
+    override val userSettings: Flow<UserSettings> = _userSettings
+
+    private val _appUsage = MutableStateFlow(initialAppUsage)
+    override val appUsage: Flow<Map<String, UsageStats>> = _appUsage
 
     override suspend fun updateGesture(gesture: GestureType) {
         _userSettings.update { it.copy(selectedGesture = gesture) }
@@ -181,14 +185,14 @@ class FakeOverlaySettingsRepository(
         packageName: String,
         timestamp: Long,
     ) {
-        _userSettings.update { current ->
-            val existing = current.appUsage[packageName] ?: UsageStats()
+        _appUsage.update { current ->
+            val existing = current[packageName] ?: UsageStats()
             val updated =
                 existing.copy(
                     launchCount = existing.launchCount + 1,
                     lastLaunchedAtMillis = timestamp,
                 )
-            current.copy(appUsage = current.appUsage + (packageName to updated))
+            current + (packageName to updated)
         }
     }
 }
@@ -610,8 +614,8 @@ class OverlayViewModelTest {
             assertEquals("Chrome", searchCatalog.launchedApps[0].label)
 
             // Verify app launch was recorded
-            val settings = settingsRepository.userSettings.first()
-            assertEquals(1, settings.appUsage[searchCatalog.launchedApps[0].packageName]?.launchCount)
+            val usage = settingsRepository.appUsage.first()
+            assertEquals(1, usage[searchCatalog.launchedApps[0].packageName]?.launchCount)
 
             // Verify dismissal event was emitted
             assertEquals(1, dismissCount)
@@ -632,8 +636,8 @@ class OverlayViewModelTest {
 
             assertEquals(1, searchCatalog.launchedApps.size)
             assertEquals("Google Chrome", searchCatalog.launchedApps[0].label)
-            val settings = settingsRepository.userSettings.first()
-            assertEquals(1, settings.appUsage[searchCatalog.launchedApps[0].packageName]?.launchCount)
+            val usage = settingsRepository.appUsage.first()
+            assertEquals(1, usage[searchCatalog.launchedApps[0].packageName]?.launchCount)
             assertEquals(1, dismissCount)
         }
 
@@ -687,8 +691,8 @@ class OverlayViewModelTest {
             assertEquals(1, searchCatalog.launchedApps.size)
             assertEquals(targetApp, searchCatalog.launchedApps[0])
             assertEquals(1, dismissCount)
-            val settings = settingsRepository.userSettings.first()
-            assertEquals(1, settings.appUsage[targetApp.packageName]?.launchCount)
+            val usage = settingsRepository.appUsage.first()
+            assertEquals(1, usage[targetApp.packageName]?.launchCount)
         }
 
     @Test

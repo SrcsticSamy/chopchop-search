@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
+import dev.chopchop.search.data.UsageStats
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.CatalogSnapshot
@@ -178,6 +179,7 @@ private data class SearchInputs(
     val query: String,
     val catalog: CatalogSnapshot,
     val settings: UserSettings,
+    val appUsage: Map<String, UsageStats>,
     val deepState: DeepFileSearchState,
     val selectionState: CategorySelectionState,
 )
@@ -214,16 +216,14 @@ class OverlayViewModel(
      */
     val uiState: StateFlow<OverlayUiState> =
         combine(
-            queryFlow,
-            searchCatalog.snapshot,
-            settingsRepository.userSettings,
-            deepFileSearchFlow,
-            categorySelectionFlow,
-        ) { query, catalog, settings, deepState, selectionState ->
+            combine(queryFlow, searchCatalog.snapshot, settingsRepository.userSettings, ::Triple),
+            combine(settingsRepository.appUsage, deepFileSearchFlow, categorySelectionFlow, ::Triple),
+        ) { (query, catalog, settings), (usage, deepState, selectionState) ->
             SearchInputs(
                 query = query,
                 catalog = catalog,
                 settings = settings,
+                appUsage = usage,
                 deepState = deepState,
                 selectionState = selectionState,
             )
@@ -260,7 +260,7 @@ class OverlayViewModel(
                     settings = inputs.catalog.settings,
                     deepFiles = if (hasDeepMatch) inputs.deepState.results else null,
                     enabledCategories = inputs.settings.enabledCategories,
-                    appUsage = inputs.settings.appUsage,
+                    appUsage = inputs.appUsage,
                 ),
             )
 

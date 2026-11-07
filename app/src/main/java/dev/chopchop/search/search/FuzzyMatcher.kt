@@ -1,5 +1,6 @@
 package dev.chopchop.search.search
 
+import dev.chopchop.search.data.UsageStats
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.min
@@ -28,11 +29,6 @@ internal enum class MatchTier(
     TYPO_LEVENSHTEIN(6_000),
     MULTI_TOKEN(3_000),
 }
-
-data class UsageStats(
-    val launchCount: Int = 0,
-    val lastLaunchedAtMillis: Long = 0L,
-)
 
 internal data class FuzzyMatchResult<T>(
     val item: T,

@@ -1,7 +1,5 @@
 package dev.chopchop.search.data
 
-import dev.chopchop.search.search.UsageStats
-
 enum class GestureType(
     val label: String,
     val description: String,
@@ -48,6 +46,11 @@ enum class ThemeMode(
     DARK("Dark"),
 }
 
+data class UsageStats(
+    val launchCount: Int = 0,
+    val lastLaunchedAtMillis: Long = 0L,
+)
+
 data class UserSettings(
     val selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
     val sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
@@ -61,5 +64,4 @@ data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,
-    val appUsage: Map<String, UsageStats> = emptyMap(),
 )

@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +28,9 @@ interface SettingsRepository {
 
     val currentSettings: UserSettings
         get() = UserSettings()
+
+    val appUsage: Flow<Map<String, UsageStats>>
+        get() = kotlinx.coroutines.flow.emptyFlow()
 
     suspend fun updateGesture(gesture: GestureType)
 
@@ -73,6 +75,7 @@ class DataStoreSettingsRepository(
         private set
 
     private var warmStateFlow: StateFlow<UserSettings>? = null
+    private var warmAppUsageFlow: StateFlow<Map<String, UsageStats>>? = null
 
     private val coldUserSettings: Flow<UserSettings> =
         dataStore.data
@@ -86,8 +89,23 @@ class DataStoreSettingsRepository(
                 mapPreferencesToUserSettings(preferences)
             }.distinctUntilChanged()
 
+    private val coldAppUsage: Flow<Map<String, UsageStats>> =
+        dataStore.data
+            .catch { exception ->
+                if (exception is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw exception
+                }
+            }.map { preferences ->
+                mapPreferencesToAppUsage(preferences)
+            }.distinctUntilChanged()
+
     override val userSettings: Flow<UserSettings>
         get() = warmStateFlow ?: coldUserSettings
+
+    override val appUsage: Flow<Map<String, UsageStats>>
+        get() = warmAppUsageFlow ?: coldAppUsage
 
     internal fun initWarmFlow(scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
         if (warmStateFlow == null) {
@@ -96,6 +114,14 @@ class DataStoreSettingsRepository(
                     scope = scope,
                     started = SharingStarted.Eagerly,
                     initialValue = currentSettings,
+                )
+        }
+        if (warmAppUsageFlow == null) {
+            warmAppUsageFlow =
+                coldAppUsage.stateIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = emptyMap(),
                 )
         }
     }
@@ -215,21 +241,6 @@ class DataStoreSettingsRepository(
         val dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true
         val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
 
-        val appUsage =
-            preferences[SettingsRepository.Keys.APP_USAGE]?.let { set ->
-                val map = LinkedHashMap<String, UsageStats>(set.size)
-                for (entry in set) {
-                    val parts = entry.split(':')
-                    if (parts.size >= 3) {
-                        val pkg = parts[0]
-                        val count = parts[1].toIntOrNull() ?: 0
-                        val lastTimestamp = parts[2].toLongOrNull() ?: 0L
-                        map[pkg] = UsageStats(launchCount = count, lastLaunchedAtMillis = lastTimestamp)
-                    }
-                }
-                map
-            } ?: emptyMap()
-
         val settings =
             UserSettings(
                 selectedGesture = gesture,
@@ -238,10 +249,24 @@ class DataStoreSettingsRepository(
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
                 hasCompletedOnboarding = hasCompletedOnboarding,
-                appUsage = appUsage,
             )
         currentSettings = settings
         return settings
+    }
+
+    private fun mapPreferencesToAppUsage(preferences: Preferences): Map<String, UsageStats> {
+        val appUsageSet = preferences[SettingsRepository.Keys.APP_USAGE] ?: return emptyMap()
+        val map = LinkedHashMap<String, UsageStats>(appUsageSet.size)
+        for (entry in appUsageSet) {
+            val parts = entry.split(':')
+            if (parts.size >= 3) {
+                val pkg = parts[0]
+                val count = parts[1].toIntOrNull() ?: 0
+                val lastTimestamp = parts[2].toLongOrNull() ?: 0L
+                map[pkg] = UsageStats(launchCount = count, lastLaunchedAtMillis = lastTimestamp)
+            }
+        }
+        return map
     }
 
     companion object {

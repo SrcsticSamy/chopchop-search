@@ -44,6 +44,10 @@ _Avoid_: Empty state, placeholder list
 The single highest-confidence result highlighted at the top of a category page and activated by the keyboard Go action.
 _Avoid_: Featured card, banner result
 
+**App Usage Telemetry**:
+The locally recorded launch frequency and recency timestamps per package used to rank zero-state quick lists and boost search matches.
+_Avoid_: Usage logs, analytics, app tracking
+
 ### Overlay Interaction
 
 **Category Auto-Jump**:

@@ -3,6 +3,7 @@ package dev.chopchop.search.data
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -124,9 +125,9 @@ class DataStoreSettingsRepositoryTest {
             val repository = createRepository()
 
             repository.recordAppLaunch("com.example.app1", timestamp = 123456789L)
-            val settings = repository.userSettings.first()
+            val usage = repository.appUsage.first()
 
-            val stats = settings.appUsage["com.example.app1"]
+            val stats = usage["com.example.app1"]
             assertNotNull(stats)
             assertEquals(1, stats?.launchCount)
             assertEquals(123456789L, stats?.lastLaunchedAtMillis)
@@ -141,11 +142,11 @@ class DataStoreSettingsRepositoryTest {
             repository.recordAppLaunch("com.example.app2", timestamp = 2000L)
             repository.recordAppLaunch("com.example.app1", timestamp = 3000L)
 
-            val settings = repository.userSettings.first()
-            assertEquals(2, settings.appUsage["com.example.app1"]?.launchCount)
-            assertEquals(3000L, settings.appUsage["com.example.app1"]?.lastLaunchedAtMillis)
-            assertEquals(1, settings.appUsage["com.example.app2"]?.launchCount)
-            assertEquals(2000L, settings.appUsage["com.example.app2"]?.lastLaunchedAtMillis)
+            val usage = repository.appUsage.first()
+            assertEquals(2, usage["com.example.app1"]?.launchCount)
+            assertEquals(3000L, usage["com.example.app1"]?.lastLaunchedAtMillis)
+            assertEquals(1, usage["com.example.app2"]?.launchCount)
+            assertEquals(2000L, usage["com.example.app2"]?.lastLaunchedAtMillis)
         }
 
     @Test
@@ -157,15 +158,36 @@ class DataStoreSettingsRepositoryTest {
                 repository.recordAppLaunch("com.example.app$i", timestamp = i.toLong() * 1000L)
             }
 
-            val settings = repository.userSettings.first()
-            assertEquals(100, settings.appUsage.size)
+            val usage = repository.appUsage.first()
+            assertEquals(100, usage.size)
             // Oldest entries 1..5 must be dropped
             for (i in 1..5) {
-                assertNull(settings.appUsage["com.example.app$i"])
+                assertNull(usage["com.example.app$i"])
             }
             // Entries 6..105 must be present
             for (i in 6..105) {
-                assertNotNull(settings.appUsage["com.example.app$i"])
+                assertNotNull(usage["com.example.app$i"])
             }
+        }
+
+    @Test
+    fun recordAppLaunch_doesNotTriggerNewUserSettingsEmission() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+            val emissions = mutableListOf<UserSettings>()
+            val job =
+                backgroundScope.launch {
+                    repository.userSettings.collect { emissions.add(it) }
+                }
+
+            assertEquals(1, emissions.size)
+
+            repository.recordAppLaunch("com.example.app1", timestamp = 123456789L)
+
+            val usage = repository.appUsage.first()
+            assertNotNull(usage["com.example.app1"])
+            assertEquals(1, emissions.size)
+
+            job.cancel()
         }
 }
