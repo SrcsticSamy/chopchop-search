@@ -40,3 +40,14 @@ _Avoid_: Empty state, placeholder list
 The single highest-confidence result highlighted at the top of a category page and activated by the keyboard Go action.
 _Avoid_: Featured card, banner result
 
+### Overlay Interaction
+
+**Category Auto-Jump**:
+The automatic category page switch triggered after a brief typing pause when no manual category lock is active and the current page is either the default category or empty.
+_Avoid_: Tab redirect, smart tab switch
+
+**Manual Category Lock**:
+A user-initiated category selection via pill tap or page swipe that suppresses automatic category jumps until the query is cleared or that category is disabled.
+_Avoid_: Manual override flag, sticky tab
+
+

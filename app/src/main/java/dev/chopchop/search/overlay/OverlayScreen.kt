@@ -80,7 +80,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,6 +115,7 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.ContactItem
 import dev.chopchop.search.search.FileItem
+import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.formatFileSize
 import dev.chopchop.search.theme.ChopChopTheme
@@ -123,16 +123,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val NothingSignalRed = Color(0xFFD71921)
-
-val OverlayUiState.appResults: List<AppItem>
-    get() = searchResults
-
-val OverlayUiState.hasResults: Boolean
-    get() =
-        (isAppsCategoryEnabled && searchResults.isNotEmpty()) ||
-            (isContactsCategoryEnabled && contactResults.isNotEmpty()) ||
-            (isFilesCategoryEnabled && fileResults.isNotEmpty()) ||
-            (isSettingsCategoryEnabled && settingResults.isNotEmpty())
 
 /**
  * Root Spotlight overlay composable styled as an authentic Nothing OS 5.0 Essential Search Sheet:
@@ -144,25 +134,8 @@ val OverlayUiState.hasResults: Boolean
 @Composable
 fun OverlayScreen(
     uiState: OverlayUiState,
-    onQueryChanged: (String) -> Unit = {},
-    onClearQuery: () -> Unit = {},
-    onAppClicked: (AppItem) -> Unit = {},
-    onImeGoTriggered: (SearchCategory) -> Unit = {},
-    onDismiss: () -> Unit = {},
+    onAction: (OverlayAction) -> Unit = {},
     modifier: Modifier = Modifier,
-    onContactDialClicked: (ContactItem) -> Unit = {},
-    onContactMessageClicked: (ContactItem) -> Unit = {},
-    onFileClicked: (FileItem) -> Unit = {},
-    onLoadMoreFilesClicked: () -> Unit = {},
-    onSettingClicked: (SettingItem) -> Unit = {},
-    onCategorySelected: (SearchCategory) -> Unit = {},
-    onQueryChange: ((String) -> Unit)? = null,
-    onAppClick: ((AppItem) -> Unit)? = null,
-    onContactClick: ((ContactItem) -> Unit)? = null,
-    onContactCall: ((ContactItem) -> Unit)? = null,
-    onContactSms: ((ContactItem) -> Unit)? = null,
-    onFileClick: ((FileItem) -> Unit)? = null,
-    onSettingClick: ((SettingItem) -> Unit)? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val scrimInteractionSource = remember { MutableInteractionSource() }
@@ -176,67 +149,19 @@ fun OverlayScreen(
             initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)),
             pageCount = { categories.size },
         )
-    val currentUiState by rememberUpdatedState(uiState)
 
-    LaunchedEffect(categories) {
+    var userDragInitiatedScroll by remember { mutableStateOf(false) }
+    var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
+
+    LaunchedEffect(categories, uiState.selectedPageIndex) {
         val maxPage = (categories.size - 1).coerceAtLeast(0)
-        val targetPage = currentUiState.selectedPageIndex.coerceIn(0, maxPage)
+        val targetPage = uiState.selectedPageIndex.coerceIn(0, maxPage)
         if (pagerState.currentPage > maxPage) {
             pagerState.scrollToPage(maxPage)
-        } else if (!pagerState.isScrollInProgress && pagerState.currentPage != targetPage) {
-            pagerState.scrollToPage(targetPage)
+        } else if (!userDragInitiatedScroll && pagerState.targetPage != targetPage) {
+            pagerState.animateScrollToPage(targetPage)
         }
     }
-
-    val handleQueryChange: (String) -> Unit =
-        remember(onQueryChanged, onQueryChange) {
-            { query ->
-                onQueryChanged(query)
-                onQueryChange?.invoke(query)
-            }
-        }
-    val handleAppClick: (AppItem) -> Unit =
-        remember(onAppClicked, onAppClick) {
-            { app ->
-                onAppClicked(app)
-                onAppClick?.invoke(app)
-            }
-        }
-    val handleContactCall: (ContactItem) -> Unit =
-        remember(onContactDialClicked, onContactCall, onContactClick) {
-            { contact ->
-                onContactDialClicked(contact)
-                onContactCall?.invoke(contact)
-                onContactClick?.invoke(contact)
-            }
-        }
-    val handleContactSms: (ContactItem) -> Unit =
-        remember(onContactMessageClicked, onContactSms) {
-            { contact ->
-                onContactMessageClicked(contact)
-                onContactSms?.invoke(contact)
-            }
-        }
-    val handleFileClick: (FileItem) -> Unit =
-        remember(onFileClicked, onFileClick) {
-            { file ->
-                onFileClicked(file)
-                onFileClick?.invoke(file)
-            }
-        }
-    val handleSettingClick: (SettingItem) -> Unit =
-        remember(onSettingClicked, onSettingClick) {
-            { setting ->
-                onSettingClicked(setting)
-                onSettingClick?.invoke(setting)
-            }
-        }
-    val handleCategorySelected: (SearchCategory) -> Unit =
-        remember(onCategorySelected) {
-            { category ->
-                onCategorySelected(category)
-            }
-        }
 
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
     LaunchedEffect(uiState.query) {
@@ -250,44 +175,6 @@ fun OverlayScreen(
         keyboardController?.show()
     }
 
-    var userManuallySelected by remember { mutableStateOf(false) }
-
-    // Query & Pager Synchronization:
-    // 1. When query is cleared, reset to default enabled category and clear manual override flag
-    // 2. When query is typed, debounce 150ms and auto-switch to ViewModel's selectedPageIndex
-    LaunchedEffect(localQuery) {
-        if (localQuery.isBlank()) {
-            userManuallySelected = false
-            val activeState = currentUiState
-            val maxPage = (activeState.enabledCategories.size - 1).coerceAtLeast(0)
-            val targetPage = activeState.selectedPageIndex.coerceIn(0, maxPage)
-            if (!pagerState.isScrollInProgress && pagerState.currentPage != targetPage) {
-                pagerState.animateScrollToPage(targetPage)
-            }
-        } else {
-            delay(150)
-            val activeState = currentUiState
-            val enabled = activeState.enabledCategories
-            val maxPage = (enabled.size - 1).coerceAtLeast(0)
-            val currentCategory =
-                enabled.getOrNull(pagerState.currentPage)
-                    ?: enabled.firstOrNull()
-                    ?: SearchCategory.APPS
-            val currentCount = activeState.matchCountFor(currentCategory)
-            val targetPage = activeState.selectedPageIndex.coerceIn(0, maxPage)
-            val shouldAutoJump = currentCount == 0 || currentCategory == SearchCategory.APPS
-            if (!pagerState.isScrollInProgress &&
-                !userManuallySelected &&
-                shouldAutoJump &&
-                targetPage != pagerState.currentPage
-            ) {
-                pagerState.animateScrollToPage(targetPage)
-            }
-        }
-    }
-
-    var userDragInitiatedScroll by remember { mutableStateOf(false) }
-    var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
     LaunchedEffect(pagerState.interactionSource) {
         pagerState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
@@ -305,14 +192,13 @@ fun OverlayScreen(
     }
 
     // Sync settled swipe to ViewModel only when user drag scrolls to a different page
-    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+    LaunchedEffect(categories, pagerState.settledPage, pagerState.isScrollInProgress) {
         if (!pagerState.isScrollInProgress && userDragInitiatedScroll) {
             userDragInitiatedScroll = false
             if (pagerState.settledPage != dragStartPage) {
                 val settledCategory = categories.getOrNull(pagerState.settledPage)
                 if (settledCategory != null) {
-                    userManuallySelected = true
-                    handleCategorySelected(settledCategory)
+                    onAction(OverlayAction.CategorySelected(settledCategory))
                 }
             }
         }
@@ -336,7 +222,7 @@ fun OverlayScreen(
     LaunchedEffect(isDismissing) {
         if (isDismissing) {
             delay(100)
-            onDismiss()
+            onAction(OverlayAction.DismissRequested)
         }
     }
 
@@ -445,7 +331,7 @@ fun OverlayScreen(
                                 value = localQuery,
                                 onValueChange = { newText ->
                                     localQuery = newText
-                                    handleQueryChange(newText)
+                                    onAction(OverlayAction.QueryChanged(newText))
                                 },
                                 modifier =
                                     Modifier
@@ -467,7 +353,7 @@ fun OverlayScreen(
                                         onGo = {
                                             val visibleCategory =
                                                 categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
-                                            onImeGoTriggered(visibleCategory)
+                                            onAction(OverlayAction.ImeGo(visibleCategory))
                                         },
                                     ),
                             )
@@ -486,8 +372,7 @@ fun OverlayScreen(
                                             role = Role.Button,
                                             onClick = {
                                                 localQuery = ""
-                                                userManuallySelected = false
-                                                onClearQuery()
+                                                onAction(OverlayAction.ClearQuery)
                                             },
                                         ),
                                 contentAlignment = Alignment.Center,
@@ -533,7 +418,7 @@ fun OverlayScreen(
                                 zeroStateApps = uiState.zeroStateApps,
                                 isAppsCategoryEnabled = uiState.isAppsCategoryEnabled,
                                 isNarrowScreen = isNarrowScreen,
-                                onAppClick = handleAppClick,
+                                onAppClick = { onAction(OverlayAction.AppClicked(it)) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.SETTINGS ->
@@ -544,7 +429,7 @@ fun OverlayScreen(
                                 remainingSettings = uiState.remainingSettings,
                                 zeroStateSettings = uiState.zeroStateSettings,
                                 isSettingsCategoryEnabled = uiState.isSettingsCategoryEnabled,
-                                onSettingClick = handleSettingClick,
+                                onSettingClick = { onAction(OverlayAction.SettingClicked(it)) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.CONTACTS ->
@@ -555,8 +440,8 @@ fun OverlayScreen(
                                 remainingContacts = uiState.remainingContacts,
                                 zeroStateContacts = uiState.zeroStateContacts,
                                 isContactsCategoryEnabled = uiState.isContactsCategoryEnabled,
-                                onContactCall = handleContactCall,
-                                onContactSms = handleContactSms,
+                                onContactCall = { onAction(OverlayAction.ContactDialClicked(it)) },
+                                onContactSms = { onAction(OverlayAction.ContactMessageClicked(it)) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.FILES ->
@@ -569,8 +454,8 @@ fun OverlayScreen(
                                 isFilesCategoryEnabled = uiState.isFilesCategoryEnabled,
                                 hasSearchedMoreFiles = uiState.hasSearchedMoreFiles,
                                 isSearchingMoreFiles = uiState.isSearchingMoreFiles,
-                                onFileClick = handleFileClick,
-                                onLoadMoreFilesClicked = onLoadMoreFilesClicked,
+                                onFileClick = { onAction(OverlayAction.FileClicked(it)) },
+                                onLoadMoreFilesClicked = { onAction(OverlayAction.LoadMoreFiles) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         null -> Unit
@@ -585,11 +470,10 @@ fun OverlayScreen(
                     isQueryEmpty = localQuery.isBlank(),
                     isScrollInProgress = { pagerState.isScrollInProgress },
                     onCategorySelected = { index ->
-                        userManuallySelected = true
                         coroutineScope.launch {
                             pagerState.animateScrollToPage(index)
                         }
-                        categories.getOrNull(index)?.let { handleCategorySelected(it) }
+                        categories.getOrNull(index)?.let { onAction(OverlayAction.CategorySelected(it)) }
                     },
                 )
             }
@@ -618,27 +502,6 @@ private fun DotMatrixGlyph(
             }
         }
     }
-}
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = title,
-        style =
-            TextStyle(
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.SansSerif,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
-    )
 }
 
 @Composable
@@ -2161,7 +2024,7 @@ private fun DeepFileSearchButton(
  * App Icon renderer for Compose [androidx.compose.ui.graphics.ImageBitmap] with fallback.
  */
 @Composable
-fun AppIcon(
+private fun AppIcon(
     icon: androidx.compose.ui.graphics.ImageBitmap?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
@@ -2203,12 +2066,15 @@ private fun OverlayScreenZeroStatePreviewLight() {
         )
     ChopChopTheme {
         OverlayScreen(
-            uiState = OverlayUiState(query = "", zeroStateApps = sampleApps),
-            onQueryChanged = {},
-            onClearQuery = {},
-            onAppClicked = {},
-            onImeGoTriggered = {},
-            onDismiss = {},
+            uiState =
+                OverlayUiState(
+                    snapshot =
+                        SearchSnapshot(
+                            query = "",
+                            isZeroState = true,
+                            zeroStateApps = sampleApps,
+                        ),
+                ),
         )
     }
 }
@@ -2231,15 +2097,14 @@ private fun OverlayScreenExpandedPreviewDark() {
         OverlayScreen(
             uiState =
                 OverlayUiState(
-                    query = "chr",
-                    searchResults = sampleApps,
-                    topHit = sampleTopHit,
+                    snapshot =
+                        SearchSnapshot(
+                            query = "chr",
+                            isZeroState = false,
+                            appResults = sampleApps,
+                            topAppHit = sampleTopHit,
+                        ),
                 ),
-            onQueryChanged = {},
-            onClearQuery = {},
-            onAppClicked = {},
-            onImeGoTriggered = {},
-            onDismiss = {},
         )
     }
 }

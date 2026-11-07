@@ -30,8 +30,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -366,7 +368,7 @@ class OverlayViewModelTest {
 
             // 2. Launch "Clock" via onAppClicked (tap)
             val clockApp = sampleApps.first { it.label == "Clock" }
-            viewModel.onAppClicked(clockApp)
+            viewModel.onAction(OverlayAction.AppClicked(clockApp))
             advanceUntilIdle()
 
             // "Clock" should now have 1 launch and rank 1st in zero state
@@ -377,7 +379,7 @@ class OverlayViewModelTest {
             )
 
             // 3. Launch "Chromium" via IME Go (typing query and triggering IME action)
-            viewModel.onQueryChanged("Chromium")
+            viewModel.onAction(OverlayAction.QueryChanged("Chromium"))
             advanceUntilIdle()
             assertEquals(
                 "Chromium",
@@ -385,11 +387,11 @@ class OverlayViewModelTest {
                     ?.label,
             )
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             // Return to zero-state by clearing query
-            viewModel.onClearQuery()
+            viewModel.onAction(OverlayAction.ClearQuery)
             advanceUntilIdle()
 
             // "Clock" and "Chromium" both have 1 launch.
@@ -407,7 +409,7 @@ class OverlayViewModelTest {
             )
 
             // 4. Launch "Clock" again to give it 2 launches:
-            viewModel.onAppClicked(clockApp)
+            viewModel.onAction(OverlayAction.AppClicked(clockApp))
             advanceUntilIdle()
 
             val stateAfterSecondClock = viewModel.uiState.value
@@ -423,7 +425,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("chrom")
+            viewModel.onAction(OverlayAction.QueryChanged("chrom"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -448,14 +450,14 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("Alice")
+            viewModel.onAction(OverlayAction.QueryChanged("Alice"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
             assertEquals(1, state.contactResults.size)
             assertEquals("Alice Smith", state.contactResults[0].displayName)
 
-            viewModel.onQueryChanged("Resume")
+            viewModel.onAction(OverlayAction.QueryChanged("Resume"))
             advanceUntilIdle()
 
             val fileState = viewModel.uiState.value
@@ -480,7 +482,7 @@ class OverlayViewModelTest {
             appRepository.setApps(twelveApps)
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("Spotlight")
+            viewModel.onAction(OverlayAction.QueryChanged("Spotlight"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -503,7 +505,7 @@ class OverlayViewModelTest {
             assertTrue(state.searchResults.isEmpty())
 
             // 2. In search query state, disabling APPS category suppresses results and topHit
-            viewModel.onQueryChanged("Chrom")
+            viewModel.onAction(OverlayAction.QueryChanged("Chrom"))
             advanceUntilIdle()
 
             state = viewModel.uiState.value
@@ -527,7 +529,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("Alice")
+            viewModel.onAction(OverlayAction.QueryChanged("Alice"))
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.isContactsCategoryEnabled)
@@ -551,7 +553,7 @@ class OverlayViewModelTest {
             assertEquals(1, viewModel.uiState.value.contactResults.size)
 
             // Query file
-            viewModel.onQueryChanged("Resume")
+            viewModel.onAction(OverlayAction.QueryChanged("Resume"))
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.isFilesCategoryEnabled)
@@ -582,7 +584,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             val contact = sampleContacts[0]
-            viewModel.onContactDialClicked(contact)
+            viewModel.onAction(OverlayAction.ContactDialClicked(contact))
             advanceUntilIdle()
 
             assertEquals(1, contactRepository.dialedContacts.size)
@@ -597,7 +599,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             val contact = sampleContacts[0]
-            viewModel.onContactMessageClicked(contact)
+            viewModel.onAction(OverlayAction.ContactMessageClicked(contact))
             advanceUntilIdle()
 
             assertEquals(1, contactRepository.messagedContacts.size)
@@ -612,7 +614,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             val file = sampleFiles[0]
-            viewModel.onFileClicked(file)
+            viewModel.onAction(OverlayAction.FileClicked(file))
             advanceUntilIdle()
 
             assertEquals(1, fileRepository.openedFiles.size)
@@ -635,10 +637,10 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("chrom")
+            viewModel.onAction(OverlayAction.QueryChanged("chrom"))
             advanceUntilIdle()
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             // Verify app was launched
@@ -660,10 +662,10 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             // "deskclock" is only contained in packageName/label substring
-            viewModel.onQueryChanged("Google")
+            viewModel.onAction(OverlayAction.QueryChanged("Google"))
             advanceUntilIdle()
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             assertEquals(1, appRepository.launchedApps.size)
@@ -679,10 +681,10 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("Alice")
+            viewModel.onAction(OverlayAction.QueryChanged("Alice"))
             advanceUntilIdle()
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             assertEquals(0, appRepository.launchedApps.size)
@@ -697,10 +699,10 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("Resume")
+            viewModel.onAction(OverlayAction.QueryChanged("Resume"))
             advanceUntilIdle()
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             assertEquals(0, appRepository.launchedApps.size)
@@ -717,7 +719,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             val targetApp = sampleApps[0]
-            viewModel.onAppClicked(targetApp)
+            viewModel.onAction(OverlayAction.AppClicked(targetApp))
             advanceUntilIdle()
 
             assertEquals(1, appRepository.launchedApps.size)
@@ -733,11 +735,11 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("Chrome")
+            viewModel.onAction(OverlayAction.QueryChanged("Chrome"))
             advanceUntilIdle()
             assertEquals("Chrome", viewModel.uiState.value.query)
 
-            viewModel.onClearQuery()
+            viewModel.onAction(OverlayAction.ClearQuery)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -765,13 +767,13 @@ class OverlayViewModelTest {
                 )
             fileRepository.deepFiles.add(deepPdf)
 
-            viewModel.onQueryChanged("Resume")
+            viewModel.onAction(OverlayAction.QueryChanged("Resume"))
             advanceUntilIdle()
 
             assertEquals(1, viewModel.uiState.value.fileResults.size)
             assertFalse(viewModel.uiState.value.hasSearchedMoreFiles)
 
-            viewModel.onLoadMoreFilesClicked()
+            viewModel.onAction(OverlayAction.LoadMoreFiles)
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -788,7 +790,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("wifi")
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
             advanceUntilIdle()
 
             assertTrue(viewModel.uiState.value.isSettingsCategoryEnabled)
@@ -829,7 +831,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             val setting = sampleSettings[0]
-            viewModel.onSettingClicked(setting)
+            viewModel.onAction(OverlayAction.SettingClicked(setting))
             advanceUntilIdle()
 
             assertEquals(1, systemSettingsRepository.launchedSettings.size)
@@ -843,7 +845,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("refresh rate")
+            viewModel.onAction(OverlayAction.QueryChanged("refresh rate"))
             advanceUntilIdle()
 
             assertTrue(
@@ -865,7 +867,7 @@ class OverlayViewModelTest {
                     .title,
             )
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             assertEquals(1, systemSettingsRepository.launchedSettings.size)
@@ -895,7 +897,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("wifi")
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -904,7 +906,7 @@ class OverlayViewModelTest {
             assertTrue(state.contactResults.isNotEmpty())
             assertTrue(state.fileResults.isNotEmpty())
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             // Settings is visually above Contacts and Files, so IME Go must launch the Setting
@@ -932,7 +934,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onCategorySelected(SearchCategory.SETTINGS)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.SETTINGS))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -946,7 +948,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("chrom")
+            viewModel.onAction(OverlayAction.QueryChanged("chrom"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -964,7 +966,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("wifi")
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -980,13 +982,13 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("wifi")
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
             advanceUntilIdle()
 
             var state = viewModel.uiState.value
             assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
 
-            viewModel.onClearQuery()
+            viewModel.onAction(OverlayAction.ClearQuery)
             advanceUntilIdle()
 
             state = viewModel.uiState.value
@@ -1003,21 +1005,21 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("chrom")
+            viewModel.onAction(OverlayAction.QueryChanged("chrom"))
             advanceUntilIdle()
 
             var state = viewModel.uiState.value
             assertTrue(state.searchResults.isNotEmpty())
             assertEquals(SearchCategory.APPS, state.selectedCategory)
 
-            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.CONTACTS))
             advanceUntilIdle()
 
             state = viewModel.uiState.value
             assertEquals(SearchCategory.CONTACTS, state.selectedCategory)
             assertNotNull(state.topContact)
 
-            viewModel.onImeGoTriggered()
+            viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
             assertEquals(1, contactRepository.dialedContacts.size)
@@ -1032,11 +1034,11 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onCategorySelected(SearchCategory.SETTINGS)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.SETTINGS))
             advanceUntilIdle()
             assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
 
-            viewModel.onQueryChanged("")
+            viewModel.onAction(OverlayAction.QueryChanged(""))
             advanceUntilIdle()
             assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
             assertEquals(0, viewModel.uiState.value.selectedPageIndex)
@@ -1048,7 +1050,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("wifi")
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -1056,7 +1058,7 @@ class OverlayViewModelTest {
             assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
 
             // When UI passes APPS (page still visible before UI debounce / animation completes):
-            viewModel.onImeGoTriggered(SearchCategory.APPS)
+            viewModel.onAction(OverlayAction.ImeGo(SearchCategory.APPS))
             advanceUntilIdle()
 
             // Does not trigger SETTINGS launch
@@ -1079,7 +1081,7 @@ class OverlayViewModelTest {
             assertEquals(SearchCategory.SETTINGS, state.selectedCategory)
             assertEquals(0, state.selectedPageIndex)
 
-            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.CONTACTS))
             advanceUntilIdle()
             assertEquals(1, viewModel.uiState.value.selectedPageIndex)
         }
@@ -1111,7 +1113,7 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.CONTACTS))
             advanceUntilIdle()
             assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
 
@@ -1131,12 +1133,12 @@ class OverlayViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onQueryChanged("wifi")
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
             advanceUntilIdle()
             assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
 
             // User manually overrides to FILES
-            viewModel.onCategorySelected(SearchCategory.FILES)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.FILES))
             advanceUntilIdle()
             assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
 
@@ -1158,10 +1160,10 @@ class OverlayViewModelTest {
 
             // Disable APPS so SETTINGS is canonical first
             settingsRepository.toggleCategory(SearchCategory.APPS, false)
-            viewModel.onQueryChanged("nonexistentquery")
+            viewModel.onAction(OverlayAction.QueryChanged("nonexistentquery"))
             advanceUntilIdle()
 
-            viewModel.onCategorySelected(SearchCategory.CONTACTS)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.CONTACTS))
             advanceUntilIdle()
             assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
 
@@ -1267,7 +1269,7 @@ class OverlayViewModelTest {
             assertTrue(blankState.zeroStateContacts.isNotEmpty())
             assertTrue(blankState.zeroStateFiles.isNotEmpty())
 
-            viewModel.onQueryChanged("test")
+            viewModel.onAction(OverlayAction.QueryChanged("test"))
             advanceUntilIdle()
 
             val searchState = viewModel.uiState.value
@@ -1277,7 +1279,7 @@ class OverlayViewModelTest {
             assertTrue(searchState.zeroStateContacts.isEmpty())
             assertTrue(searchState.zeroStateFiles.isEmpty())
 
-            viewModel.onClearQuery()
+            viewModel.onAction(OverlayAction.ClearQuery)
             advanceUntilIdle()
 
             val restoredState = viewModel.uiState.value
@@ -1285,5 +1287,106 @@ class OverlayViewModelTest {
             assertTrue(restoredState.zeroStateSettings.isNotEmpty())
             assertTrue(restoredState.zeroStateContacts.isNotEmpty())
             assertTrue(restoredState.zeroStateFiles.isNotEmpty())
+        }
+
+    @Test
+    fun smartAutoJump_debounces150msWhileUpdatingResultsImmediately() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            runCurrent()
+            advanceTimeBy(100)
+            runCurrent()
+
+            val intermediateState = viewModel.uiState.value
+            assertTrue(intermediateState.settingResults.any { it.title == "Wi-Fi" })
+            assertEquals(SearchCategory.APPS, intermediateState.selectedCategory)
+            assertEquals(0, intermediateState.selectedPageIndex)
+
+            advanceTimeBy(60)
+            runCurrent()
+
+            val settledState = viewModel.uiState.value
+            assertEquals(SearchCategory.SETTINGS, settledState.selectedCategory)
+            assertEquals(1, settledState.selectedPageIndex)
+        }
+
+    @Test
+    fun smartAutoJump_typingNewKeystrokesResets150msDebounceWindow() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("wi"))
+            advanceTimeBy(100)
+            runCurrent()
+            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            advanceTimeBy(100)
+            runCurrent()
+            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+
+            advanceTimeBy(60)
+            runCurrent()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+            assertEquals(1, viewModel.uiState.value.selectedPageIndex)
+        }
+
+    @Test
+    fun smartAutoJump_staysOnNonDefaultCategoryWhileItStillHasMatches_andJumpsBackWhenEmptyOrAppMatches() =
+        runTest(testDispatcher) {
+            contactRepository.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 1L,
+                        displayName = "Zelda",
+                        phoneNumber = "+15550001",
+                    ),
+                ),
+            )
+            fileRepository.setFiles(
+                listOf(
+                    FileItem(
+                        id = 1L,
+                        displayName = "Zelda_Save_Data.bin",
+                        path = "/sdcard/Zelda_Save_Data.bin",
+                        mimeType = "application/octet-stream",
+                        sizeBytes = 100L,
+                        parentDirectory = "sdcard",
+                        fileType = FileType.OTHER,
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("Zelda_Save"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("Zelda"))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("Camera"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+            assertEquals(0, viewModel.uiState.value.selectedPageIndex)
+        }
+
+    @Test
+    fun dismissRequested_emitsDismissEvent() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.DismissRequested)
+            advanceUntilIdle()
+
+            assertEquals(1, dismissCount)
         }
 }

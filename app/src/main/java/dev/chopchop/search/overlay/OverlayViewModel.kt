@@ -14,12 +14,15 @@ import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SearchQueryRequest
+import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.SystemSettingsRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,9 +31,49 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+
+sealed interface OverlayAction {
+    data class QueryChanged(
+        val query: String,
+    ) : OverlayAction
+
+    data object ClearQuery : OverlayAction
+
+    data class CategorySelected(
+        val category: SearchCategory,
+    ) : OverlayAction
+
+    data class ImeGo(
+        val visibleCategory: SearchCategory? = null,
+    ) : OverlayAction
+
+    data object LoadMoreFiles : OverlayAction
+
+    data class AppClicked(
+        val app: AppItem,
+    ) : OverlayAction
+
+    data class ContactDialClicked(
+        val contact: ContactItem,
+    ) : OverlayAction
+
+    data class ContactMessageClicked(
+        val contact: ContactItem,
+    ) : OverlayAction
+
+    data class FileClicked(
+        val file: FileItem,
+    ) : OverlayAction
+
+    data class SettingClicked(
+        val setting: SettingItem,
+    ) : OverlayAction
+
+    data object DismissRequested : OverlayAction
+}
 
 /**
  * Empty/no-op default implementation of [ContactRepository].
@@ -87,48 +130,63 @@ private val CANONICAL_ENABLED_CATEGORIES: Array<List<SearchCategory>> =
  * Immutable UI state for the ChopChop Spotlight search overlay.
  */
 data class OverlayUiState(
-    val query: String = "",
-    val zeroStateApps: List<AppItem> = emptyList(),
-    val zeroStateSettings: List<SettingItem> = emptyList(),
-    val zeroStateContacts: List<ContactItem> = emptyList(),
-    val zeroStateFiles: List<FileItem> = emptyList(),
-    val searchResults: List<AppItem> = emptyList(),
-    val contactResults: List<ContactItem> = emptyList(),
-    val fileResults: List<FileItem> = emptyList(),
-    val settingResults: List<SettingItem> = emptyList(),
-    val topHit: AppItem? = null,
+    val snapshot: SearchSnapshot = SearchSnapshot(),
     val selectedCategory: SearchCategory = SearchCategory.APPS,
-    val isAppsCategoryEnabled: Boolean = true,
-    val isContactsCategoryEnabled: Boolean = true,
-    val isFilesCategoryEnabled: Boolean = true,
-    val isSettingsCategoryEnabled: Boolean = true,
+    val enabledCategoriesSet: Set<SearchCategory> = SearchCategory.entries.toSet(),
     val isSearchingMoreFiles: Boolean = false,
     val hasSearchedMoreFiles: Boolean = false,
 ) {
-    val topApp: AppItem? = topHit ?: searchResults.firstOrNull()
-    val topSetting: SettingItem? = settingResults.firstOrNull()
-    val topContact: ContactItem? = contactResults.firstOrNull()
-    val topFile: FileItem? = fileResults.firstOrNull()
-
-    val remainingApps: List<AppItem> =
-        when {
-            topApp == null || searchResults.isEmpty() -> searchResults
-            searchResults[0] == topApp -> searchResults.drop(1)
-            else -> searchResults.filter { it != topApp }
-        }
-    val remainingSettings: List<SettingItem> =
-        if (settingResults.isNotEmpty()) settingResults.drop(1) else emptyList()
-    val remainingContacts: List<ContactItem> =
-        if (contactResults.isNotEmpty()) contactResults.drop(1) else emptyList()
-    val remainingFiles: List<FileItem> =
-        if (fileResults.isNotEmpty()) fileResults.drop(1) else emptyList()
+    val query: String
+        get() = snapshot.query
+    val zeroStateApps: List<AppItem>
+        get() = snapshot.zeroStateApps
+    val zeroStateSettings: List<SettingItem>
+        get() = snapshot.zeroStateSettings
+    val zeroStateContacts: List<ContactItem>
+        get() = snapshot.zeroStateContacts
+    val zeroStateFiles: List<FileItem>
+        get() = snapshot.zeroStateFiles
+    val searchResults: List<AppItem>
+        get() = snapshot.appResults
+    val contactResults: List<ContactItem>
+        get() = snapshot.contactResults
+    val fileResults: List<FileItem>
+        get() = snapshot.fileResults
+    val settingResults: List<SettingItem>
+        get() = snapshot.settingResults
+    val topHit: AppItem?
+        get() = snapshot.topAppHit
+    val topApp: AppItem?
+        get() = snapshot.topApp
+    val topSetting: SettingItem?
+        get() = snapshot.topSetting
+    val topContact: ContactItem?
+        get() = snapshot.topContact
+    val topFile: FileItem?
+        get() = snapshot.topFile
+    val remainingApps: List<AppItem>
+        get() = snapshot.remainingApps
+    val remainingSettings: List<SettingItem>
+        get() = snapshot.remainingSettings
+    val remainingContacts: List<ContactItem>
+        get() = snapshot.remainingContacts
+    val remainingFiles: List<FileItem>
+        get() = snapshot.remainingFiles
+    val isAppsCategoryEnabled: Boolean
+        get() = enabledCategoriesSet.contains(SearchCategory.APPS)
+    val isSettingsCategoryEnabled: Boolean
+        get() = enabledCategoriesSet.contains(SearchCategory.SETTINGS)
+    val isContactsCategoryEnabled: Boolean
+        get() = enabledCategoriesSet.contains(SearchCategory.CONTACTS)
+    val isFilesCategoryEnabled: Boolean
+        get() = enabledCategoriesSet.contains(SearchCategory.FILES)
 
     val categoryCounts: Map<SearchCategory, Int> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         mapOf(
-            SearchCategory.APPS to searchResults.size,
-            SearchCategory.SETTINGS to settingResults.size,
-            SearchCategory.CONTACTS to contactResults.size,
-            SearchCategory.FILES to fileResults.size,
+            SearchCategory.APPS to snapshot.appResults.size,
+            SearchCategory.SETTINGS to snapshot.settingResults.size,
+            SearchCategory.CONTACTS to snapshot.contactResults.size,
+            SearchCategory.FILES to snapshot.fileResults.size,
         )
     }
 
@@ -143,19 +201,18 @@ data class OverlayUiState(
     val selectedPageIndex: Int =
         enabledCategories.indexOf(selectedCategory).coerceAtLeast(0)
 
-    fun matchCountFor(category: SearchCategory): Int =
-        when (category) {
-            SearchCategory.APPS -> searchResults.size
-            SearchCategory.SETTINGS -> settingResults.size
-            SearchCategory.CONTACTS -> contactResults.size
-            SearchCategory.FILES -> fileResults.size
-        }
+    fun matchCountFor(category: SearchCategory): Int = snapshot.matchCountFor(category)
 }
 
 private data class DeepFileSearchState(
     val query: String = "",
     val results: List<FileItem>? = null,
     val isSearching: Boolean = false,
+)
+
+private data class CategorySelectionState(
+    val activeCategory: SearchCategory = SearchCategory.APPS,
+    val isUserLocked: Boolean = false,
 )
 
 private data class SearchInputs(
@@ -166,7 +223,7 @@ private data class SearchInputs(
     val settingsList: List<SettingItem>,
     val settings: UserSettings,
     val deepState: DeepFileSearchState,
-    val userSelectedCategory: SearchCategory?,
+    val selectionState: CategorySelectionState,
 )
 
 /**
@@ -181,10 +238,11 @@ class OverlayViewModel(
     private val systemSettingsRepository: SystemSettingsRepository = EmptySystemSettingsRepository,
     private val searchEngine: SearchEngine = SearchEngine(),
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val autoJumpDelayMs: Long = DEFAULT_AUTO_JUMP_DELAY_MS,
 ) : ViewModel() {
     private val queryFlow = MutableStateFlow("")
     private val deepFileSearchFlow = MutableStateFlow(DeepFileSearchState())
-    private val userSelectedCategoryFlow = MutableStateFlow<SearchCategory?>(null)
+    private val categorySelectionFlow = MutableStateFlow(CategorySelectionState())
 
     private val _dismissEvent =
         MutableSharedFlow<Unit>(
@@ -214,8 +272,8 @@ class OverlayViewModel(
                 settingsRepository.userSettings,
             ) { f, st, s -> Triple(f, st, s) },
             deepFileSearchFlow,
-            userSelectedCategoryFlow,
-        ) { (query, apps, contacts), (files, settingsList, settings), deepState, userSelectedCategory ->
+            categorySelectionFlow,
+        ) { (query, apps, contacts), (files, settingsList, settings), deepState, selectionState ->
             SearchInputs(
                 query = query,
                 apps = apps,
@@ -224,10 +282,10 @@ class OverlayViewModel(
                 settingsList = settingsList,
                 settings = settings,
                 deepState = deepState,
-                userSelectedCategory = userSelectedCategory,
+                selectionState = selectionState,
             )
-        }.mapLatest { inputs ->
-            computeUiState(inputs)
+        }.transformLatest { inputs ->
+            emitUiStates(inputs)
         }.flowOn(searchDispatcher)
             .stateIn(
                 scope = viewModelScope,
@@ -235,94 +293,201 @@ class OverlayViewModel(
                 initialValue = OverlayUiState(),
             )
 
-    private suspend fun computeUiState(inputs: SearchInputs): OverlayUiState {
-        val (query, apps, contacts, files, settingsList, settings, deepState, userSelectedCategory) = inputs
-
-        val isAppsEnabled = settings.enabledCategories.contains(SearchCategory.APPS)
-        val isContactsEnabled = settings.enabledCategories.contains(SearchCategory.CONTACTS)
-        val isFilesEnabled = settings.enabledCategories.contains(SearchCategory.FILES)
-        val isSettingsEnabled = settings.enabledCategories.contains(SearchCategory.SETTINGS)
-        val trimmed = query.trim()
-
+    private suspend fun FlowCollector<OverlayUiState>.emitUiStates(inputs: SearchInputs) {
+        val trimmed = inputs.query.trim()
+        val isFilesEnabled = inputs.settings.enabledCategories.contains(SearchCategory.FILES)
         val hasDeepMatch =
             trimmed.isNotEmpty() &&
                 isFilesEnabled &&
-                deepState.query == trimmed &&
-                deepState.results != null
+                inputs.deepState.query == trimmed &&
+                inputs.deepState.results != null
+        val isSearchingMoreFiles =
+            trimmed.isNotEmpty() &&
+                isFilesEnabled &&
+                inputs.deepState.query == trimmed &&
+                inputs.deepState.isSearching
 
         val snapshot =
             searchEngine.search(
                 SearchQueryRequest(
-                    query = query,
-                    apps = apps,
-                    contacts = contacts,
-                    files = files,
-                    settings = settingsList,
-                    deepFiles = if (hasDeepMatch) deepState.results else null,
-                    enabledCategories = settings.enabledCategories,
-                    appUsage = settings.appUsage,
+                    query = inputs.query,
+                    apps = inputs.apps,
+                    contacts = inputs.contacts,
+                    files = inputs.files,
+                    settings = inputs.settingsList,
+                    deepFiles = if (hasDeepMatch) inputs.deepState.results else null,
+                    enabledCategories = inputs.settings.enabledCategories,
+                    appUsage = inputs.settings.appUsage,
                 ),
             )
 
-        val activeUserSelectedCategory =
-            userSelectedCategory?.takeIf { settings.enabledCategories.contains(it) }
-        val selectedCategory = activeUserSelectedCategory ?: snapshot.autoJumpCategory
+        val enabledSet = inputs.settings.enabledCategories
+        val selection = inputs.selectionState
+        val validActive = selection.activeCategory.takeIf { enabledSet.contains(it) }
 
-        return OverlayUiState(
-            query = query,
-            zeroStateApps = snapshot.zeroStateApps,
-            zeroStateSettings = snapshot.zeroStateSettings,
-            zeroStateContacts = snapshot.zeroStateContacts,
-            zeroStateFiles = snapshot.zeroStateFiles,
-            searchResults = snapshot.appResults,
-            contactResults = snapshot.contactResults,
-            fileResults = snapshot.fileResults,
-            settingResults = snapshot.settingResults,
-            topHit = snapshot.topAppHit,
-            selectedCategory = selectedCategory,
-            isAppsCategoryEnabled = isAppsEnabled,
-            isContactsCategoryEnabled = isContactsEnabled,
-            isFilesCategoryEnabled = isFilesEnabled,
-            isSettingsCategoryEnabled = isSettingsEnabled,
-            isSearchingMoreFiles =
-                trimmed.isNotEmpty() &&
-                    isFilesEnabled &&
-                    deepState.query == trimmed &&
-                    deepState.isSearching,
-            hasSearchedMoreFiles = hasDeepMatch,
+        if (trimmed.isEmpty()) {
+            val effectiveCategory =
+                if (selection.isUserLocked && validActive != null) {
+                    validActive
+                } else {
+                    snapshot.defaultCategory
+                }
+            val normalizedSelection =
+                CategorySelectionState(
+                    activeCategory = effectiveCategory,
+                    isUserLocked = selection.isUserLocked && validActive != null,
+                )
+            if (selection != normalizedSelection) {
+                categorySelectionFlow.compareAndSet(selection, normalizedSelection)
+            }
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = effectiveCategory,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = false,
+                    hasSearchedMoreFiles = false,
+                ),
+            )
+            return
+        }
+
+        if (selection.isUserLocked && validActive != null) {
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = validActive,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
+        }
+
+        if (validActive == null) {
+            val fallback = snapshot.autoJumpCategory
+            categorySelectionFlow.compareAndSet(
+                selection,
+                CategorySelectionState(activeCategory = fallback, isUserLocked = false),
+            )
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = fallback,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
+        }
+
+        val currentCount = snapshot.matchCountFor(validActive)
+        val targetCategory = snapshot.autoJumpCategory
+        val shouldAutoJump =
+            validActive != targetCategory &&
+                (
+                    currentCount == 0 ||
+                        validActive == snapshot.defaultCategory ||
+                        targetCategory == SearchCategory.APPS
+                )
+
+        if (!shouldAutoJump) {
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = validActive,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
+        }
+
+        if (autoJumpDelayMs <= 0L) {
+            categorySelectionFlow.compareAndSet(
+                selection,
+                CategorySelectionState(activeCategory = targetCategory, isUserLocked = false),
+            )
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = targetCategory,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
+        }
+
+        emit(
+            OverlayUiState(
+                snapshot = snapshot,
+                selectedCategory = validActive,
+                enabledCategoriesSet = enabledSet,
+                isSearchingMoreFiles = isSearchingMoreFiles,
+                hasSearchedMoreFiles = hasDeepMatch,
+            ),
         )
-    }
-
-    /**
-     * Updates the user-selected category tab.
-     */
-    fun onCategorySelected(category: SearchCategory) {
-        userSelectedCategoryFlow.value = category
-    }
-
-    /**
-     * Updates the active keystroke query text.
-     */
-    fun onQueryChanged(newQuery: String) {
-        queryFlow.value = newQuery
-        if (newQuery.isBlank()) {
-            userSelectedCategoryFlow.value = null
+        delay(autoJumpDelayMs)
+        val jumped =
+            CategorySelectionState(
+                activeCategory = targetCategory,
+                isUserLocked = false,
+            )
+        if (categorySelectionFlow.compareAndSet(selection, jumped)) {
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = targetCategory,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
         }
     }
 
     /**
-     * Clears the active query text.
+     * Dispatches user intent actions to update state or trigger side effects.
      */
-    fun onClearQuery() {
+    fun onAction(action: OverlayAction) {
+        when (action) {
+            is OverlayAction.QueryChanged -> handleQueryChanged(action.query)
+            OverlayAction.ClearQuery -> handleClearQuery()
+            is OverlayAction.CategorySelected -> handleCategorySelected(action.category)
+            is OverlayAction.ImeGo -> handleImeGo(action.visibleCategory)
+            OverlayAction.LoadMoreFiles -> handleLoadMoreFiles()
+            is OverlayAction.AppClicked -> handleAppClicked(action.app)
+            is OverlayAction.ContactDialClicked -> handleContactDialClicked(action.contact)
+            is OverlayAction.ContactMessageClicked -> handleContactMessageClicked(action.contact)
+            is OverlayAction.FileClicked -> handleFileClicked(action.file)
+            is OverlayAction.SettingClicked -> handleSettingClicked(action.setting)
+            OverlayAction.DismissRequested -> _dismissEvent.tryEmit(Unit)
+        }
+    }
+
+    private fun handleCategorySelected(category: SearchCategory) {
+        categorySelectionFlow.value = CategorySelectionState(activeCategory = category, isUserLocked = true)
+    }
+
+    private fun handleQueryChanged(newQuery: String) {
+        queryFlow.value = newQuery
+        if (newQuery.isBlank()) {
+            categorySelectionFlow.value = CategorySelectionState()
+        }
+    }
+
+    private fun handleClearQuery() {
         queryFlow.value = ""
-        userSelectedCategoryFlow.value = null
+        categorySelectionFlow.value = CategorySelectionState()
         deepFileSearchFlow.value = DeepFileSearchState()
     }
 
-    /**
-     * Triggers an on-demand deep file search across MediaStore SQLite and user folders.
-     */
-    fun onLoadMoreFilesClicked() {
+    private fun handleLoadMoreFiles() {
         val trimmed = queryFlow.value.trim()
         if (trimmed.isEmpty()) return
         deepFileSearchFlow.value = DeepFileSearchState(query = trimmed, results = null, isSearching = true)
@@ -339,10 +504,7 @@ class OverlayViewModel(
         }
     }
 
-    /**
-     * Dispatches launch intent for the requested application and requests dismissal.
-     */
-    fun onAppClicked(appItem: AppItem) {
+    private fun handleAppClicked(appItem: AppItem) {
         viewModelScope.launch(searchDispatcher) {
             settingsRepository.recordAppLaunch(appItem.packageName)
         }
@@ -350,55 +512,30 @@ class OverlayViewModel(
         _dismissEvent.tryEmit(Unit)
     }
 
-    /**
-     * Dispatches dial intent for the requested contact and requests dismissal.
-     */
-    fun onContactDialClicked(contact: ContactItem) {
+    private fun handleContactDialClicked(contact: ContactItem) {
         contactRepository.dialContact(contact)
         _dismissEvent.tryEmit(Unit)
     }
 
-    /**
-     * Dispatches message intent for the requested contact and requests dismissal.
-     */
-    fun onContactMessageClicked(contact: ContactItem) {
+    private fun handleContactMessageClicked(contact: ContactItem) {
         contactRepository.messageContact(contact)
         _dismissEvent.tryEmit(Unit)
     }
 
-    /**
-     * Dispatches open file intent for the requested file item and requests dismissal.
-     */
-    fun onFileClicked(fileItem: FileItem) {
+    private fun handleFileClicked(fileItem: FileItem) {
         fileRepository.openFile(fileItem)
         _dismissEvent.tryEmit(Unit)
     }
 
-    /**
-     * Dispatches launch intent for the requested setting item and requests dismissal.
-     */
-    fun onSettingClicked(settingItem: SettingItem) {
+    private fun handleSettingClicked(settingItem: SettingItem) {
         systemSettingsRepository.launchSetting(settingItem)
         _dismissEvent.tryEmit(Unit)
     }
 
-    /**
-     * Forces an asynchronous refresh across all data sources.
-     */
-    fun refreshSources() {
-        appRepository.refreshApps()
-        contactRepository.refreshContacts()
-        fileRepository.refreshFiles()
-        systemSettingsRepository.refreshSettings()
-    }
-
-    /**
-     * Handles keyboard IME action "Go" / Enter on requested (or active) category page.
-     * Launches top hit or first result and dismisses overlay.
-     */
-    fun onImeGoTriggered(category: SearchCategory = uiState.value.selectedCategory) {
+    private fun handleImeGo(visibleCategory: SearchCategory?) {
         val currentState = uiState.value
-        when (category) {
+        val target = visibleCategory ?: currentState.selectedCategory
+        when (target) {
             SearchCategory.APPS -> {
                 val app = currentState.topApp
                 if (app != null) {
@@ -437,7 +574,19 @@ class OverlayViewModel(
         }
     }
 
+    /**
+     * Forces an asynchronous refresh across all data sources.
+     */
+    fun refreshSources() {
+        appRepository.refreshApps()
+        contactRepository.refreshContacts()
+        fileRepository.refreshFiles()
+        systemSettingsRepository.refreshSettings()
+    }
+
     companion object {
+        const val DEFAULT_AUTO_JUMP_DELAY_MS = 150L
+
         fun provideFactory(
             appRepository: AppRepository,
             settingsRepository: SettingsRepository,
@@ -446,6 +595,7 @@ class OverlayViewModel(
             systemSettingsRepository: SystemSettingsRepository = EmptySystemSettingsRepository,
             searchEngine: SearchEngine = SearchEngine(),
             searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
+            autoJumpDelayMs: Long = DEFAULT_AUTO_JUMP_DELAY_MS,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -458,6 +608,7 @@ class OverlayViewModel(
                         systemSettingsRepository = systemSettingsRepository,
                         searchEngine = searchEngine,
                         searchDispatcher = searchDispatcher,
+                        autoJumpDelayMs = autoJumpDelayMs,
                     ) as T
             }
     }

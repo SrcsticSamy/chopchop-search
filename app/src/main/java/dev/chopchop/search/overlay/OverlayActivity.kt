@@ -131,17 +131,7 @@ class OverlayActivity : ComponentActivity() {
             ) {
                 OverlayScreen(
                     uiState = uiState,
-                    onQueryChanged = viewModel::onQueryChanged,
-                    onClearQuery = viewModel::onClearQuery,
-                    onAppClicked = viewModel::onAppClicked,
-                    onImeGoTriggered = viewModel::onImeGoTriggered,
-                    onDismiss = { finish() },
-                    onContactDialClicked = viewModel::onContactDialClicked,
-                    onContactMessageClicked = viewModel::onContactMessageClicked,
-                    onFileClicked = viewModel::onFileClicked,
-                    onLoadMoreFilesClicked = viewModel::onLoadMoreFilesClicked,
-                    onSettingClicked = viewModel::onSettingClicked,
-                    onCategorySelected = viewModel::onCategorySelected,
+                    onAction = viewModel::onAction,
                 )
             }
         }
