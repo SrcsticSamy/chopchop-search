@@ -73,7 +73,7 @@ import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.diagnostics.DiagnosticsSheet
-import dev.chopchop.search.service.PracticeTriggerEvent
+import dev.chopchop.search.gesture.PracticeTriggerEvent
 import dev.chopchop.search.theme.ChopChopTheme
 import dev.chopchop.search.theme.NothingRed
 import kotlinx.coroutines.delay

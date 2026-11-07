@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.onboarding.OemBatteryGuideResolver
 import dev.chopchop.search.onboarding.OnboardingScreen
 import dev.chopchop.search.onboarding.PermissionStatus
@@ -44,6 +45,7 @@ import dev.chopchop.search.theme.ChopChopTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val motionSession = MotionSession.default
     private val permissionStatusFlow = MutableStateFlow(PermissionStatus())
 
     private val permissionLauncher =
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        ChopChopMotionService.setPracticeMode(false)
+        motionSession.setPracticeMode(false)
         super.onStop()
     }
 
@@ -74,13 +76,8 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val permissionStatus by permissionStatusFlow.collectAsStateWithLifecycle()
 
-            val isServiceRunning by ChopChopMotionService.isRunning.collectAsStateWithLifecycle()
-            val isSensorListening by ChopChopMotionService.sensorListenersActiveFlow.collectAsStateWithLifecycle()
-            val isPracticeMode by ChopChopMotionService.isPracticeMode.collectAsStateWithLifecycle()
-            val liveReading = ChopChopMotionService.livePracticeReading.collectAsStateWithLifecycle()
-            val lastTrigger by ChopChopMotionService.lastPracticeTrigger.collectAsStateWithLifecycle()
-            val isRecordingCsv by ChopChopMotionService.isRecordingCsv.collectAsStateWithLifecycle()
-            val recordedSampleCount by ChopChopMotionService.recordedSampleCount.collectAsStateWithLifecycle()
+            val motionState by motionSession.state.collectAsStateWithLifecycle()
+            val liveReading = motionSession.livePracticeReading.collectAsStateWithLifecycle()
 
             val darkTheme =
                 when (uiState.userSettings.themeMode) {
@@ -194,7 +191,7 @@ class MainActivity : ComponentActivity() {
                             onCategoryToggled = viewModel::onCategoryToggled,
                             onThemeModeSelected = viewModel::onThemeModeSelected,
                             onDynamicColorToggled = viewModel::onDynamicColorToggled,
-                            isServiceRunning = isServiceRunning,
+                            isServiceRunning = motionState.isServiceRunning,
                             onToggleService = { enabled ->
                                 if (enabled) {
                                     ChopChopMotionService.start(this@MainActivity)
@@ -221,25 +218,25 @@ class MainActivity : ComponentActivity() {
                                 showOnboardingManual = true
                             },
                             degradationWarnings = permissionStatus.degradationWarnings(),
-                            isPracticeMode = isPracticeMode,
+                            isPracticeMode = motionState.isPracticeMode,
                             livePracticeReading = { liveReading.value },
-                            lastPracticeTrigger = lastTrigger,
+                            lastPracticeTrigger = motionState.lastPracticeTrigger,
                             onTogglePracticeMode = { enabled ->
-                                ChopChopMotionService.setPracticeMode(enabled)
+                                motionSession.setPracticeMode(enabled)
                             },
                             onSimulatePracticeTrigger = {
-                                ChopChopMotionService.simulatePracticeTrigger(
+                                motionSession.simulatePracticeTrigger(
                                     gesture = uiState.userSettings.selectedGesture,
                                     sensitivity = uiState.userSettings.sensitivity,
                                 )
                             },
-                            isRecordingCsv = isRecordingCsv,
-                            recordedSampleCount = recordedSampleCount,
+                            isRecordingCsv = motionState.isRecordingCsv,
+                            recordedSampleCount = motionState.recordedSampleCount,
                             onStartCsvRecording = {
-                                ChopChopMotionService.startCsvRecording()
+                                motionSession.startCsvRecording()
                             },
                             onStopAndShareCsv = {
-                                val csvFile = ChopChopMotionService.stopAndExportCsv(this@MainActivity)
+                                val csvFile = motionSession.stopAndExportCsv(cacheDir)
                                 if (csvFile != null && csvFile.exists()) {
                                     val uri =
                                         FileProvider.getUriForFile(
@@ -256,7 +253,7 @@ class MainActivity : ComponentActivity() {
                                     startActivity(Intent.createChooser(shareIntent, "Share Sensor CSV"))
                                 }
                             },
-                            isSensorListening = isSensorListening,
+                            isSensorListening = motionState.sensorListenersActive,
                             onShareLog = {
                                 val logFile = DiagnosticsLogger.getLogFile(this@MainActivity)
                                 val logText = DiagnosticsLogger.exportLogText()

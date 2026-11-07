@@ -6,7 +6,7 @@ import java.io.StringWriter
 import java.io.Writer
 import java.util.Locale
 
-data class SensorTraceSample(
+internal data class SensorTraceSample(
     val timestampNs: Long,
     val accelX: Float,
     val accelY: Float,
@@ -16,7 +16,7 @@ data class SensorTraceSample(
     val gyroZ: Float,
 )
 
-class SensorTraceRecorder {
+internal class SensorTraceRecorder {
     private val samples = mutableListOf<SensorTraceSample>()
     private var lastAccelX = 0f
     private var lastAccelY = 0f

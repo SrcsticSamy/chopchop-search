@@ -1,6 +1,7 @@
 package dev.chopchop.search.gesture
 
 import dev.chopchop.search.data.GestureSensitivity
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -239,5 +240,30 @@ class DoubleChopDetectorTest {
 
         detector.reset()
         assertFalse(detector.onSample(0f, 0f, 0f, msToNs(400)))
+    }
+
+    @Test
+    fun lastLinearMagnitude_reflectsFrozenGravityLinearAcceleration_andUpdatesDuringLockout() {
+        val detector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+
+        // Baseline gravity sample at -100ms (9.81 m/s² Y)
+        detector.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertEquals(0f, detector.lastLinearMagnitude, 0.01f)
+
+        // Active chop stroke (24.0 m/s² Y) - linear mag should be ~14.19 m/s² (24.0 - 9.81)
+        detector.onSample(0f, 24.0f, 0f, msToNs(0))
+        assertEquals(14.19f, detector.lastLinearMagnitude, 0.05f)
+
+        // Repeat stroke to verify gravity did not drift upward towards 24 m/s²
+        detector.onSample(0f, 24.0f, 0f, msToNs(20))
+        assertEquals(14.19f, detector.lastLinearMagnitude, 0.05f)
+
+        // Trigger axial wrist-twist gyro lockout
+        detector.onGyroSample(gyroX = 1.0f, gyroY = 5.0f, gyroZ = 1.0f, timestampNs = msToNs(50))
+
+        // Ingest sample within lockout window (returns false, but lastLinearMagnitude is still updated)
+        val rejected = detector.onSample(0f, 24.0f, 0f, msToNs(100))
+        assertFalse(rejected)
+        assertEquals(14.19f, detector.lastLinearMagnitude, 0.05f)
     }
 }

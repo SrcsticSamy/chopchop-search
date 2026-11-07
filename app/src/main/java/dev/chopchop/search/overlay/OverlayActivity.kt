@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.search.DeviceContactsRepository
 import dev.chopchop.search.search.DeviceFileRepository
 import dev.chopchop.search.search.DeviceSystemSettingsRepository
@@ -263,12 +264,12 @@ class OverlayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        isVisible = true
+        MotionSession.default.setOverlayVisible(true)
         refreshSourcesCheap()
     }
 
     override fun onPause() {
-        isVisible = false
+        MotionSession.default.setOverlayVisible(false)
         super.onPause()
     }
 
@@ -293,9 +294,6 @@ class OverlayActivity : ComponentActivity() {
     }
 
     companion object {
-        @Volatile
-        var isVisible: Boolean = false
-
         private const val REFRESH_TIMEOUT_MS = 30_000L
 
         @Volatile

@@ -1,5 +1,6 @@
 package dev.chopchop.search.gesture
 
+import dev.chopchop.search.data.GestureSensitivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,18 +41,10 @@ class SensorTraceRecorderTest {
     @Test
     fun parseCsv_roundTripsRecordedSamplesAndReplaysThroughDetectors() {
         var chopCount = 0
-        val chopDetector =
-            DoubleChopDetector(
-                thresholdMS2 = 11.5f,
-                onChopDetected = { chopCount++ },
-            )
+        val chopDetector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
 
         var twistCount = 0
-        val twistDetector =
-            WristTwistDetector(
-                thresholdRadS = 6.5f,
-                onTwistDetected = { twistCount++ },
-            )
+        val twistDetector = WristTwistDetector(sensitivity = GestureSensitivity.MEDIUM)
 
         val chopRecorder = SensorTraceRecorder()
         chopRecorder.startRecording()
@@ -69,12 +62,16 @@ class SensorTraceRecorderTest {
         val chopCsv = chopRecorder.toCsvString()
         val parsedChopSamples = SensorTraceRecorder.parseCsv(chopCsv)
         for (sample in parsedChopSamples) {
-            chopDetector.onSensorChanged(
-                sample.accelX,
-                sample.accelY,
-                sample.accelZ,
-                sample.timestampNs,
-            )
+            if (
+                chopDetector.onSample(
+                    sample.accelX,
+                    sample.accelY,
+                    sample.accelZ,
+                    sample.timestampNs,
+                )
+            ) {
+                chopCount++
+            }
         }
         assertEquals(1, chopCount)
 
@@ -107,12 +104,16 @@ class SensorTraceRecorderTest {
         val twistCsv = twistRecorder.toCsvString()
         val parsedTwistSamples = SensorTraceRecorder.parseCsv(twistCsv)
         for (sample in parsedTwistSamples) {
-            twistDetector.onSensorChanged(
-                sample.gyroX,
-                sample.gyroY,
-                sample.gyroZ,
-                sample.timestampNs,
-            )
+            if (
+                twistDetector.onSample(
+                    sample.gyroX,
+                    sample.gyroY,
+                    sample.gyroZ,
+                    sample.timestampNs,
+                )
+            ) {
+                twistCount++
+            }
         }
         assertEquals(1, twistCount)
     }

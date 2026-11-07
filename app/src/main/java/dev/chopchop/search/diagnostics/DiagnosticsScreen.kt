@@ -59,7 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.service.ChopChopMotionService
+import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.theme.NothingRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,8 +80,9 @@ fun DiagnosticsSheet(
 ) {
     val context = LocalContext.current
     val entries by DiagnosticsLogger.entries.collectAsState()
-    val isServiceRunning by ChopChopMotionService.isRunning.collectAsState()
-    val isSensorListening by ChopChopMotionService.sensorListenersActiveFlow.collectAsState()
+    val motionState by MotionSession.default.state.collectAsState()
+    val isServiceRunning = motionState.isServiceRunning
+    val isSensorListening = motionState.sensorListenersActive
 
     val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     val keyguardManager = remember(context) { context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
@@ -155,6 +156,7 @@ fun DiagnosticsSheet(
                     LiveStatusCards(
                         isServiceRunning = isServiceRunning,
                         isSensorListening = isSensorListening,
+                        serviceStartTimeMs = motionState.serviceStartTimeMs,
                         hasAccelerometer = hasAccelerometer,
                         hasGyroscope = hasGyroscope,
                         isInteractive = isInteractive,
@@ -289,6 +291,7 @@ private fun DiagnosticsHeader(
 private fun LiveStatusCards(
     isServiceRunning: Boolean,
     isSensorListening: Boolean,
+    serviceStartTimeMs: Long,
     hasAccelerometer: Boolean,
     hasGyroscope: Boolean,
     isInteractive: Boolean,
@@ -307,6 +310,7 @@ private fun LiveStatusCards(
         ) {
             ServiceStatusCard(
                 isServiceRunning = isServiceRunning,
+                serviceStartTimeMs = serviceStartTimeMs,
                 modifier = Modifier.weight(1f),
             )
             SensorStatusCard(
@@ -337,13 +341,21 @@ private fun LiveStatusCards(
 @Composable
 private fun ServiceStatusCard(
     isServiceRunning: Boolean,
+    serviceStartTimeMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    var uptimeMillis by remember { mutableLongStateOf(ChopChopMotionService.serviceUptimeMillis) }
+    fun currentUptime(): Long =
+        if (isServiceRunning && serviceStartTimeMs > 0L) {
+            System.currentTimeMillis() - serviceStartTimeMs
+        } else {
+            0L
+        }
 
-    LaunchedEffect(isServiceRunning) {
+    var uptimeMillis by remember { mutableLongStateOf(currentUptime()) }
+
+    LaunchedEffect(isServiceRunning, serviceStartTimeMs) {
         while (isActive) {
-            uptimeMillis = ChopChopMotionService.serviceUptimeMillis
+            uptimeMillis = currentUptime()
             delay(1000L)
         }
     }

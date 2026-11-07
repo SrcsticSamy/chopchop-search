@@ -14,7 +14,8 @@ import kotlin.math.sqrt
  * Detection Flow (4-Phase Symmetrical State Machine):
  * 1. Chop 1 Peak: Acceleration exceeds [dynamicThreshold] along the blade-plane and gravity vector (`State.IDLE`).
  * 2. Chop 1 Recoil: Upward braking deceleration reverses along stroke vector (`State.WAIT_FOR_FIRST_RECOIL`).
- * 3. Chop 2 Peak: Second downward stroke exceeds `dynamicThreshold * SECOND_PEAK_RATIO` in the same direction (`State.WAIT_FOR_SECOND_PEAK`).
+ * 3. Chop 2 Peak: Second downward stroke exceeds `dynamicThreshold * SECOND_PEAK_RATIO` in same direction
+ *    (`State.WAIT_FOR_SECOND_PEAK`).
  * 4. Chop 2 Recoil: Second upward braking deceleration completes true double-chop (`State.WAIT_FOR_SECOND_RECOIL`).
  *
  * Anti-False-Positive Protections:
@@ -23,31 +24,11 @@ import kotlin.math.sqrt
  * - Axial Gyro Lockout: Rejects chops when axial Y-roll (wrist twist) exceeds 4.8 rad/s and dominates pitch/yaw.
  * - Rest Pause Reset: Any 160ms stillness pause (`linMag < 2.2 m/s²`) between strokes resets to `IDLE`.
  */
-class DoubleChopDetector(
+internal class DoubleChopDetector(
     sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
 ) {
-    private var onChopDetectedCallback: (() -> Unit)? = null
-
-    constructor(
-        thresholdMS2: Float,
-        onChopDetected: (() -> Unit)? = null,
-    ) : this(
-        sensitivity =
-            when {
-                thresholdMS2 <= 9.0f -> GestureSensitivity.HIGH
-                thresholdMS2 <= 13.0f -> GestureSensitivity.MEDIUM
-                else -> GestureSensitivity.LOW
-            },
-    ) {
-        this.onChopDetectedCallback = onChopDetected
-    }
-
-    fun onSensorChanged(
-        accelX: Float,
-        accelY: Float,
-        accelZ: Float,
-        timestampNs: Long,
-    ): Boolean = onSample(accelX, accelY, accelZ, timestampNs)
+    var lastLinearMagnitude: Float = 0f
+        private set
 
     @Volatile
     var sensitivity: GestureSensitivity = sensitivity
@@ -113,12 +94,6 @@ class DoubleChopDetector(
         accelZ: Float,
         timestampNs: Long,
     ): Boolean {
-        // Axial gyro lockout guard: reject chops if phone was rotating around Y-axis (wrist twist)
-        if (hasWristTwist && timestampNs - lastWristTwistTimestampNs < WRIST_TWIST_LOCKOUT_NS) {
-            reset()
-            return false
-        }
-
         val rawMag = sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ)
         // Initialize gravity immediately on resting sample; otherwise freeze during active chop strokes
         if (!gravityInitialized && rawMag in 7.0f..12.5f) {
@@ -138,6 +113,13 @@ class DoubleChopDetector(
         val linY = accelY - gravityY
         val linZ = accelZ - gravityZ
         val linMag = sqrt(linX * linX + linY * linY + linZ * linZ)
+        lastLinearMagnitude = linMag
+
+        // Axial gyro lockout guard: reject chops if phone was rotating around Y-axis (wrist twist)
+        if (hasWristTwist && timestampNs - lastWristTwistTimestampNs < WRIST_TWIST_LOCKOUT_NS) {
+            reset()
+            return false
+        }
 
         // Blade-plane dominance: phone moves in its longitudinal/transverse plane
         val inPlaneMag = sqrt(linX * linX + linY * linY)
@@ -243,7 +225,6 @@ class DoubleChopDetector(
                         false
                     } else if (signedProj <= -recoilThreshold) {
                         reset()
-                        onChopDetectedCallback?.invoke()
                         true
                     } else {
                         false
@@ -293,6 +274,7 @@ class DoubleChopDetector(
      */
     fun resetAll() {
         reset()
+        lastLinearMagnitude = 0f
         hasWristTwist = false
         lastWristTwistTimestampNs = 0L
         gravityX = 0f
@@ -303,13 +285,6 @@ class DoubleChopDetector(
     }
 
     private fun getDynamicThreshold(sensitivity: GestureSensitivity): Float = sensitivity.thresholdMS2
-
-    private fun getTimingWindow(sensitivity: GestureSensitivity): Pair<Long, Long> =
-        when (sensitivity) {
-            GestureSensitivity.LOW -> Pair(85_000_000L, 680_000_000L)
-            GestureSensitivity.MEDIUM -> Pair(80_000_000L, 720_000_000L)
-            GestureSensitivity.HIGH -> Pair(75_000_000L, 760_000_000L)
-        }
 
     private enum class State {
         IDLE,

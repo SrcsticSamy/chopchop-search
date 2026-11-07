@@ -39,26 +39,26 @@ class WristTwistDetectorTest {
         val dtNs = 40_000_000L
 
         // Stroke 1: Positive roll (~0.70 rad)
-        assertFalse(detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs))
+        assertFalse(detector.onSample(0.1f, 7.0f, 0.1f, timeNs))
         timeNs += dtNs
-        assertFalse(detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs))
+        assertFalse(detector.onSample(0.1f, 7.0f, 0.1f, timeNs))
         timeNs += dtNs
-        assertFalse(detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs))
+        assertFalse(detector.onSample(0.1f, 7.0f, 0.1f, timeNs))
         timeNs += dtNs
 
         // Return 1: Negative roll
-        assertFalse(detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs))
+        assertFalse(detector.onSample(0.1f, -4.5f, 0.1f, timeNs))
         assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
         timeNs += 130_000_000L // Min gap between peaks
 
         // Stroke 2: Positive roll (~0.52 rad)
-        assertFalse(detector.onSensorChanged(0.1f, 6.5f, 0.1f, timeNs))
+        assertFalse(detector.onSample(0.1f, 6.5f, 0.1f, timeNs))
         timeNs += dtNs
-        assertFalse(detector.onSensorChanged(0.1f, 6.5f, 0.1f, timeNs))
+        assertFalse(detector.onSample(0.1f, 6.5f, 0.1f, timeNs))
         timeNs += dtNs
 
         // Return 2: Negative roll
-        val triggered = detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
+        val triggered = detector.onSample(0.1f, -4.5f, 0.1f, timeNs)
         assertTrue(triggered)
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
@@ -68,11 +68,11 @@ class WristTwistDetectorTest {
         var timeNs = 1_000_000_000L
 
         // High velocity (7.0 rad/s) but only 10ms stroke (dt = 0.01s -> 0.07 rad < 0.45 rad)
-        assertFalse(detector.onSensorChanged(0.05f, 7.0f, 0.05f, timeNs))
+        assertFalse(detector.onSample(0.05f, 7.0f, 0.05f, timeNs))
         timeNs += 10_000_000L
 
         // Immediate negative return without accumulating minimum twist angle
-        val returnResult = detector.onSensorChanged(0.05f, -4.5f, 0.05f, timeNs)
+        val returnResult = detector.onSample(0.05f, -4.5f, 0.05f, timeNs)
         assertFalse(returnResult)
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
@@ -82,7 +82,7 @@ class WristTwistDetectorTest {
         val timeNs = 1_000_000_000L
 
         // gyroY is high, but pitch (gyroX) and yaw (gyroZ) are also high
-        val result = detector.onSensorChanged(6.0f, 7.0f, 5.0f, timeNs)
+        val result = detector.onSample(6.0f, 7.0f, 5.0f, timeNs)
         assertFalse(result)
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
@@ -93,20 +93,20 @@ class WristTwistDetectorTest {
         val dtNs = 40_000_000L
 
         // Stroke 1
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
 
         // Return 1
-        detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
+        detector.onSample(0.1f, -4.5f, 0.1f, timeNs)
         assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
 
         // Wait past MAX_RETURN_TO_SECOND_TWIST_NS (380ms)
         timeNs += 400_000_000L
-        detector.onSensorChanged(0.1f, 1.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 1.0f, 0.1f, timeNs)
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
 
@@ -116,22 +116,22 @@ class WristTwistDetectorTest {
         val dtNs = 40_000_000L
 
         // Stroke 1
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
 
         // Return 1
-        detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
+        detector.onSample(0.1f, -4.5f, 0.1f, timeNs)
         assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
 
         // Device lies still (>150ms of stillness)
         timeNs += 50_000_000L
-        detector.onSensorChanged(0.01f, 0.02f, 0.01f, timeNs)
+        detector.onSample(0.01f, 0.02f, 0.01f, timeNs)
         timeNs += 160_000_000L
-        detector.onSensorChanged(0.01f, 0.02f, 0.01f, timeNs)
+        detector.onSample(0.01f, 0.02f, 0.01f, timeNs)
 
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
@@ -142,22 +142,22 @@ class WristTwistDetectorTest {
         val dtNs = 40_000_000L
 
         // Stroke 1
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
-        detector.onSensorChanged(0.1f, 7.0f, 0.1f, timeNs)
+        detector.onSample(0.1f, 7.0f, 0.1f, timeNs)
         timeNs += dtNs
 
         // Return 1
-        detector.onSensorChanged(0.1f, -4.5f, 0.1f, timeNs)
+        detector.onSample(0.1f, -4.5f, 0.1f, timeNs)
         assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
 
         // Roll is still (|gyroY| < 0.8 rad/s) even though pitch/yaw are non-zero (1.5 rad/s)
         timeNs += 50_000_000L
-        detector.onSensorChanged(1.5f, 0.02f, 1.2f, timeNs)
+        detector.onSample(1.5f, 0.02f, 1.2f, timeNs)
         timeNs += 160_000_000L
-        detector.onSensorChanged(1.5f, 0.02f, 1.2f, timeNs)
+        detector.onSample(1.5f, 0.02f, 1.2f, timeNs)
 
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }

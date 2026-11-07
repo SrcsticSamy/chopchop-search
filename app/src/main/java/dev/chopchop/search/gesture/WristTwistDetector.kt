@@ -10,25 +10,9 @@ import kotlin.math.abs
  * - Requires both high peak angular velocity (rad/s) and minimum integrated rotation angle (rad).
  * - Distinguishes deliberate wrist twists from brief micro-twitches or incidental handling.
  */
-class WristTwistDetector(
+internal class WristTwistDetector(
     @Volatile var sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
 ) {
-    private var onTwistDetectedCallback: (() -> Unit)? = null
-
-    constructor(
-        thresholdRadS: Float,
-        onTwistDetected: (() -> Unit)? = null,
-    ) : this(
-        sensitivity =
-            when {
-                thresholdRadS <= 5.5f -> GestureSensitivity.HIGH
-                thresholdRadS <= 7.5f -> GestureSensitivity.MEDIUM
-                else -> GestureSensitivity.LOW
-            },
-    ) {
-        this.onTwistDetectedCallback = onTwistDetected
-    }
-
     enum class State {
         IDLE,
         WAIT_FOR_FIRST_RETURN,
@@ -65,13 +49,6 @@ class WristTwistDetector(
         }
 
     fun onSample(
-        gyroX: Float,
-        gyroY: Float,
-        gyroZ: Float,
-        timestampNs: Long,
-    ): Boolean = onSensorChanged(gyroX, gyroY, gyroZ, timestampNs)
-
-    fun onSensorChanged(
         gyroX: Float,
         gyroY: Float,
         gyroZ: Float,
@@ -177,7 +154,6 @@ class WristTwistDetector(
                 } else if (signedGyro <= -returnThreshold && isAxialRollDominant) {
                     if (currentStrokeAngleRad >= minTwistAngleRad * 0.85f) {
                         reset()
-                        onTwistDetectedCallback?.invoke()
                         return true
                     } else {
                         reset()
