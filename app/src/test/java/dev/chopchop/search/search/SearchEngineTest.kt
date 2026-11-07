@@ -1,0 +1,788 @@
+package dev.chopchop.search.search
+
+import dev.chopchop.search.data.SearchCategory
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SearchEngineTest {
+    private val sampleApps =
+        listOf(
+            AppItem(label = "Camera", packageName = "com.android.camera", className = "CameraActivity"),
+            AppItem(label = "Chrome", packageName = "com.android.chrome", className = "MainActivity"),
+            AppItem(label = "Google Chrome", packageName = "com.google.chrome", className = "MainActivity"),
+            AppItem(label = "Chromium", packageName = "org.chromium.chrome", className = "MainActivity"),
+            AppItem(label = "Calculator", packageName = "com.android.calculator2", className = "Calculator"),
+            AppItem(label = "Calendar", packageName = "com.google.android.calendar", className = "AllInOneActivity"),
+            AppItem(label = "Clock", packageName = "com.google.android.deskclock", className = "DeskClock"),
+            AppItem(label = "Contacts", packageName = "com.google.android.contacts", className = "PeopleActivity"),
+            AppItem(label = "Files", packageName = "com.google.android.documentsui", className = "FilesActivity"),
+            AppItem(label = "Gallery", packageName = "com.android.gallery3d", className = "GalleryActivity"),
+        )
+
+    private val sampleContacts =
+        listOf(
+            ContactItem(id = 1L, displayName = "Alice Smith", phoneNumber = "+15551234567"),
+            ContactItem(id = 2L, displayName = "Bob Jones", phoneNumber = "+15559876543", nickname = "Bobby"),
+            ContactItem(id = 3L, displayName = "Charlie Brown", phoneNumber = "+15555551212"),
+            ContactItem(id = 4L, displayName = "David Miller", phoneNumber = "+15552223333"),
+            ContactItem(id = 5L, displayName = "Daniel Craig", phoneNumber = "+15554445555"),
+            ContactItem(id = 6L, displayName = "Diana Prince", phoneNumber = "+15557778888"),
+            ContactItem(id = 7L, displayName = "Edward Norton", phoneNumber = "+15559990000"),
+        )
+
+    private val sampleFiles =
+        listOf(
+            FileItem(
+                id = 1L,
+                displayName = "Resume.pdf",
+                path = "/sdcard/Documents/Resume.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 250_000L,
+                parentDirectory = "Documents",
+            ),
+            FileItem(
+                id = 2L,
+                displayName = "Project_Report.docx",
+                path = "/sdcard/Documents/Project_Report.docx",
+                mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                sizeBytes = 1_500_000L,
+                parentDirectory = "Documents",
+            ),
+            FileItem(
+                id = 3L,
+                displayName = "Vacation_Photo.jpg",
+                path = "/sdcard/DCIM/Vacation_Photo.jpg",
+                mimeType = "image/jpeg",
+                sizeBytes = 3_400_000L,
+                parentDirectory = "DCIM",
+            ),
+            FileItem(
+                id = 4L,
+                displayName = "Podcast_Episode.mp3",
+                path = "/sdcard/Podcasts/Podcast_Episode.mp3",
+                mimeType = "audio/mpeg",
+                sizeBytes = 45_000_000L,
+                parentDirectory = "Podcasts",
+            ),
+            FileItem(
+                id = 5L,
+                displayName = "Gameplay.mp4",
+                path = "/sdcard/Movies/Gameplay.mp4",
+                mimeType = "video/mp4",
+                sizeBytes = 120_000_000L,
+                parentDirectory = "Movies",
+            ),
+            FileItem(
+                id = 6L,
+                displayName = "MainActivity.kt",
+                path = "/sdcard/Projects/MainActivity.kt",
+                mimeType = "text/x-kotlin",
+                sizeBytes = 4_500L,
+                parentDirectory = "Projects",
+            ),
+            FileItem(
+                id = 7L,
+                displayName = "Archive.zip",
+                path = "/sdcard/Downloads/Archive.zip",
+                mimeType = "application/zip",
+                sizeBytes = 8_900_000L,
+                parentDirectory = "Downloads",
+            ),
+            FileItem(
+                id = 8L,
+                displayName = "Doc1.pdf",
+                path = "/sdcard/Doc1.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 100L,
+                parentDirectory = "sdcard",
+            ),
+            FileItem(
+                id = 9L,
+                displayName = "Doc2.pdf",
+                path = "/sdcard/Doc2.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 200L,
+                parentDirectory = "sdcard",
+            ),
+            FileItem(
+                id = 10L,
+                displayName = "Doc3.pdf",
+                path = "/sdcard/Doc3.pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 300L,
+                parentDirectory = "sdcard",
+            ),
+        )
+
+    private val sampleSettings = SystemSettingsCatalog.entries
+
+    @Test
+    fun zeroState_blankQuery_sortsAppsByFrequencyRecencyAndLabel_andCapsAllCategoriesAtFour() =
+        runTest {
+            val engine = SearchEngine()
+            val apps =
+                listOf(
+                    AppItem("Alpha", "p.alpha", "c.Alpha"),
+                    AppItem("Beta", "p.beta", "c.Beta"),
+                    AppItem("Gamma", "p.gamma", "c.Gamma"),
+                    AppItem("Delta", "p.delta", "c.Delta"),
+                    AppItem("Epsilon", "p.epsilon", "c.Epsilon"),
+                )
+            val appUsage =
+                mapOf(
+                    // Gamma has highest launch count (20) -> 1st
+                    "p.gamma" to UsageStats(launchCount = 20, lastLaunchedAtMillis = 1_000L),
+                    // Beta and Alpha have launch count 5, but Beta is more recent (2000 > 1000) -> Beta 2nd, Alpha 3rd
+                    "p.beta" to UsageStats(launchCount = 5, lastLaunchedAtMillis = 2_000L),
+                    "p.alpha" to UsageStats(launchCount = 5, lastLaunchedAtMillis = 1_000L),
+                    // Delta and Epsilon have 0 usage -> alphabetical label order ("delta" < "epsilon") -> Delta 4th
+                )
+
+            val request =
+                SearchQueryRequest(
+                    query = "   ",
+                    apps = apps,
+                    contacts = sampleContacts,
+                    files = sampleFiles,
+                    settings = sampleSettings,
+                    appUsage = appUsage,
+                )
+
+            val snapshot = engine.search(request)
+
+            assertTrue(snapshot.isZeroState)
+            assertEquals("   ", snapshot.query)
+            assertEquals(listOf("Gamma", "Beta", "Alpha", "Delta"), snapshot.zeroStateApps.map { it.label })
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateApps.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateSettings.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateContacts.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateFiles.size)
+            assertTrue(snapshot.appResults.isEmpty())
+            assertTrue(snapshot.settingResults.isEmpty())
+            assertTrue(snapshot.contactResults.isEmpty())
+            assertTrue(snapshot.fileResults.isEmpty())
+            assertNull(snapshot.topAppHit)
+            assertNull(snapshot.topApp)
+            assertNull(snapshot.topSetting)
+            assertNull(snapshot.topContact)
+            assertNull(snapshot.topFile)
+            assertEquals(SearchCategory.APPS, snapshot.defaultCategory)
+            assertEquals(SearchCategory.APPS, snapshot.autoJumpCategory)
+        }
+
+    @Test
+    fun zeroState_disabledCategories_returnEmptyListsAndCanonicalDefaultCategory() =
+        runTest {
+            val engine = SearchEngine()
+            val request =
+                SearchQueryRequest(
+                    query = "",
+                    apps = sampleApps,
+                    contacts = sampleContacts,
+                    files = sampleFiles,
+                    settings = sampleSettings,
+                    enabledCategories = setOf(SearchCategory.SETTINGS, SearchCategory.FILES),
+                )
+
+            val snapshot = engine.search(request)
+
+            assertTrue(snapshot.isZeroState)
+            assertTrue(snapshot.zeroStateApps.isEmpty())
+            assertTrue(snapshot.zeroStateContacts.isEmpty())
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateSettings.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateFiles.size)
+            assertEquals(SearchCategory.SETTINGS, snapshot.defaultCategory)
+            assertEquals(SearchCategory.SETTINGS, snapshot.autoJumpCategory)
+
+            val emptyCategoriesRequest =
+                SearchQueryRequest(
+                    query = "",
+                    apps = sampleApps,
+                    contacts = sampleContacts,
+                    files = sampleFiles,
+                    settings = sampleSettings,
+                    enabledCategories = emptySet(),
+                )
+            val emptySnapshot = engine.search(emptyCategoriesRequest)
+            assertTrue(emptySnapshot.isZeroState)
+            assertTrue(emptySnapshot.zeroStateApps.isEmpty())
+            assertTrue(emptySnapshot.zeroStateSettings.isEmpty())
+            assertTrue(emptySnapshot.zeroStateContacts.isEmpty())
+            assertTrue(emptySnapshot.zeroStateFiles.isEmpty())
+            assertEquals(SearchCategory.APPS, emptySnapshot.defaultCategory)
+            assertEquals(SearchCategory.APPS, emptySnapshot.autoJumpCategory)
+        }
+
+    @Test
+    fun apps_ranksPrefixAheadOfSubstring_isCaseInsensitive_andSplitsHeroFromRemaining() =
+        runTest {
+            val engine = SearchEngine()
+            val request =
+                SearchQueryRequest(
+                    query = "chrom",
+                    apps = sampleApps,
+                )
+
+            val snapshot = engine.search(request)
+
+            // Prefix matches: "Chrome", "Chromium"; Substring match: "Google Chrome"
+            assertEquals(3, snapshot.appResults.size)
+            assertEquals("Chrome", snapshot.appResults[0].label)
+            assertEquals("Chromium", snapshot.appResults[1].label)
+            assertEquals("Google Chrome", snapshot.appResults[2].label)
+
+            // Hero extraction
+            assertEquals("Chrome", snapshot.topAppHit?.label)
+            assertEquals("Chrome", snapshot.topApp?.label)
+            assertEquals(listOf("Chromium", "Google Chrome"), snapshot.remainingApps.map { it.label })
+            assertEquals(3, snapshot.matchCountFor(SearchCategory.APPS))
+
+            // Case insensitivity
+            val lowerSnapshot = engine.search(request.copy(query = "calc"))
+            val upperSnapshot = engine.search(request.copy(query = "CALC"))
+            assertEquals(1, lowerSnapshot.appResults.size)
+            assertEquals("Calculator", lowerSnapshot.appResults[0].label)
+            assertEquals(lowerSnapshot.appResults, upperSnapshot.appResults)
+        }
+
+    @Test
+    fun apps_topAppHit_requiresPrefixAcronymOr2000ScoreGap() =
+        runTest {
+            val engine = SearchEngine()
+
+            // 1. Prefix query: "ch" gives prefix tier hit on "Chrome"
+            val prefixSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "ch",
+                        apps = sampleApps,
+                    ),
+                )
+            assertEquals("Chrome", prefixSnapshot.topAppHit?.label)
+            assertEquals("Chrome", prefixSnapshot.topApp?.label)
+
+            // 2. Substring matches with score gap < 2000:
+            // "Super Clock" and "Ultra Clock" both match "lock" as substring.
+            // Neither is exact/prefix or acronym. Gap between them is small (< 2000).
+            val clockApps =
+                listOf(
+                    AppItem(label = "Super Clock", packageName = "com.super.clock", className = "MainActivity"),
+                    AppItem(label = "Ultra Clock", packageName = "com.ultra.clock", className = "MainActivity"),
+                )
+            val substringSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "lock",
+                        apps = clockApps,
+                    ),
+                )
+            assertEquals(2, substringSnapshot.appResults.size)
+            // topAppHit is null because it lacks prefix/acronym and gap is < 2000
+            assertNull(substringSnapshot.topAppHit)
+            // But topApp falls back to appResults.firstOrNull()
+            assertEquals("Super Clock", substringSnapshot.topApp?.label)
+            assertEquals(listOf("Ultra Clock"), substringSnapshot.remainingApps.map { it.label })
+
+            // 3. Substring match with score gap >= 2000 (single hit, secondScore is 0):
+            val singleSubstringApp =
+                listOf(
+                    AppItem(label = "Super Clock", packageName = "com.super.clock", className = "MainActivity"),
+                )
+            val singleSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "lock",
+                        apps = singleSubstringApp,
+                    ),
+                )
+            assertEquals("Super Clock", singleSnapshot.topAppHit?.label)
+            assertEquals("Super Clock", singleSnapshot.topApp?.label)
+            assertTrue(singleSnapshot.remainingApps.isEmpty())
+        }
+
+    @Test
+    fun contacts_matchesDisplayNameNicknameAndPhoneDigits_whileRejectingAlphanumericFalsePositives() =
+        runTest {
+            val engine = SearchEngine()
+
+            // Display name match
+            val nameSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Ali",
+                        contacts = sampleContacts,
+                    ),
+                )
+            assertTrue(nameSnapshot.contactResults.isNotEmpty())
+            assertEquals("Alice Smith", nameSnapshot.contactResults[0].displayName)
+
+            // Nickname match
+            val nickSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Bobby",
+                        contacts = sampleContacts,
+                    ),
+                )
+            assertEquals(1, nickSnapshot.contactResults.size)
+            assertEquals("Bob Jones", nickSnapshot.contactResults[0].displayName)
+            assertEquals("Bobby", nickSnapshot.contactResults[0].nickname)
+
+            // Phone digits match
+            val phoneSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "1234567",
+                        contacts = sampleContacts,
+                    ),
+                )
+            assertEquals(1, phoneSnapshot.contactResults.size)
+            assertEquals("Alice Smith", phoneSnapshot.contactResults[0].displayName)
+
+            // Alphanumeric query "ps5" must NOT match single digit phone numbers containing '5'
+            val alphanumericSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "ps5",
+                        contacts = sampleContacts,
+                    ),
+                )
+            assertTrue(alphanumericSnapshot.contactResults.isEmpty())
+        }
+
+    @Test
+    fun files_matchesDisplayNameDotWordPrefixAndAcronym_andFallsBackToTypoWhenFewerThanThreeFastHits() =
+        runTest {
+            val engine = SearchEngine()
+
+            // Display name prefix: "Resume" -> Resume.pdf
+            val resumeSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Resume",
+                        files = sampleFiles,
+                    ),
+                )
+            assertEquals(1, resumeSnapshot.fileResults.size)
+            assertEquals("Resume.pdf", resumeSnapshot.fileResults[0].displayName)
+
+            // Word-start prefix after delimiter: "Report" -> Project_Report.docx
+            val reportSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Report",
+                        files = sampleFiles,
+                    ),
+                )
+            assertTrue(reportSnapshot.fileResults.isNotEmpty())
+            assertEquals("Project_Report.docx", reportSnapshot.fileResults[0].displayName)
+
+            // Word-start prefix after dot (treatDotAsDelimiter = true): "pdf"
+            val pdfSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "pdf",
+                        files = sampleFiles,
+                    ),
+                )
+            assertTrue(pdfSnapshot.fileResults.isNotEmpty())
+            assertTrue(pdfSnapshot.fileResults.all { it.displayName.endsWith(".pdf") })
+
+            // Acronym: "PR" -> Project_Report.docx
+            val acronymSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "PR",
+                        files = sampleFiles,
+                    ),
+                )
+            assertTrue(acronymSnapshot.fileResults.isNotEmpty())
+            assertEquals("Project_Report.docx", acronymSnapshot.fileResults[0].displayName)
+
+            // Typo fallback when fewer than 3 fast hits:
+            // "Resmue" (len 6 >= 4, Damerau distance 1 to "Resume")
+            val typoSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Resmue",
+                        files = sampleFiles,
+                    ),
+                )
+            assertTrue(typoSnapshot.fileResults.isNotEmpty())
+            assertEquals("Resume.pdf", typoSnapshot.fileResults[0].displayName)
+        }
+
+    @Test
+    fun files_mergesAndDeduplicatesDeepFilesByPath_whenFilesCategoryEnabled() =
+        runTest {
+            val engine = SearchEngine()
+            val shallowFiles =
+                listOf(
+                    FileItem(
+                        id = 1L,
+                        displayName = "FileA.pdf",
+                        path = "/sdcard/FileA.pdf",
+                        mimeType = "application/pdf",
+                        sizeBytes = 100L,
+                        parentDirectory = "sdcard",
+                    ),
+                    FileItem(
+                        id = 2L,
+                        displayName = "FileB.pdf",
+                        path = "/sdcard/FileB.pdf",
+                        mimeType = "application/pdf",
+                        sizeBytes = 200L,
+                        parentDirectory = "sdcard",
+                    ),
+                )
+            val deepFiles =
+                listOf(
+                    // Duplicate path with shallow file
+                    FileItem(
+                        id = 99L,
+                        displayName = "FileA Duplicate.pdf",
+                        path = "/sdcard/FileA.pdf",
+                        mimeType = "application/pdf",
+                        sizeBytes = 100L,
+                        parentDirectory = "sdcard",
+                    ),
+                    FileItem(
+                        id = 3L,
+                        displayName = "FileC.pdf",
+                        path = "/sdcard/FileC.pdf",
+                        mimeType = "application/pdf",
+                        sizeBytes = 300L,
+                        parentDirectory = "sdcard",
+                    ),
+                )
+
+            val enabledSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "File",
+                        files = shallowFiles,
+                        deepFiles = deepFiles,
+                        enabledCategories = setOf(SearchCategory.FILES),
+                    ),
+                )
+
+            assertEquals(3, enabledSnapshot.fileResults.size)
+            assertEquals(
+                listOf("/sdcard/FileA.pdf", "/sdcard/FileB.pdf", "/sdcard/FileC.pdf"),
+                enabledSnapshot.fileResults.map { it.path },
+            )
+
+            // When FILES category is disabled, files and deepFiles are ignored
+            val disabledSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "File",
+                        files = shallowFiles,
+                        deepFiles = deepFiles,
+                        enabledCategories = setOf(SearchCategory.APPS),
+                    ),
+                )
+            assertTrue(disabledSnapshot.fileResults.isEmpty())
+        }
+
+    @Test
+    fun filterFiles_respectsMaxResultsCap() {
+        val manyFiles =
+            (1..15).map { index ->
+                FileItem(
+                    id = index.toLong(),
+                    displayName = "Document_$index.pdf",
+                    path = "/sdcard/Doc_$index.pdf",
+                    mimeType = "application/pdf",
+                    sizeBytes = 1000L,
+                    parentDirectory = "sdcard",
+                )
+            }
+
+        val capped = SearchEngine.filterFiles(manyFiles, "Document", maxResults = 5)
+        assertEquals(5, capped.size)
+
+        val defaultCapped = SearchEngine.filterFiles(manyFiles, "Document")
+        assertEquals(15, defaultCapped.size)
+        assertTrue(15 <= SearchEngine.MAX_DEEP_SEARCH_FILES)
+    }
+
+    @Test
+    fun settings_prioritizesDirectTitleOverSynonyms_andToleratesTypos() =
+        runTest {
+            val engine = SearchEngine()
+
+            // Direct title matches
+            val wifiSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Wi-Fi",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(wifiSnapshot.settingResults.isNotEmpty())
+            assertEquals("Wi-Fi", wifiSnapshot.settingResults[0].title)
+
+            // Direct title prioritized over keywords/synonyms:
+            val displaySnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Display",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(displaySnapshot.settingResults.isNotEmpty())
+            assertEquals("Display", displaySnapshot.settingResults[0].title)
+
+            // Synonyms: hotspot, tethering
+            val hotspotSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "hotspot",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(hotspotSnapshot.settingResults.isNotEmpty())
+            assertTrue(hotspotSnapshot.settingResults.any { it.title.contains("Hotspot", ignoreCase = true) })
+
+            val tetheringSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "tethering",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(tetheringSnapshot.settingResults.isNotEmpty())
+            assertTrue(tetheringSnapshot.settingResults.any { it.title.contains("Hotspot", ignoreCase = true) })
+
+            // Synonym: dns
+            val dnsSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "dns",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(dnsSnapshot.settingResults.isNotEmpty())
+            assertTrue(dnsSnapshot.settingResults.any { it.title == "VPN" || it.title == "Network & Internet" })
+
+            // Synonym: glyph
+            val glyphSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "glyph",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(glyphSnapshot.settingResults.isNotEmpty())
+            assertTrue(glyphSnapshot.settingResults.any { it.title.contains("Wallpaper", ignoreCase = true) })
+
+            // Synonym: refresh rate -> Display
+            val refreshSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "refresh rate",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(refreshSnapshot.settingResults.isNotEmpty())
+            assertEquals("Display", refreshSnapshot.settingResults[0].title)
+
+            // Tolerates typos: "blutooth" -> Bluetooth
+            val typoSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "blutooth",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(typoSnapshot.settingResults.isNotEmpty())
+            assertEquals("Bluetooth", typoSnapshot.settingResults[0].title)
+        }
+
+    @Test
+    fun autoJump_prefersAppsWhenAppMatchIsAtLeastSubsequenceTier() =
+        runTest {
+            val engine = SearchEngine()
+            // App has substring match ("tube" in "YouTube" -> SUBSEQUENCE tier)
+            // Contact has exact match ("tube" -> EXACT_OR_PREFIX tier with higher score)
+            // Auto-jump MUST prefer Apps because app matches at SUBSEQUENCE tier!
+            val apps = listOf(AppItem("YouTube", "com.google.android.youtube", "MainActivity"))
+            val contacts = listOf(ContactItem(id = 1L, displayName = "tube", phoneNumber = "12345"))
+
+            val snapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "tube",
+                        apps = apps,
+                        contacts = contacts,
+                    ),
+                )
+
+            assertEquals(1, snapshot.appResults.size)
+            assertEquals(1, snapshot.contactResults.size)
+            assertEquals(SearchCategory.APPS, snapshot.autoJumpCategory)
+        }
+
+    @Test
+    fun autoJump_jumpsToHighestScoringNonAppsCategory_whenAppsEmptyOrWeakTypoOnly() =
+        runTest {
+            val engine = SearchEngine()
+
+            // Case A: apps empty, contact has exact match
+            val emptyAppsSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Alice",
+                        apps = emptyList(),
+                        contacts = sampleContacts,
+                        files = sampleFiles,
+                        settings = sampleSettings,
+                    ),
+                )
+            assertEquals(SearchCategory.CONTACTS, emptyAppsSnapshot.autoJumpCategory)
+
+            // Case B: app has only weak typo (TYPO_LEVENSHTEIN tier), while contact has exact/prefix match
+            // Query "calemdar" has typo match on "Calendar" app (TYPO_LEVENSHTEIN tier, score ~ 5500)
+            // Contact "Calemdar Contact" has prefix match (EXACT_OR_PREFIX tier, score ~ 15000)
+            val weakApp = listOf(AppItem("Calendar", "com.google.calendar", "MainActivity"))
+            val strongContact = listOf(ContactItem(id = 10L, displayName = "Calemdar Contact", phoneNumber = "999"))
+
+            val weakSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "calemdar",
+                        apps = weakApp,
+                        contacts = strongContact,
+                    ),
+                )
+            assertEquals(1, weakSnapshot.appResults.size)
+            assertEquals(1, weakSnapshot.contactResults.size)
+            assertEquals(SearchCategory.CONTACTS, weakSnapshot.autoJumpCategory)
+        }
+
+    @Test
+    fun autoJump_fallsBackToCanonicalEnabledCategory_whenNoMatchesExist() =
+        runTest {
+            val engine = SearchEngine()
+
+            // Query with zero matches anywhere, all categories enabled -> falls back to APPS
+            val allEnabledSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "zzzyyyxxxnonexistent",
+                        apps = sampleApps,
+                        contacts = sampleContacts,
+                        files = sampleFiles,
+                        settings = sampleSettings,
+                    ),
+                )
+            assertEquals(SearchCategory.APPS, allEnabledSnapshot.autoJumpCategory)
+            assertEquals(SearchCategory.APPS, allEnabledSnapshot.defaultCategory)
+
+            // Zero matches, APPS disabled, SETTINGS and CONTACTS enabled -> falls back to canonical first (SETTINGS)
+            val settingsFirstSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "zzzyyyxxxnonexistent",
+                        apps = sampleApps,
+                        contacts = sampleContacts,
+                        files = sampleFiles,
+                        settings = sampleSettings,
+                        enabledCategories = setOf(SearchCategory.SETTINGS, SearchCategory.CONTACTS),
+                    ),
+                )
+            assertEquals(SearchCategory.SETTINGS, settingsFirstSnapshot.autoJumpCategory)
+            assertEquals(SearchCategory.SETTINGS, settingsFirstSnapshot.defaultCategory)
+        }
+
+    @Test
+    fun search_reusesCachedResultsForIdenticalReferences_andInvalidatesWhenUsageOrDeepFilesChange() =
+        runTest {
+            val engine = SearchEngine()
+            val initialRequest =
+                SearchQueryRequest(
+                    query = "chrom",
+                    apps = sampleApps,
+                    contacts = sampleContacts,
+                    files = sampleFiles,
+                    settings = sampleSettings,
+                )
+
+            val s1 = engine.search(initialRequest)
+
+            // Repeat call with identical list references and same trimmed query (differing only in whitespace)
+            val whitespaceRequest = initialRequest.copy(query = "  chrom  ")
+            val s2 = engine.search(whitespaceRequest)
+
+            // Result lists should be referentially identical (cached!)
+            assertSame(s1.appResults, s2.appResults)
+            assertSame(s1.contactResults, s2.contactResults)
+            assertSame(s1.fileResults, s2.fileResults)
+            assertSame(s1.settingResults, s2.settingResults)
+            assertEquals("  chrom  ", s2.query)
+
+            // Invalidation when appUsage changes
+            val usageChangedRequest =
+                initialRequest.copy(
+                    appUsage = mapOf("com.android.chrome" to UsageStats(launchCount = 50)),
+                )
+            val s3 = engine.search(usageChangedRequest)
+            assertNotSame(s1.appResults, s3.appResults)
+
+            // Invalidation when deepFiles changes
+            val deepFilesChangedRequest =
+                initialRequest.copy(
+                    deepFiles =
+                        listOf(
+                            FileItem(
+                                id = 999L,
+                                displayName = "Chromium_Logs.txt",
+                                path = "/sdcard/Chromium_Logs.txt",
+                                mimeType = "text/plain",
+                                sizeBytes = 100L,
+                                parentDirectory = "sdcard",
+                            ),
+                        ),
+                )
+            val s4 = engine.search(deepFilesChangedRequest)
+            assertNotSame(s1.fileResults, s4.fileResults)
+            assertTrue(s4.fileResults.any { it.displayName == "Chromium_Logs.txt" })
+        }
+
+    @Test
+    fun domainHelpers_contactMonogram_fileType_andFileSizeFormatting() {
+        // ContactItem.monogram
+        val contact1 = ContactItem(id = 1L, displayName = "Alice", phoneNumber = "123")
+        assertEquals("A", contact1.monogram)
+
+        val contact2 = ContactItem(id = 2L, displayName = "  bob  ", phoneNumber = "456")
+        assertEquals("B", contact2.monogram)
+
+        val contact3 = ContactItem(id = 3L, displayName = "123 Person", phoneNumber = "789")
+        assertEquals("#", contact3.monogram)
+
+        val contact4 = ContactItem(id = 4L, displayName = "", phoneNumber = "000")
+        assertEquals("#", contact4.monogram)
+
+        // resolveFileType
+        assertEquals(FileType.PDF, resolveFileType("doc.pdf", "application/pdf"))
+        assertEquals(FileType.DOCUMENT, resolveFileType("notes.docx", "application/msword"))
+        assertEquals(FileType.IMAGE, resolveFileType("photo.png", "image/png"))
+        assertEquals(FileType.AUDIO, resolveFileType("song.mp3", "audio/mpeg"))
+        assertEquals(FileType.VIDEO, resolveFileType("video.mp4", "video/mp4"))
+        assertEquals(FileType.CODE, resolveFileType("Script.kt", "text/x-kotlin"))
+        assertEquals(FileType.ARCHIVE, resolveFileType("backup.zip", "application/zip"))
+        assertEquals(FileType.OTHER, resolveFileType("unknown.xyz", "application/octet-stream"))
+
+        // formatFileSize
+        assertEquals("500 B", formatFileSize(500L))
+        assertEquals("2 KB", formatFileSize(2048L))
+        assertEquals("1.5 MB", formatFileSize((1.5 * 1024 * 1024).toLong()))
+    }
+}

@@ -13,7 +13,7 @@ import dev.chopchop.search.search.ContactRepository
 import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileType
-import dev.chopchop.search.search.SearchConstants
+import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.SystemSettingsRepository
 import dev.chopchop.search.search.UsageStats
@@ -136,8 +136,7 @@ class FakeFileRepository(
         maxResults: Int,
     ): List<FileItem> =
         if (deepFiles.isNotEmpty()) {
-            dev.chopchop.search.search.FileSearchFilter
-                .filter(deepFiles, query, maxResults)
+            SearchEngine.filterFiles(deepFiles, query, maxResults)
         } else {
             super.searchMoreFiles(query, maxResults)
         }
@@ -340,7 +339,7 @@ class OverlayViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals("", state.query)
-            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateApps.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, state.zeroStateApps.size)
             assertEquals(4, state.zeroStateApps.size)
             assertTrue(state.searchResults.isEmpty())
             assertTrue(state.contactResults.isEmpty())
@@ -1215,12 +1214,12 @@ class OverlayViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals("", state.query)
-            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateSettings.size)
-            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateContacts.size)
-            assertEquals(SearchConstants.MAX_ZERO_STATE_APPS, state.zeroStateFiles.size)
-            assertEquals(fiveSettings.take(SearchConstants.MAX_ZERO_STATE_APPS), state.zeroStateSettings)
-            assertEquals(fiveContacts.take(SearchConstants.MAX_ZERO_STATE_APPS), state.zeroStateContacts)
-            assertEquals(fiveFiles.take(SearchConstants.MAX_ZERO_STATE_APPS), state.zeroStateFiles)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, state.zeroStateSettings.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, state.zeroStateContacts.size)
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, state.zeroStateFiles.size)
+            assertEquals(fiveSettings.take(SearchEngine.MAX_ZERO_STATE_ITEMS), state.zeroStateSettings)
+            assertEquals(fiveContacts.take(SearchEngine.MAX_ZERO_STATE_ITEMS), state.zeroStateContacts)
+            assertEquals(fiveFiles.take(SearchEngine.MAX_ZERO_STATE_ITEMS), state.zeroStateFiles)
         }
 
     @Test

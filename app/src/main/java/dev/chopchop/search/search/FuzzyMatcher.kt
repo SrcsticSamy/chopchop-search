@@ -7,7 +7,10 @@ import kotlin.math.min
 private val WORD_DELIMITERS = Regex("[\\s\\-_]+")
 private val WHITESPACE_REGEX = Regex("\\s+")
 
-private fun isWordDelimiter(c: Char): Boolean = c.isWhitespace() || c == '-' || c == '_'
+private fun isWordDelimiter(
+    c: Char,
+    treatDotAsDelimiter: Boolean = false,
+): Boolean = c.isWhitespace() || c == '-' || c == '_' || (treatDotAsDelimiter && c == '.')
 
 private fun isAscii(s: String): Boolean {
     for (i in 0 until s.length) {
@@ -16,7 +19,7 @@ private fun isAscii(s: String): Boolean {
     return true
 }
 
-enum class MatchTier(
+internal enum class MatchTier(
     val baseScore: Int,
 ) {
     EXACT_OR_PREFIX(15_000),
@@ -31,7 +34,7 @@ data class UsageStats(
     val lastLaunchedAtMillis: Long = 0L,
 )
 
-data class FuzzyMatchResult<T>(
+internal data class FuzzyMatchResult<T>(
     val item: T,
     val tier: MatchTier,
     val score: Int,
@@ -39,7 +42,10 @@ data class FuzzyMatchResult<T>(
 
 internal typealias PreparedQuery = FuzzyMatcher.PreparedQuery
 
-object FuzzyMatcher {
+internal object FuzzyMatcher {
+    internal const val EXACT_MATCH_BONUS = 500
+    internal val MAX_BASE_MATCH_SCORE = MatchTier.EXACT_OR_PREFIX.baseScore + EXACT_MATCH_BONUS
+
     internal class PreparedQuery(
         val rawQuery: String,
     ) {
@@ -84,13 +90,16 @@ object FuzzyMatcher {
     internal fun hasWordPrefix(
         candidate: String,
         prefix: String,
+        treatDotAsDelimiter: Boolean = false,
     ): Boolean {
         if (prefix.isEmpty() || candidate.isEmpty()) return false
         for (i in 0 until prefix.length) {
-            if (isWordDelimiter(prefix[i])) return false
+            if (isWordDelimiter(prefix[i], treatDotAsDelimiter)) return false
         }
         for (i in candidate.indices) {
-            if (!isWordDelimiter(candidate[i]) && (i == 0 || isWordDelimiter(candidate[i - 1]))) {
+            if (!isWordDelimiter(candidate[i], treatDotAsDelimiter) &&
+                (i == 0 || isWordDelimiter(candidate[i - 1], treatDotAsDelimiter))
+            ) {
                 if (candidate.startsWith(prefix, i, ignoreCase = true)) {
                     return true
                 }
@@ -104,6 +113,8 @@ object FuzzyMatcher {
         pq: PreparedQuery,
         usage: UsageStats = UsageStats(),
         nowMillis: Long = System.currentTimeMillis(),
+        fastPassOnly: Boolean = false,
+        treatDotAsDelimiter: Boolean = false,
     ): FuzzyMatchResult<String>? {
         val q = pq.trimmed
         if (q.isEmpty() || candidate.isBlank()) return null
@@ -114,11 +125,11 @@ object FuzzyMatcher {
         // Tier 1: EXACT_OR_PREFIX
         if (candidate.equals(q, ignoreCase = true)) {
             tier = MatchTier.EXACT_OR_PREFIX
-            matchQualityBonus = 500
+            matchQualityBonus = EXACT_MATCH_BONUS
         } else if (candidate.startsWith(q, ignoreCase = true)) {
             tier = MatchTier.EXACT_OR_PREFIX
             matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 400).toInt()
-        } else if (hasWordPrefix(candidate, q)) {
+        } else if (hasWordPrefix(candidate, q, treatDotAsDelimiter)) {
             // Word-start prefix (e.g. "chr" -> "Google Chrome"); slightly below a whole-string prefix.
             tier = MatchTier.EXACT_OR_PREFIX
             matchQualityBonus = ((q.length.toDouble() / candidate.length.coerceAtLeast(1)) * 300).toInt()
@@ -151,7 +162,7 @@ object FuzzyMatcher {
         }
 
         // Tier 3B: SUBSEQUENCE (Non-contiguous character subsequence)
-        if (tier == null && q.length >= 2) {
+        if (!fastPassOnly && tier == null && q.length >= 2) {
             val subseqBonus = matchSubsequence(candidate, pq)
             if (subseqBonus != null) {
                 tier = MatchTier.SUBSEQUENCE
@@ -160,7 +171,7 @@ object FuzzyMatcher {
         }
 
         // Tier 4: TYPO_LEVENSHTEIN
-        if (tier == null) {
+        if (!fastPassOnly && tier == null) {
             val maxAllowedDistance = pq.maxAllowedDistance
             if (maxAllowedDistance > 0) {
                 var minDistance = Int.MAX_VALUE
@@ -174,7 +185,7 @@ object FuzzyMatcher {
                 // Check words without allocating candidate.split(...) lists
                 var start = -1
                 for (i in 0..candidate.length) {
-                    val isEnd = i == candidate.length || isWordDelimiter(candidate[i])
+                    val isEnd = i == candidate.length || isWordDelimiter(candidate[i], treatDotAsDelimiter)
                     if (isEnd) {
                         if (start != -1) {
                             val wordLen = i - start
@@ -200,7 +211,7 @@ object FuzzyMatcher {
         }
 
         // Tier 5: MULTI_TOKEN
-        if (tier == null) {
+        if (!fastPassOnly && tier == null) {
             val multiBonus = matchMultiToken(candidate, pq)
             if (multiBonus != null) {
                 tier = MatchTier.MULTI_TOKEN
@@ -238,7 +249,17 @@ object FuzzyMatcher {
         query: String,
         usage: UsageStats = UsageStats(),
         nowMillis: Long = System.currentTimeMillis(),
-    ): FuzzyMatchResult<String>? = matchPrepared(candidate, PreparedQuery(query), usage, nowMillis)
+        fastPassOnly: Boolean = false,
+        treatDotAsDelimiter: Boolean = false,
+    ): FuzzyMatchResult<String>? =
+        matchPrepared(
+            candidate = candidate,
+            pq = PreparedQuery(query),
+            usage = usage,
+            nowMillis = nowMillis,
+            fastPassOnly = fastPassOnly,
+            treatDotAsDelimiter = treatDotAsDelimiter,
+        )
 
     fun <T> rank(
         items: List<T>,
@@ -247,9 +268,20 @@ object FuzzyMatcher {
         usageSelector: (T) -> UsageStats = { UsageStats() },
         nowMillis: Long = System.currentTimeMillis(),
         maxResults: Int = Int.MAX_VALUE,
+        fastPassOnly: Boolean = false,
+        treatDotAsDelimiter: Boolean = false,
     ): List<FuzzyMatchResult<T>> {
         val pq = PreparedQuery(query)
-        return rankPrepared(items, pq, labelSelector, usageSelector, nowMillis, maxResults)
+        return rankPrepared(
+            items = items,
+            pq = pq,
+            labelSelector = labelSelector,
+            usageSelector = usageSelector,
+            nowMillis = nowMillis,
+            maxResults = maxResults,
+            fastPassOnly = fastPassOnly,
+            treatDotAsDelimiter = treatDotAsDelimiter,
+        )
     }
 
     internal fun <T> rankPrepared(
@@ -259,6 +291,8 @@ object FuzzyMatcher {
         usageSelector: (T) -> UsageStats = { UsageStats() },
         nowMillis: Long = System.currentTimeMillis(),
         maxResults: Int = Int.MAX_VALUE,
+        fastPassOnly: Boolean = false,
+        treatDotAsDelimiter: Boolean = false,
     ): List<FuzzyMatchResult<T>> {
         if (pq.trimmed.isEmpty()) return emptyList()
 
@@ -266,7 +300,15 @@ object FuzzyMatcher {
         for (item in items) {
             val label = labelSelector(item)
             val usage = usageSelector(item)
-            val matchResult = matchPrepared(label, pq, usage, nowMillis)
+            val matchResult =
+                matchPrepared(
+                    candidate = label,
+                    pq = pq,
+                    usage = usage,
+                    nowMillis = nowMillis,
+                    fastPassOnly = fastPassOnly,
+                    treatDotAsDelimiter = treatDotAsDelimiter,
+                )
             if (matchResult != null) {
                 candidates.add(
                     RankedCandidate(

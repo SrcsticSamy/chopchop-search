@@ -25,3 +25,18 @@ _Avoid_: Test mode, debug mode
 **Sensor Trace**:
 A timestamped recording of raw accelerometer and gyroscope samples captured for offline gesture replay and calibration.
 _Avoid_: Sensor dump, log file
+
+### Search & Ranking
+
+**Search Snapshot**:
+The ranked outcome of evaluating a query across all enabled categories, producing either zero-state quick lists or ranked category matches, hero matches, and the recommended active category.
+_Avoid_: Search payload, filter bundle
+
+**Zero-State Quick List**:
+The up-to-four frequent or recent items shown for an enabled category before the user types a query.
+_Avoid_: Empty state, placeholder list
+
+**Hero Match**:
+The single highest-confidence result highlighted at the top of a category page and activated by the keyboard Go action.
+_Avoid_: Featured card, banner result
+

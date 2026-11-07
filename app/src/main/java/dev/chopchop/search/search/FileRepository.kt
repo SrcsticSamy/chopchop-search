@@ -35,6 +35,6 @@ interface FileRepository {
      */
     suspend fun searchMoreFiles(
         query: String,
-        maxResults: Int = SearchConstants.MAX_DEEP_SEARCH_FILES,
-    ): List<FileItem> = FileSearchFilter.filter(files.value, query, maxResults)
+        maxResults: Int = SearchEngine.MAX_DEEP_SEARCH_FILES,
+    ): List<FileItem> = SearchEngine.filterFiles(files.value, query, maxResults)
 }

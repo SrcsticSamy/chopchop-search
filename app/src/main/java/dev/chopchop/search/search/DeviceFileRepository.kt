@@ -209,7 +209,7 @@ class DeviceFileRepository(
                 }
             }
 
-            FileSearchFilter.filter(
+            SearchEngine.filterFiles(
                 files = combinedMap.values.toList(),
                 query = trimmed,
                 maxResults = maxResults,

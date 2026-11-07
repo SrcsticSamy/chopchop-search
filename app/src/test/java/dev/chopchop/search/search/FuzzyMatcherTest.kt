@@ -1,6 +1,7 @@
 package dev.chopchop.search.search
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -160,6 +161,68 @@ class FuzzyMatcherTest {
         assertEquals("App Frequent", ranked[0].item.first)
         assertEquals("App Infrequent", ranked[1].item.first)
         assertTrue(ranked[0].score > ranked[1].score)
+    }
+
+    @Test
+    fun treatDotAsDelimiter_matchesFileExtensionAndDotSeparatedWords() {
+        assertTrue(FuzzyMatcher.hasWordPrefix("Resume.pdf", "pdf", treatDotAsDelimiter = true))
+        assertFalse(FuzzyMatcher.hasWordPrefix("Resume.pdf", "pdf", treatDotAsDelimiter = false))
+
+        val dotMatch =
+            FuzzyMatcher.matchPrepared(
+                candidate = "my.annual.report.pdf",
+                pq = FuzzyMatcher.PreparedQuery("report"),
+                treatDotAsDelimiter = true,
+            )
+        assertNotNull(dotMatch)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, dotMatch?.tier)
+
+        val nonDotMatch =
+            FuzzyMatcher.matchPrepared(
+                candidate = "my.annual.report.pdf",
+                pq = FuzzyMatcher.PreparedQuery("report"),
+                treatDotAsDelimiter = false,
+            )
+        assertNotNull(nonDotMatch)
+        assertEquals(MatchTier.SUBSEQUENCE, nonDotMatch?.tier)
+    }
+
+    @Test
+    fun fastPassOnly_keepsPrefixAcronymAndSubstring_whileSkippingSubsequenceAndTypos() {
+        val pqPrefix = FuzzyMatcher.PreparedQuery("chr")
+        val fastPrefix = FuzzyMatcher.matchPrepared("Chrome", pqPrefix, fastPassOnly = true)
+        val slowPrefix = FuzzyMatcher.matchPrepared("Chrome", pqPrefix, fastPassOnly = false)
+        assertNotNull(fastPrefix)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, fastPrefix?.tier)
+        assertEquals(slowPrefix?.score, fastPrefix?.score)
+
+        val pqAcronym = FuzzyMatcher.PreparedQuery("gm")
+        val fastAcronym = FuzzyMatcher.matchPrepared("Google Maps", pqAcronym, fastPassOnly = true)
+        val slowAcronym = FuzzyMatcher.matchPrepared("Google Maps", pqAcronym, fastPassOnly = false)
+        assertNotNull(fastAcronym)
+        assertEquals(MatchTier.ACRONYM, fastAcronym?.tier)
+        assertEquals(slowAcronym?.score, fastAcronym?.score)
+
+        val pqSubstring = FuzzyMatcher.PreparedQuery("tube")
+        val fastSubstring = FuzzyMatcher.matchPrepared("YouTube", pqSubstring, fastPassOnly = true)
+        val slowSubstring = FuzzyMatcher.matchPrepared("YouTube", pqSubstring, fastPassOnly = false)
+        assertNotNull(fastSubstring)
+        assertEquals(MatchTier.SUBSEQUENCE, fastSubstring?.tier)
+        assertEquals(slowSubstring?.score, fastSubstring?.score)
+
+        val pqSubsequence = FuzzyMatcher.PreparedQuery("tbe")
+        val fastSubsequence = FuzzyMatcher.matchPrepared("YouTube", pqSubsequence, fastPassOnly = true)
+        val slowSubsequence = FuzzyMatcher.matchPrepared("YouTube", pqSubsequence, fastPassOnly = false)
+        assertNull(fastSubsequence)
+        assertNotNull(slowSubsequence)
+        assertEquals(MatchTier.SUBSEQUENCE, slowSubsequence?.tier)
+
+        val pqTypo = FuzzyMatcher.PreparedQuery("chrmoe")
+        val fastTypo = FuzzyMatcher.matchPrepared("Chrome", pqTypo, fastPassOnly = true)
+        val slowTypo = FuzzyMatcher.matchPrepared("Chrome", pqTypo, fastPassOnly = false)
+        assertNull(fastTypo)
+        assertNotNull(slowTypo)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, slowTypo?.tier)
     }
 
     @Test

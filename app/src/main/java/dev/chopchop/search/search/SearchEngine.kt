@@ -1,0 +1,512 @@
+package dev.chopchop.search.search
+
+import dev.chopchop.search.data.SearchCategory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+data class SearchQueryRequest(
+    val query: String,
+    val apps: List<AppItem> = emptyList(),
+    val contacts: List<ContactItem> = emptyList(),
+    val files: List<FileItem> = emptyList(),
+    val settings: List<SettingItem> = emptyList(),
+    val deepFiles: List<FileItem>? = null,
+    val enabledCategories: Set<SearchCategory> = SearchCategory.entries.toSet(),
+    val appUsage: Map<String, UsageStats> = emptyMap(),
+)
+
+data class SearchSnapshot(
+    val query: String = "",
+    val isZeroState: Boolean = true,
+    val zeroStateApps: List<AppItem> = emptyList(),
+    val zeroStateSettings: List<SettingItem> = emptyList(),
+    val zeroStateContacts: List<ContactItem> = emptyList(),
+    val zeroStateFiles: List<FileItem> = emptyList(),
+    val appResults: List<AppItem> = emptyList(),
+    val contactResults: List<ContactItem> = emptyList(),
+    val fileResults: List<FileItem> = emptyList(),
+    val settingResults: List<SettingItem> = emptyList(),
+    val topAppHit: AppItem? = null,
+    val autoJumpCategory: SearchCategory = SearchCategory.APPS,
+    val defaultCategory: SearchCategory = SearchCategory.APPS,
+) {
+    val topApp: AppItem? = topAppHit ?: appResults.firstOrNull()
+    val topSetting: SettingItem? = settingResults.firstOrNull()
+    val topContact: ContactItem? = contactResults.firstOrNull()
+    val topFile: FileItem? = fileResults.firstOrNull()
+
+    val remainingApps: List<AppItem> =
+        when {
+            topApp == null || appResults.isEmpty() -> appResults
+            appResults[0] == topApp -> appResults.drop(1)
+            else -> appResults.filter { it != topApp }
+        }
+    val remainingSettings: List<SettingItem> =
+        if (settingResults.isNotEmpty()) settingResults.drop(1) else emptyList()
+    val remainingContacts: List<ContactItem> =
+        if (contactResults.isNotEmpty()) contactResults.drop(1) else emptyList()
+    val remainingFiles: List<FileItem> =
+        if (fileResults.isNotEmpty()) fileResults.drop(1) else emptyList()
+
+    fun matchCountFor(category: SearchCategory): Int =
+        when (category) {
+            SearchCategory.APPS -> appResults.size
+            SearchCategory.SETTINGS -> settingResults.size
+            SearchCategory.CONTACTS -> contactResults.size
+            SearchCategory.FILES -> fileResults.size
+        }
+}
+
+class SearchEngine {
+    @Volatile
+    private var lastCached: CachedRankedSnapshot? = null
+
+    suspend fun search(request: SearchQueryRequest): SearchSnapshot {
+        val isAppsEnabled = request.enabledCategories.contains(SearchCategory.APPS)
+        val isSettingsEnabled = request.enabledCategories.contains(SearchCategory.SETTINGS)
+        val isContactsEnabled = request.enabledCategories.contains(SearchCategory.CONTACTS)
+        val isFilesEnabled = request.enabledCategories.contains(SearchCategory.FILES)
+        val defaultCategory =
+            SearchCategory.entries.firstOrNull { request.enabledCategories.contains(it) }
+                ?: SearchCategory.APPS
+        val trimmed = request.query.trim()
+
+        if (trimmed.isEmpty()) {
+            lastCached = null
+            val zeroStateApps =
+                if (isAppsEnabled) {
+                    val keys = ArrayList<AppSortKey>(request.apps.size)
+                    for (app in request.apps) {
+                        val usage = request.appUsage[app.packageName]
+                        keys.add(
+                            AppSortKey(
+                                app = app,
+                                launchCount = usage?.launchCount ?: 0,
+                                lastLaunchedAtMillis = usage?.lastLaunchedAtMillis ?: 0L,
+                                lowercaseLabel = app.lowercaseLabel,
+                            ),
+                        )
+                    }
+                    keys.sort()
+                    val limit = minOf(MAX_ZERO_STATE_ITEMS, keys.size)
+                    val result = ArrayList<AppItem>(limit)
+                    for (i in 0 until limit) {
+                        result.add(keys[i].app)
+                    }
+                    result
+                } else {
+                    emptyList()
+                }
+
+            val zeroStateSettings =
+                if (isSettingsEnabled) {
+                    request.settings.take(MAX_ZERO_STATE_ITEMS)
+                } else {
+                    emptyList()
+                }
+
+            val zeroStateContacts =
+                if (isContactsEnabled) {
+                    request.contacts.take(MAX_ZERO_STATE_ITEMS)
+                } else {
+                    emptyList()
+                }
+
+            val zeroStateFiles =
+                if (isFilesEnabled) {
+                    request.files.take(MAX_ZERO_STATE_ITEMS)
+                } else {
+                    emptyList()
+                }
+
+            return SearchSnapshot(
+                query = request.query,
+                isZeroState = true,
+                zeroStateApps = zeroStateApps,
+                zeroStateSettings = zeroStateSettings,
+                zeroStateContacts = zeroStateContacts,
+                zeroStateFiles = zeroStateFiles,
+                autoJumpCategory = defaultCategory,
+                defaultCategory = defaultCategory,
+            )
+        }
+
+        val effectiveDeepFiles = if (isFilesEnabled) request.deepFiles else null
+        val cached = lastCached
+        if (
+            cached != null &&
+            cached.trimmedQuery == trimmed &&
+            cached.apps === request.apps &&
+            cached.contacts === request.contacts &&
+            cached.files === request.files &&
+            cached.settings === request.settings &&
+            cached.deepFiles === effectiveDeepFiles &&
+            cached.enabledCategories == request.enabledCategories &&
+            cached.appUsage == request.appUsage
+        ) {
+            return if (cached.snapshot.query == request.query) {
+                cached.snapshot
+            } else {
+                cached.snapshot.copy(query = request.query)
+            }
+        }
+
+        val pq = FuzzyMatcher.PreparedQuery(trimmed)
+        val (rankedApps, rankedContacts, rankedFiles, rankedSettings) =
+            coroutineScope {
+                val appsDeferred =
+                    async {
+                        if (isAppsEnabled) {
+                            rankApps(request.apps, pq, request.appUsage)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                val contactsDeferred =
+                    async {
+                        if (isContactsEnabled) {
+                            rankContacts(request.contacts, pq)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                val filesDeferred =
+                    async {
+                        if (isFilesEnabled) {
+                            val combinedFiles =
+                                if (effectiveDeepFiles != null) {
+                                    (request.files + effectiveDeepFiles).distinctBy { it.path }
+                                } else {
+                                    request.files
+                                }
+                            rankFiles(combinedFiles, pq)
+                        } else {
+                            emptyList()
+                        }
+                    }
+                val settingsDeferred =
+                    async {
+                        if (isSettingsEnabled) {
+                            rankSettings(request.settings, pq)
+                        } else {
+                            emptyList()
+                        }
+                    }
+
+                RankedResults(
+                    apps = appsDeferred.await(),
+                    contacts = contactsDeferred.await(),
+                    files = filesDeferred.await(),
+                    settings = settingsDeferred.await(),
+                )
+            }
+
+        val appResults = rankedApps.map { it.item }
+        val topAppHit = if (isAppsEnabled) findTopAppHit(rankedApps) else null
+        val contactResults = rankedContacts.map { it.item }
+        val fileResults = rankedFiles.map { it.item }
+        val settingResults = rankedSettings.map { it.item }
+
+        val autoJumpCategory =
+            if (appResults.isNotEmpty() &&
+                (rankedApps.firstOrNull()?.tier?.baseScore ?: 0) >= MatchTier.SUBSEQUENCE.baseScore
+            ) {
+                SearchCategory.APPS
+            } else {
+                val candidates =
+                    listOfNotNull(
+                        if (appResults.isNotEmpty()) {
+                            SearchCategory.APPS to (rankedApps.firstOrNull()?.score ?: 0)
+                        } else {
+                            null
+                        },
+                        if (settingResults.isNotEmpty()) {
+                            SearchCategory.SETTINGS to (rankedSettings.firstOrNull()?.score ?: 0)
+                        } else {
+                            null
+                        },
+                        if (contactResults.isNotEmpty()) {
+                            SearchCategory.CONTACTS to (rankedContacts.firstOrNull()?.score ?: 0)
+                        } else {
+                            null
+                        },
+                        if (fileResults.isNotEmpty()) {
+                            SearchCategory.FILES to (rankedFiles.firstOrNull()?.score ?: 0)
+                        } else {
+                            null
+                        },
+                    )
+                val best = candidates.filter { it.second > 0 }.maxByOrNull { it.second }
+                best?.first ?: defaultCategory
+            }
+
+        val snapshot =
+            SearchSnapshot(
+                query = request.query,
+                isZeroState = false,
+                appResults = appResults,
+                contactResults = contactResults,
+                fileResults = fileResults,
+                settingResults = settingResults,
+                topAppHit = topAppHit,
+                autoJumpCategory = autoJumpCategory,
+                defaultCategory = defaultCategory,
+            )
+
+        lastCached =
+            CachedRankedSnapshot(
+                trimmedQuery = trimmed,
+                apps = request.apps,
+                contacts = request.contacts,
+                files = request.files,
+                settings = request.settings,
+                deepFiles = effectiveDeepFiles,
+                enabledCategories = request.enabledCategories,
+                appUsage = request.appUsage,
+                snapshot = snapshot,
+            )
+
+        return snapshot
+    }
+
+    private fun rankApps(
+        apps: List<AppItem>,
+        pq: FuzzyMatcher.PreparedQuery,
+        appUsage: Map<String, UsageStats>,
+    ): List<FuzzyMatchResult<AppItem>> {
+        if (pq.trimmed.isEmpty()) return emptyList()
+        return FuzzyMatcher.rankPrepared(
+            items = apps,
+            pq = pq,
+            labelSelector = { it.label },
+            usageSelector = { appUsage[it.packageName] ?: UsageStats() },
+        )
+    }
+
+    private fun findTopAppHit(ranked: List<FuzzyMatchResult<AppItem>>): AppItem? {
+        if (ranked.isEmpty()) return null
+        val top = ranked[0]
+        if (top.tier == MatchTier.EXACT_OR_PREFIX || top.tier == MatchTier.ACRONYM) {
+            return top.item
+        }
+        val secondScore = ranked.getOrNull(1)?.score ?: 0
+        if (top.score - secondScore >= TOP_APP_HIT_MIN_GAP) {
+            return top.item
+        }
+        return null
+    }
+
+    private fun rankContacts(
+        contacts: List<ContactItem>,
+        pq: FuzzyMatcher.PreparedQuery,
+    ): List<FuzzyMatchResult<ContactItem>> {
+        val q = pq.trimmed
+        if (q.isEmpty()) return emptyList()
+
+        val results = mutableListOf<FuzzyMatchResult<ContactItem>>()
+        val queryDigits = q.filter { it.isDigit() }
+        val isPhoneNumberQuery =
+            (q.all { it.isDigit() || it in "+- ()" } && queryDigits.isNotEmpty()) ||
+                (queryDigits.length >= 3 && queryDigits.length.toFloat() / q.length >= 0.5f)
+
+        for (contact in contacts) {
+            val nameResult = FuzzyMatcher.matchPrepared(contact.displayName, pq)
+            val nickResult =
+                if (!contact.nickname.isNullOrBlank()) {
+                    FuzzyMatcher.matchPrepared(contact.nickname, pq)
+                } else {
+                    null
+                }
+
+            val bestFuzzy =
+                when {
+                    nameResult != null && nickResult != null -> {
+                        if (nickResult.score > nameResult.score) nickResult else nameResult
+                    }
+                    nameResult != null -> nameResult
+                    nickResult != null -> nickResult
+                    else -> null
+                }
+
+            val matchedResult =
+                if (bestFuzzy != null) {
+                    FuzzyMatchResult(
+                        item = contact,
+                        tier = bestFuzzy.tier,
+                        score = bestFuzzy.score,
+                    )
+                } else if (isPhoneNumberQuery) {
+                    val phoneDigits = contact.digitsOnlyPhone
+                    when {
+                        phoneDigits.startsWith(queryDigits) ->
+                            FuzzyMatchResult(
+                                item = contact,
+                                tier = MatchTier.EXACT_OR_PREFIX,
+                                score = MatchTier.EXACT_OR_PREFIX.baseScore + PHONE_MATCH_BONUS,
+                            )
+                        queryDigits.length >= 3 && phoneDigits.contains(queryDigits) ->
+                            FuzzyMatchResult(
+                                item = contact,
+                                tier = MatchTier.SUBSEQUENCE,
+                                score = MatchTier.SUBSEQUENCE.baseScore + PHONE_MATCH_BONUS,
+                            )
+                        else -> null
+                    }
+                } else {
+                    null
+                }
+
+            if (matchedResult != null) {
+                results.add(matchedResult)
+            }
+        }
+
+        return results
+            .sortedWith(
+                compareByDescending<FuzzyMatchResult<ContactItem>> { it.score }
+                    .thenBy { it.item.displayName },
+            )
+    }
+
+    private fun rankSettings(
+        settings: List<SettingItem>,
+        pq: FuzzyMatcher.PreparedQuery,
+    ): List<FuzzyMatchResult<SettingItem>> {
+        if (pq.trimmed.isEmpty() || settings.isEmpty()) return emptyList()
+
+        val results = mutableListOf<FuzzyMatchResult<SettingItem>>()
+
+        for (setting in settings) {
+            val titleMatch = FuzzyMatcher.matchPrepared(setting.title, pq)
+            var bestScore = -1
+            var bestTier: MatchTier? = null
+
+            if (titleMatch != null) {
+                bestScore = titleMatch.score + TITLE_MATCH_BONUS
+                bestTier = titleMatch.tier
+            }
+
+            if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE) {
+                var bestKeywordScore = -1
+                var bestKeywordTier: MatchTier? = null
+                for (keyword in setting.keywords) {
+                    val km = FuzzyMatcher.matchPrepared(keyword, pq)
+                    if (km != null && km.score > bestKeywordScore) {
+                        bestKeywordScore = km.score
+                        bestKeywordTier = km.tier
+                    }
+                }
+
+                if (bestKeywordTier != null && bestKeywordScore > bestScore) {
+                    bestScore = bestKeywordScore
+                    bestTier = bestKeywordTier
+                }
+
+                if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE && setting.summary != null) {
+                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq)
+                    if (summaryMatch != null && summaryMatch.score > bestScore) {
+                        bestScore = summaryMatch.score
+                        bestTier = summaryMatch.tier
+                    }
+                }
+            }
+
+            if (bestTier != null && bestScore > 0) {
+                results.add(
+                    FuzzyMatchResult(
+                        item = setting,
+                        tier = bestTier,
+                        score = bestScore,
+                    ),
+                )
+            }
+        }
+
+        return results
+            .sortedWith(
+                compareByDescending<FuzzyMatchResult<SettingItem>> { it.score }
+                    .thenBy { it.item.title },
+            )
+    }
+
+    companion object {
+        const val MAX_ZERO_STATE_ITEMS = 4
+        const val MAX_DEEP_SEARCH_FILES = 25
+        private const val TOP_APP_HIT_MIN_GAP = 2_000
+        private const val TITLE_MATCH_BONUS = 200
+        private const val PHONE_MATCH_BONUS = 100
+
+        internal fun filterFiles(
+            files: List<FileItem>,
+            query: String,
+            maxResults: Int = MAX_DEEP_SEARCH_FILES,
+        ): List<FileItem> {
+            val pq = FuzzyMatcher.PreparedQuery(query)
+            return rankFiles(files, pq, maxResults).map { it.item }
+        }
+
+        private fun rankFiles(
+            files: List<FileItem>,
+            pq: FuzzyMatcher.PreparedQuery,
+            maxResults: Int = Int.MAX_VALUE,
+        ): List<FuzzyMatchResult<FileItem>> {
+            if (pq.trimmed.isEmpty() || files.isEmpty()) return emptyList()
+
+            val fastMatches =
+                FuzzyMatcher.rankPrepared(
+                    items = files,
+                    pq = pq,
+                    labelSelector = { it.displayName },
+                    fastPassOnly = true,
+                    treatDotAsDelimiter = true,
+                )
+
+            if (fastMatches.size >= 3 || pq.trimmed.length < 4) {
+                return if (maxResults < fastMatches.size) fastMatches.take(maxResults) else fastMatches
+            }
+
+            return FuzzyMatcher.rankPrepared(
+                items = files,
+                pq = pq,
+                labelSelector = { it.displayName },
+                fastPassOnly = false,
+                treatDotAsDelimiter = true,
+                maxResults = maxResults,
+            )
+        }
+    }
+}
+
+private class AppSortKey(
+    val app: AppItem,
+    val launchCount: Int,
+    val lastLaunchedAtMillis: Long,
+    val lowercaseLabel: String,
+) : Comparable<AppSortKey> {
+    override fun compareTo(other: AppSortKey): Int {
+        val countCmp = other.launchCount.compareTo(this.launchCount)
+        if (countCmp != 0) return countCmp
+        val timeCmp = other.lastLaunchedAtMillis.compareTo(this.lastLaunchedAtMillis)
+        if (timeCmp != 0) return timeCmp
+        return this.lowercaseLabel.compareTo(other.lowercaseLabel)
+    }
+}
+
+private data class CachedRankedSnapshot(
+    val trimmedQuery: String,
+    val apps: List<AppItem>,
+    val contacts: List<ContactItem>,
+    val files: List<FileItem>,
+    val settings: List<SettingItem>,
+    val deepFiles: List<FileItem>?,
+    val enabledCategories: Set<SearchCategory>,
+    val appUsage: Map<String, UsageStats>,
+    val snapshot: SearchSnapshot,
+)
+
+private data class RankedResults(
+    val apps: List<FuzzyMatchResult<AppItem>>,
+    val contacts: List<FuzzyMatchResult<ContactItem>>,
+    val files: List<FuzzyMatchResult<FileItem>>,
+    val settings: List<FuzzyMatchResult<SettingItem>>,
+)
