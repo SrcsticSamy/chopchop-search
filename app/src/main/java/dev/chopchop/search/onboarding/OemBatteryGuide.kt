@@ -1,5 +1,14 @@
 package dev.chopchop.search.onboarding
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+
 enum class OemBrand(
     val displayName: String,
 ) {
@@ -140,5 +149,77 @@ data class PermissionStatus(
             warnings.add("All Files access skipped: File search limited to MediaStore media.")
         }
         return warnings
+    }
+}
+
+data class OnboardingUiState(
+    val permissionStatus: PermissionStatus = PermissionStatus(),
+    val oemGuide: OemBatteryGuide = OemBatteryGuideResolver.forManufacturer("generic"),
+)
+
+sealed interface OnboardingAction {
+    data object RequestOverlayPermission : OnboardingAction
+
+    data object RequestNotificationPermission : OnboardingAction
+
+    data object RequestBatteryExemption : OnboardingAction
+
+    data object OpenAppBatterySettings : OnboardingAction
+
+    data object RequestContactsPermission : OnboardingAction
+
+    data object RequestAllFilesPermission : OnboardingAction
+
+    data object FinishOnboarding : OnboardingAction
+}
+
+interface DeviceReadinessReader {
+    val manufacturer: String
+
+    fun readPermissionStatus(): PermissionStatus
+}
+
+class AndroidDeviceReadinessReader(
+    context: Context,
+) : DeviceReadinessReader {
+    private val appContext: Context = context.applicationContext ?: context
+
+    override val manufacturer: String
+        get() = Build.MANUFACTURER ?: ""
+
+    override fun readPermissionStatus(): PermissionStatus {
+        val overlay = Settings.canDrawOverlays(appContext)
+        val notification =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        val powerManager = appContext.getSystemService(PowerManager::class.java)
+        val battery = powerManager?.isIgnoringBatteryOptimizations(appContext.packageName) == true
+        val contacts =
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.READ_CONTACTS,
+            ) == PackageManager.PERMISSION_GRANTED
+        val allFiles =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Environment.isExternalStorageManager()
+            } else {
+                ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        return PermissionStatus(
+            hasOverlayPermission = overlay,
+            hasNotificationPermission = notification,
+            isIgnoringBatteryOptimizations = battery,
+            hasContactsPermission = contacts,
+            hasAllFilesPermission = allFiles,
+        )
     }
 }

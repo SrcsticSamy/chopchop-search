@@ -134,7 +134,9 @@ object DiagnosticsLogger {
         sendDiskCommand(DiskCommand.Init(file))
     }
 
-    fun getLogFile(context: Context): File = File(context.cacheDir, LOG_FILE_NAME)
+    fun getLogFile(context: Context): File = getLogFile(context.cacheDir)
+
+    fun getLogFile(cacheDir: File): File = File(cacheDir, LOG_FILE_NAME)
 
     fun log(
         tag: String,
@@ -192,14 +194,16 @@ object DiagnosticsLogger {
         log(tag, formattedMessage, LogLevel.ERROR)
     }
 
-    fun clear(context: Context) {
+    fun clear(context: Context) = clear(context.cacheDir)
+
+    fun clear(cacheDir: File) {
         synchronized(this) {
             memoryBuffer.clear()
             _entries.value = emptyList()
             idCounter.set(0L)
             isInitialized = false
         }
-        val file = getLogFile(context)
+        val file = getLogFile(cacheDir)
         flush()
         synchronized(diskLock) {
             if (file.exists()) {
@@ -208,6 +212,16 @@ object DiagnosticsLogger {
             diskLineCount = 0
             diskByteCount = 0L
         }
+    }
+
+    fun exportToFile(cacheDir: File): File {
+        cacheDir.mkdirs()
+        val file = getLogFile(cacheDir)
+        val logText = exportLogText()
+        file.writeText(
+            if (logText.isNotBlank()) logText else "No diagnostics entries recorded.\n",
+        )
+        return file
     }
 
     fun exportLogText(): String {

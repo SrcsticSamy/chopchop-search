@@ -6,10 +6,17 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import dev.chopchop.search.gesture.MotionSession
+import dev.chopchop.search.onboarding.DeviceReadinessReader
+import dev.chopchop.search.onboarding.OemBrand
+import dev.chopchop.search.onboarding.OnboardingAction
+import dev.chopchop.search.onboarding.PermissionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -17,9 +24,13 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class FakeSettingsRepository(
     initialSettings: UserSettings = UserSettings(),
@@ -57,21 +68,49 @@ class FakeSettingsRepository(
     }
 }
 
+class FakeDeviceReadinessReader(
+    override var manufacturer: String = "Nothing",
+    var status: PermissionStatus = PermissionStatus(),
+) : DeviceReadinessReader {
+    override fun readPermissionStatus(): PermissionStatus = status
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private val testDispatcher = UnconfinedTestDispatcher()
     private lateinit var fakeRepository: FakeSettingsRepository
+    private lateinit var fakeReadiness: FakeDeviceReadinessReader
+    private lateinit var motionSession: MotionSession
     private lateinit var viewModel: SettingsViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        DiagnosticsLogger.resetForTesting()
+        DiagnosticsLogger.ioDispatcher = Dispatchers.Unconfined
         fakeRepository = FakeSettingsRepository()
-        viewModel = SettingsViewModel(fakeRepository)
+        fakeReadiness = FakeDeviceReadinessReader()
+        motionSession =
+            MotionSession(
+                elapsedRealtimeMs = { 1_000L },
+                currentTimeMillis = { 10_000L },
+            )
+        viewModel =
+            SettingsViewModel(
+                repository = fakeRepository,
+                readinessReader = fakeReadiness,
+                motionSession = motionSession,
+                cacheDirProvider = { tempFolder.root },
+            )
     }
 
     @After
     fun tearDown() {
+        DiagnosticsLogger.resetForTesting()
+        DiagnosticsLogger.ioDispatcher = Dispatchers.IO
         Dispatchers.resetMain()
     }
 
@@ -81,7 +120,13 @@ class SettingsViewModelTest {
             object : SettingsRepository by fakeRepository {
                 override val userSettings: Flow<UserSettings> = kotlinx.coroutines.flow.emptyFlow()
             }
-        val vm = SettingsViewModel(coldRepository)
+        val vm =
+            SettingsViewModel(
+                repository = coldRepository,
+                readinessReader = fakeReadiness,
+                motionSession = motionSession,
+                cacheDirProvider = { tempFolder.root },
+            )
         assertTrue(vm.uiState.value.isLoading)
     }
 
@@ -94,29 +139,35 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun onGestureSelected_updatesSelectedGesture() =
+    fun selectGesture_updatesSelectedGesture() =
         runTest {
-            viewModel.onGestureSelected(GestureType.DOUBLE_WRIST_TWIST)
-            assertEquals(GestureType.DOUBLE_WRIST_TWIST, viewModel.uiState.value.userSettings.selectedGesture)
+            viewModel.onAction(SettingsAction.SelectGesture(GestureType.DOUBLE_WRIST_TWIST))
+            assertEquals(
+                GestureType.DOUBLE_WRIST_TWIST,
+                viewModel.uiState.value.userSettings.selectedGesture,
+            )
         }
 
     @Test
-    fun onSensitivityChanged_updatesSensitivity() =
+    fun changeSensitivity_updatesSensitivity() =
         runTest {
-            viewModel.onSensitivityChanged(GestureSensitivity.HIGH)
-            assertEquals(GestureSensitivity.HIGH, viewModel.uiState.value.userSettings.sensitivity)
+            viewModel.onAction(SettingsAction.ChangeSensitivity(GestureSensitivity.HIGH))
+            assertEquals(
+                GestureSensitivity.HIGH,
+                viewModel.uiState.value.userSettings.sensitivity,
+            )
         }
 
     @Test
-    fun onCategoryToggled_disablesAndEnablesCategory() =
+    fun toggleCategory_disablesAndEnablesCategory() =
         runTest {
-            viewModel.onCategoryToggled(SearchCategory.APPS, false)
+            viewModel.onAction(SettingsAction.ToggleCategory(SearchCategory.APPS, false))
             assertFalse(
                 viewModel.uiState.value.userSettings.enabledCategories
                     .contains(SearchCategory.APPS),
             )
 
-            viewModel.onCategoryToggled(SearchCategory.APPS, true)
+            viewModel.onAction(SettingsAction.ToggleCategory(SearchCategory.APPS, true))
             assertTrue(
                 viewModel.uiState.value.userSettings.enabledCategories
                     .contains(SearchCategory.APPS),
@@ -124,27 +175,159 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun onThemeModeSelected_updatesThemeMode() =
+    fun selectThemeMode_updatesThemeMode() =
         runTest {
-            viewModel.onThemeModeSelected(ThemeMode.DARK)
-            assertEquals(ThemeMode.DARK, viewModel.uiState.value.userSettings.themeMode)
+            viewModel.onAction(SettingsAction.SelectThemeMode(ThemeMode.DARK))
+            assertEquals(
+                ThemeMode.DARK,
+                viewModel.uiState.value.userSettings.themeMode,
+            )
         }
 
     @Test
-    fun onDynamicColorToggled_updatesDynamicColor() =
+    fun toggleDynamicColor_updatesDynamicColor() =
         runTest {
-            viewModel.onDynamicColorToggled(false)
+            viewModel.onAction(SettingsAction.ToggleDynamicColor(false))
             assertFalse(viewModel.uiState.value.userSettings.dynamicColor)
 
-            viewModel.onDynamicColorToggled(true)
+            viewModel.onAction(SettingsAction.ToggleDynamicColor(true))
             assertTrue(viewModel.uiState.value.userSettings.dynamicColor)
         }
 
     @Test
-    fun onCompleteOnboarding_updatesFlag() =
+    fun finishOnboarding_updatesFlag() =
         runTest {
             assertFalse(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
-            viewModel.onCompleteOnboarding()
+            viewModel.onOnboardingAction(OnboardingAction.FinishOnboarding)
             assertTrue(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
+        }
+
+    @Test
+    fun readinessAndOemGuide_resolvesManufacturerAndUpdatesDegradationWarningsOnRefresh() =
+        runTest {
+            assertEquals(OemBrand.NOTHING, viewModel.uiState.value.oemGuide.brand)
+            assertEquals(4, viewModel.uiState.value.degradationWarnings.size)
+
+            fakeReadiness.status =
+                PermissionStatus(
+                    hasOverlayPermission = true,
+                    hasNotificationPermission = true,
+                    isIgnoringBatteryOptimizations = true,
+                    hasContactsPermission = true,
+                    hasAllFilesPermission = true,
+                )
+            viewModel.refreshReadiness()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.degradationWarnings.isEmpty())
+            assertTrue(state.permissionStatus.allGranted)
+        }
+
+    @Test
+    fun onboardingRouting_tracksFirstRunCompletionAndManualReopen() =
+        runTest {
+            assertFalse(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
+            assertTrue(viewModel.uiState.value.shouldShowOnboarding)
+            assertFalse(viewModel.uiState.value.isOnboardingManualOpen)
+
+            viewModel.onOnboardingAction(OnboardingAction.FinishOnboarding)
+            assertTrue(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
+            assertFalse(viewModel.uiState.value.shouldShowOnboarding)
+            assertFalse(viewModel.uiState.value.isOnboardingManualOpen)
+
+            viewModel.onAction(SettingsAction.OpenOnboarding)
+            assertTrue(viewModel.uiState.value.isOnboardingManualOpen)
+            assertTrue(viewModel.uiState.value.shouldShowOnboarding)
+
+            viewModel.onOnboardingAction(OnboardingAction.FinishOnboarding)
+            assertFalse(viewModel.uiState.value.isOnboardingManualOpen)
+            assertFalse(viewModel.uiState.value.shouldShowOnboarding)
+        }
+
+    @Test
+    fun practiceModeAndHostStop_coordinatesMotionSessionAndUsesSelectedSettings() =
+        runTest {
+            viewModel.onAction(SettingsAction.SelectGesture(GestureType.DOUBLE_WRIST_TWIST))
+            viewModel.onAction(SettingsAction.ChangeSensitivity(GestureSensitivity.HIGH))
+
+            viewModel.onAction(SettingsAction.TogglePracticeMode(true))
+            assertTrue(viewModel.uiState.value.isPracticeMode)
+
+            viewModel.onAction(SettingsAction.SimulatePracticeTrigger)
+            val trigger = viewModel.uiState.value.lastPracticeTrigger
+            assertNotNull(trigger)
+            assertEquals(GestureType.DOUBLE_WRIST_TWIST, trigger?.gesture)
+            assertEquals("rad/s", trigger?.unit)
+
+            viewModel.onHostStopped()
+            assertFalse(viewModel.uiState.value.isPracticeMode)
+            assertNull(viewModel.uiState.value.lastPracticeTrigger)
+        }
+
+    @Test
+    fun csvRecordingAndDiagnosticsActions_exportFilesEmitEffectsAndClearLogs() =
+        runTest {
+            val effects = mutableListOf<ControlCenterEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { effects.add(it) }
+            }
+
+            viewModel.onAction(SettingsAction.StartCsvRecording)
+            assertTrue(viewModel.uiState.value.isRecordingCsv)
+
+            motionSession.onAccelerometerSample(1f, 2f, 9.8f, 1_000_000L)
+            assertEquals(1, viewModel.uiState.value.recordedSampleCount)
+
+            viewModel.onAction(SettingsAction.StopAndShareCsv)
+            assertFalse(viewModel.uiState.value.isRecordingCsv)
+            val csvEffect = effects.filterIsInstance<ControlCenterEffect.ShareCsvFile>().firstOrNull()
+            assertNotNull(csvEffect)
+            assertTrue(csvEffect!!.file.exists())
+            assertTrue(csvEffect.file.length() > 0)
+
+            DiagnosticsLogger.info("Test", "Hello world")
+            viewModel.onAction(SettingsAction.ShareDiagnosticsLog)
+            val logEffect =
+                effects.filterIsInstance<ControlCenterEffect.ShareDiagnosticsLogFile>().firstOrNull()
+            assertNotNull(logEffect)
+            assertTrue(logEffect!!.file.exists())
+            assertTrue(logEffect.file.readText().contains("Hello world"))
+
+            viewModel.onAction(SettingsAction.ClearDiagnosticsLog)
+            assertTrue(DiagnosticsLogger.entries.value.isEmpty())
+        }
+
+    @Test
+    fun platformEffects_emittedForServiceOverlayBackgroundTestAndPermissionActions() =
+        runTest {
+            val effects = mutableListOf<ControlCenterEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { effects.add(it) }
+            }
+
+            viewModel.onAction(SettingsAction.ToggleService(true))
+            viewModel.onAction(SettingsAction.OpenOverlay)
+            viewModel.onAction(SettingsAction.TestBackgroundLaunch)
+            viewModel.onOnboardingAction(OnboardingAction.RequestOverlayPermission)
+            viewModel.onOnboardingAction(OnboardingAction.RequestNotificationPermission)
+            viewModel.onOnboardingAction(OnboardingAction.RequestBatteryExemption)
+            viewModel.onOnboardingAction(OnboardingAction.OpenAppBatterySettings)
+            viewModel.onOnboardingAction(OnboardingAction.RequestContactsPermission)
+            viewModel.onOnboardingAction(OnboardingAction.RequestAllFilesPermission)
+
+            assertEquals(
+                listOf(
+                    ControlCenterEffect.SetMotionServiceEnabled(true),
+                    ControlCenterEffect.OpenOverlay,
+                    ControlCenterEffect.ScheduleBackgroundOverlayTest,
+                    ControlCenterEffect.RequestOverlayPermission,
+                    ControlCenterEffect.RequestNotificationPermission,
+                    ControlCenterEffect.RequestBatteryExemption,
+                    ControlCenterEffect.OpenAppBatterySettings,
+                    ControlCenterEffect.RequestContactsPermission,
+                    ControlCenterEffect.RequestAllFilesPermission,
+                ),
+                effects,
+            )
         }
 }

@@ -54,4 +54,14 @@ _Avoid_: Tab redirect, smart tab switch
 A user-initiated category selection via pill tap or page swipe that suppresses automatic category jumps until the query is cleared or that category is disabled.
 _Avoid_: Manual override flag, sticky tab
 
+### Readiness & Control Center
+
+**Readiness Status**:
+The combined evaluation of required permissions (overlay and foreground notification) and optional capabilities (battery exemption, contacts, and all-files access) that governs onboarding completion and degradation warnings.
+_Avoid_: Permission flags, setup checklist
+
+**Degradation Warning**:
+A user-visible notice explaining which search category or background guarantee is currently limited by a missing permission or battery exemption.
+_Avoid_: Error banner, permission alert
+
 

@@ -83,31 +83,9 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
-    onGestureSelected: (GestureType) -> Unit,
-    onSensitivityChanged: (GestureSensitivity) -> Unit,
-    onCategoryToggled: (SearchCategory, Boolean) -> Unit,
-    onThemeModeSelected: (ThemeMode) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onDynamicColorToggled: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    isServiceRunning: Boolean = false,
-    onToggleService: (Boolean) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onRequestOverlayPermission: () -> Unit = {},
-    onOpenOverlay: () -> Unit = {},
-    onOpenOnboarding: () -> Unit = {},
-    degradationWarnings: List<String> = emptyList(),
-    isPracticeMode: Boolean = false,
+    onAction: (SettingsAction) -> Unit,
     livePracticeReading: () -> Float = { 0f },
-    lastPracticeTrigger: PracticeTriggerEvent? = null,
-    onTogglePracticeMode: (Boolean) -> Unit = {},
-    onSimulatePracticeTrigger: () -> Unit = {},
-    isRecordingCsv: Boolean = false,
-    recordedSampleCount: Int = 0,
-    onStartCsvRecording: () -> Unit = {},
-    onStopAndShareCsv: () -> Unit = {},
-    isSensorListening: Boolean = false,
-    onShareLog: () -> Unit = {},
-    onClearLog: () -> Unit = {},
-    onTestBackgroundLaunch: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     var devTapCount by rememberSaveable { mutableIntStateOf(0) }
     var isDeveloperUnlocked by rememberSaveable { mutableStateOf(false) }
@@ -145,16 +123,16 @@ fun SettingsScreen(
                 // 1. Top Editorial Header
                 item {
                     TopEditorialHeader(
-                        onOpenOnboarding = onOpenOnboarding,
+                        onOpenOnboarding = { onAction(SettingsAction.OpenOnboarding) },
                     )
                 }
 
                 // 2. Missing Permissions Pill Banner (if any)
-                if (degradationWarnings.isNotEmpty()) {
+                if (uiState.degradationWarnings.isNotEmpty()) {
                     item {
                         DegradationPillBanner(
-                            warnings = degradationWarnings,
-                            onFixClicked = onOpenOnboarding,
+                            warnings = uiState.degradationWarnings,
+                            onFixClicked = { onAction(SettingsAction.OpenOnboarding) },
                         )
                     }
                 }
@@ -162,11 +140,11 @@ fun SettingsScreen(
                 // 3. Bento Row 1: Asymmetric 2-Column Hero Grid
                 item {
                     BentoHeroRow(
-                        isServiceRunning = isServiceRunning,
-                        onToggleService = onToggleService,
-                        onOpenOverlay = onOpenOverlay,
+                        isServiceRunning = uiState.isServiceRunning,
+                        onToggleService = { onAction(SettingsAction.ToggleService(it)) },
+                        onOpenOverlay = { onAction(SettingsAction.OpenOverlay) },
                         themeMode = uiState.userSettings.themeMode,
-                        onThemeModeSelected = onThemeModeSelected,
+                        onThemeModeSelected = { onAction(SettingsAction.SelectThemeMode(it)) },
                     )
                 }
 
@@ -174,7 +152,9 @@ fun SettingsScreen(
                 item {
                     SearchIndexBentoRow(
                         enabledCategories = uiState.userSettings.enabledCategories,
-                        onCategoryToggled = onCategoryToggled,
+                        onCategoryToggled = { category, enabled ->
+                            onAction(SettingsAction.ToggleCategory(category, enabled))
+                        },
                     )
                 }
 
@@ -183,8 +163,8 @@ fun SettingsScreen(
                     GestureAndSensitivityBento(
                         selectedGesture = uiState.userSettings.selectedGesture,
                         selectedSensitivity = uiState.userSettings.sensitivity,
-                        onGestureSelected = onGestureSelected,
-                        onSensitivityChanged = onSensitivityChanged,
+                        onGestureSelected = { onAction(SettingsAction.SelectGesture(it)) },
+                        onSensitivityChanged = { onAction(SettingsAction.ChangeSensitivity(it)) },
                     )
                 }
 
@@ -203,21 +183,21 @@ fun SettingsScreen(
                             SensorLabBento(
                                 gestureType = uiState.userSettings.selectedGesture,
                                 sensitivity = uiState.userSettings.sensitivity,
-                                isPracticeMode = isPracticeMode,
+                                isPracticeMode = uiState.isPracticeMode,
                                 livePracticeReading = livePracticeReading,
-                                lastPracticeTrigger = lastPracticeTrigger,
-                                onTogglePracticeMode = onTogglePracticeMode,
-                                onSimulatePracticeTrigger = onSimulatePracticeTrigger,
+                                lastPracticeTrigger = uiState.lastPracticeTrigger,
+                                onTogglePracticeMode = { onAction(SettingsAction.TogglePracticeMode(it)) },
+                                onSimulatePracticeTrigger = { onAction(SettingsAction.SimulatePracticeTrigger) },
                                 isDeveloperUnlocked = isDeveloperUnlocked,
-                                isRecordingCsv = isRecordingCsv,
-                                recordedSampleCount = recordedSampleCount,
-                                onStartCsvRecording = onStartCsvRecording,
-                                onStopAndShareCsv = onStopAndShareCsv,
+                                isRecordingCsv = uiState.isRecordingCsv,
+                                recordedSampleCount = uiState.recordedSampleCount,
+                                onStartCsvRecording = { onAction(SettingsAction.StartCsvRecording) },
+                                onStopAndShareCsv = { onAction(SettingsAction.StopAndShareCsv) },
                             )
 
                             SystemDiagnosticsBento(
-                                isServiceRunning = isServiceRunning,
-                                isSensorListening = isSensorListening,
+                                isServiceRunning = uiState.isServiceRunning,
+                                isSensorListening = uiState.isSensorListening,
                                 onOpenDiagnostics = { showDiagnosticsSheet = true },
                             )
                         }
@@ -258,9 +238,9 @@ fun SettingsScreen(
         if (showDiagnosticsSheet) {
             DiagnosticsSheet(
                 onDismiss = { showDiagnosticsSheet = false },
-                onShareLog = onShareLog,
-                onClearLog = onClearLog,
-                onTestBackgroundLaunch = onTestBackgroundLaunch,
+                onShareLog = { onAction(SettingsAction.ShareDiagnosticsLog) },
+                onClearLog = { onAction(SettingsAction.ClearDiagnosticsLog) },
+                onTestBackgroundLaunch = { onAction(SettingsAction.TestBackgroundLaunch) },
             )
         }
     }
@@ -1468,11 +1448,7 @@ private fun SettingsScreenPreview() {
     ChopChopTheme {
         SettingsScreen(
             uiState = SettingsUiState(),
-            onGestureSelected = {},
-            onSensitivityChanged = {},
-            onCategoryToggled = { _, _ -> },
-            onThemeModeSelected = {},
-            onDynamicColorToggled = {},
+            onAction = {},
         )
     }
 }

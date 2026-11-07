@@ -2,13 +2,10 @@ package dev.chopchop.search
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,12 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,50 +28,56 @@ import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import dev.chopchop.search.gesture.MotionSession
-import dev.chopchop.search.onboarding.OemBatteryGuideResolver
+import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
 import dev.chopchop.search.onboarding.OnboardingScreen
-import dev.chopchop.search.onboarding.PermissionStatus
 import dev.chopchop.search.overlay.OverlayActivity
 import dev.chopchop.search.service.ChopChopMotionService
+import dev.chopchop.search.settings.ControlCenterEffect
 import dev.chopchop.search.settings.SettingsScreen
 import dev.chopchop.search.settings.SettingsViewModel
 import dev.chopchop.search.theme.ChopChopTheme
-import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 
 class MainActivity : ComponentActivity() {
-    private val motionSession = MotionSession.default
-    private val permissionStatusFlow = MutableStateFlow(PermissionStatus())
-
     private val permissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission(),
         ) {
-            refreshPermissionStatus()
+            viewModel.refreshReadiness()
         }
 
     private val viewModel: SettingsViewModel by viewModels {
         SettingsViewModel.provideFactory(
-            DataStoreSettingsRepository.getInstance(applicationContext),
+            repository = DataStoreSettingsRepository.getInstance(applicationContext),
+            readinessReader = AndroidDeviceReadinessReader(applicationContext),
+            motionSession = MotionSession.default,
+            cacheDirProvider = { applicationContext.cacheDir },
         )
     }
 
     override fun onStop() {
-        motionSession.setPracticeMode(false)
+        viewModel.onHostStopped()
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshReadiness()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         DiagnosticsLogger.init(applicationContext)
-        refreshPermissionStatus()
+        viewModel.refreshReadiness()
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val permissionStatus by permissionStatusFlow.collectAsStateWithLifecycle()
+            val liveReading = viewModel.livePracticeReading.collectAsStateWithLifecycle()
 
-            val motionState by motionSession.state.collectAsStateWithLifecycle()
-            val liveReading = motionSession.livePracticeReading.collectAsStateWithLifecycle()
+            LaunchedEffect(viewModel) {
+                viewModel.effects.collect(::handleEffect)
+            }
 
             val darkTheme =
                 when (uiState.userSettings.themeMode) {
@@ -121,166 +121,16 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    var showOnboardingManual by remember { mutableStateOf(false) }
-                    val oemGuide =
-                        remember {
-                            OemBatteryGuideResolver.forManufacturer(Build.MANUFACTURER ?: "")
-                        }
-
-                    if (!uiState.isLoading && (!uiState.userSettings.hasCompletedOnboarding || showOnboardingManual)) {
+                    if (uiState.shouldShowOnboarding) {
                         OnboardingScreen(
-                            permissionStatus = permissionStatus,
-                            oemGuide = oemGuide,
-                            onRequestOverlayPermission = {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName"),
-                                    ),
-                                )
-                            },
-                            onRequestNotificationPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                            onRequestBatteryExemption = {
-                                runCatching {
-                                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                }
-                            },
-                            onOpenAppBatterySettings = {
-                                runCatching {
-                                    startActivity(
-                                        Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.parse("package:$packageName"),
-                                        ),
-                                    )
-                                }
-                            },
-                            onRequestContactsPermission = {
-                                permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                            },
-                            onRequestAllFilesPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                    runCatching {
-                                        startActivity(
-                                            Intent(
-                                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                                Uri.parse("package:$packageName"),
-                                            ),
-                                        )
-                                    }.onFailure {
-                                        runCatching {
-                                            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                                        }
-                                    }
-                                }
-                            },
-                            onFinishOnboarding = {
-                                showOnboardingManual = false
-                                viewModel.onCompleteOnboarding()
-                            },
+                            uiState = uiState.onboardingUiState,
+                            onAction = viewModel::onOnboardingAction,
                         )
                     } else {
                         SettingsScreen(
                             uiState = uiState,
-                            onGestureSelected = viewModel::onGestureSelected,
-                            onSensitivityChanged = viewModel::onSensitivityChanged,
-                            onCategoryToggled = viewModel::onCategoryToggled,
-                            onThemeModeSelected = viewModel::onThemeModeSelected,
-                            onDynamicColorToggled = viewModel::onDynamicColorToggled,
-                            isServiceRunning = motionState.isServiceRunning,
-                            onToggleService = { enabled ->
-                                if (enabled) {
-                                    ChopChopMotionService.start(this@MainActivity)
-                                } else {
-                                    ChopChopMotionService.stop(this@MainActivity)
-                                }
-                            },
-                            onRequestOverlayPermission = {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName"),
-                                    ),
-                                )
-                            },
-                            onOpenOverlay = {
-                                val intent =
-                                    Intent(this@MainActivity, OverlayActivity::class.java).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                    }
-                                startActivity(intent)
-                            },
-                            onOpenOnboarding = {
-                                showOnboardingManual = true
-                            },
-                            degradationWarnings = permissionStatus.degradationWarnings(),
-                            isPracticeMode = motionState.isPracticeMode,
+                            onAction = viewModel::onAction,
                             livePracticeReading = { liveReading.value },
-                            lastPracticeTrigger = motionState.lastPracticeTrigger,
-                            onTogglePracticeMode = { enabled ->
-                                motionSession.setPracticeMode(enabled)
-                            },
-                            onSimulatePracticeTrigger = {
-                                motionSession.simulatePracticeTrigger(
-                                    gesture = uiState.userSettings.selectedGesture,
-                                    sensitivity = uiState.userSettings.sensitivity,
-                                )
-                            },
-                            isRecordingCsv = motionState.isRecordingCsv,
-                            recordedSampleCount = motionState.recordedSampleCount,
-                            onStartCsvRecording = {
-                                motionSession.startCsvRecording()
-                            },
-                            onStopAndShareCsv = {
-                                val csvFile = motionSession.stopAndExportCsv(cacheDir)
-                                if (csvFile != null && csvFile.exists()) {
-                                    val uri =
-                                        FileProvider.getUriForFile(
-                                            this@MainActivity,
-                                            "$packageName.fileprovider",
-                                            csvFile,
-                                        )
-                                    val shareIntent =
-                                        Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/csv"
-                                            putExtra(Intent.EXTRA_STREAM, uri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                    startActivity(Intent.createChooser(shareIntent, "Share Sensor CSV"))
-                                }
-                            },
-                            isSensorListening = motionState.sensorListenersActive,
-                            onShareLog = {
-                                val logFile = DiagnosticsLogger.getLogFile(this@MainActivity)
-                                val logText = DiagnosticsLogger.exportLogText()
-                                logFile.writeText(
-                                    if (logText.isNotBlank()) logText else "No diagnostics entries recorded.\n",
-                                )
-                                val uri =
-                                    FileProvider.getUriForFile(
-                                        this@MainActivity,
-                                        "$packageName.fileprovider",
-                                        logFile,
-                                    )
-                                val shareIntent =
-                                    Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        putExtra(Intent.EXTRA_SUBJECT, "ChopChop Diagnostics Log")
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                startActivity(Intent.createChooser(shareIntent, "Share Diagnostics Log"))
-                            },
-                            onClearLog = {
-                                DiagnosticsLogger.clear(this@MainActivity)
-                            },
-                            onTestBackgroundLaunch = {
-                                ChopChopMotionService.scheduleBackgroundOverlayTest(this@MainActivity, 3)
-                            },
                         )
                     }
                 }
@@ -288,46 +138,112 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        refreshPermissionStatus()
+    private fun handleEffect(effect: ControlCenterEffect) {
+        when (effect) {
+            is ControlCenterEffect.SetMotionServiceEnabled -> {
+                if (effect.enabled) {
+                    ChopChopMotionService.start(this)
+                } else {
+                    ChopChopMotionService.stop(this)
+                }
+            }
+            ControlCenterEffect.OpenOverlay -> {
+                val intent =
+                    Intent(this, OverlayActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                startActivity(intent)
+            }
+            ControlCenterEffect.ScheduleBackgroundOverlayTest -> {
+                ChopChopMotionService.scheduleBackgroundOverlayTest(this, 3)
+            }
+            is ControlCenterEffect.ShareCsvFile -> {
+                shareFile(
+                    file = effect.file,
+                    mimeType = "text/csv",
+                    chooserTitle = "Share Sensor CSV",
+                )
+            }
+            is ControlCenterEffect.ShareDiagnosticsLogFile -> {
+                shareFile(
+                    file = effect.file,
+                    mimeType = "text/plain",
+                    chooserTitle = "Share Diagnostics Log",
+                    subject = "ChopChop Diagnostics Log",
+                )
+            }
+            ControlCenterEffect.RequestOverlayPermission -> {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName"),
+                    ),
+                )
+            }
+            ControlCenterEffect.RequestNotificationPermission -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            ControlCenterEffect.RequestBatteryExemption -> {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
+            ControlCenterEffect.OpenAppBatterySettings -> {
+                runCatching {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                }
+            }
+            ControlCenterEffect.RequestContactsPermission -> {
+                permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            }
+            ControlCenterEffect.RequestAllFilesPermission -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:$packageName"),
+                            ),
+                        )
+                    }.onFailure {
+                        runCatching {
+                            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    private fun refreshPermissionStatus() {
-        val overlay = Settings.canDrawOverlays(this)
-        val notification =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) == PackageManager.PERMISSION_GRANTED
-            } else {
-                true
-            }
-        val battery =
-            getSystemService(PowerManager::class.java)
-                ?.isIgnoringBatteryOptimizations(packageName) == true
-        val contacts =
-            ContextCompat.checkSelfPermission(
+    private fun shareFile(
+        file: File,
+        mimeType: String,
+        chooserTitle: String,
+        subject: String? = null,
+    ) {
+        if (!file.exists()) return
+        val uri =
+            FileProvider.getUriForFile(
                 this,
-                Manifest.permission.READ_CONTACTS,
-            ) == PackageManager.PERMISSION_GRANTED
-        val allFiles =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Environment.isExternalStorageManager()
-            } else {
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_EXTERNAL_STORAGE,
-                ) == PackageManager.PERMISSION_GRANTED
-            }
-        permissionStatusFlow.value =
-            PermissionStatus(
-                hasOverlayPermission = overlay,
-                hasNotificationPermission = notification,
-                isIgnoringBatteryOptimizations = battery,
-                hasContactsPermission = contacts,
-                hasAllFilesPermission = allFiles,
+                "$packageName.fileprovider",
+                file,
             )
+        val shareIntent =
+            Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                if (subject != null) {
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        startActivity(Intent.createChooser(shareIntent, chooserTitle))
     }
 }

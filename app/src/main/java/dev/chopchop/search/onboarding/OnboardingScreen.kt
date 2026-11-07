@@ -57,17 +57,12 @@ import dev.chopchop.search.theme.ChopChopTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(
-    permissionStatus: PermissionStatus,
-    oemGuide: OemBatteryGuide,
-    onRequestOverlayPermission: () -> Unit,
-    onRequestNotificationPermission: () -> Unit,
-    onRequestBatteryExemption: () -> Unit,
-    onOpenAppBatterySettings: () -> Unit,
-    onRequestContactsPermission: () -> Unit,
-    onRequestAllFilesPermission: () -> Unit,
-    onFinishOnboarding: () -> Unit,
+    uiState: OnboardingUiState,
+    onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val permissionStatus = uiState.permissionStatus
+    val oemGuide = uiState.oemGuide
     var showOemSteps by remember { mutableStateOf(false) }
     var attemptedOverlay by remember { mutableStateOf(false) }
     var attemptedNotification by remember { mutableStateOf(false) }
@@ -122,7 +117,7 @@ fun OnboardingScreen(
                         }
 
                         Button(
-                            onClick = onFinishOnboarding,
+                            onClick = { onAction(OnboardingAction.FinishOnboarding) },
                             enabled = permissionStatus.requiredGranted,
                             modifier =
                                 Modifier
@@ -150,7 +145,7 @@ fun OnboardingScreen(
 
                         if (permissionStatus.requiredGranted && !permissionStatus.allGranted) {
                             TextButton(
-                                onClick = onFinishOnboarding,
+                                onClick = { onAction(OnboardingAction.FinishOnboarding) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(
@@ -308,7 +303,7 @@ fun OnboardingScreen(
                                 actionLabel = "Allow Overlay Access",
                                 onAction = {
                                     attemptedOverlay = true
-                                    onRequestOverlayPermission()
+                                    onAction(OnboardingAction.RequestOverlayPermission)
                                 },
                             )
 
@@ -327,7 +322,7 @@ fun OnboardingScreen(
                                 actionLabel = "Allow Notification",
                                 onAction = {
                                     attemptedNotification = true
-                                    onRequestNotificationPermission()
+                                    onAction(OnboardingAction.RequestNotificationPermission)
                                 },
                             )
                         }
@@ -408,7 +403,7 @@ fun OnboardingScreen(
 
                                 if (!permissionStatus.isIgnoringBatteryOptimizations) {
                                     Button(
-                                        onClick = onRequestBatteryExemption,
+                                        onClick = { onAction(OnboardingAction.RequestBatteryExemption) },
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
@@ -508,7 +503,7 @@ fun OnboardingScreen(
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         OutlinedButton(
-                                            onClick = onOpenAppBatterySettings,
+                                            onClick = { onAction(OnboardingAction.OpenAppBatterySettings) },
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
@@ -541,7 +536,7 @@ fun OnboardingScreen(
                                 isGranted = permissionStatus.hasContactsPermission,
                                 isRequired = false,
                                 actionLabel = "Allow Contacts",
-                                onAction = onRequestContactsPermission,
+                                onAction = { onAction(OnboardingAction.RequestContactsPermission) },
                             )
 
                             HorizontalDivider(
@@ -557,7 +552,7 @@ fun OnboardingScreen(
                                 isGranted = permissionStatus.hasAllFilesPermission,
                                 isRequired = false,
                                 actionLabel = "Allow All Files",
-                                onAction = onRequestAllFilesPermission,
+                                onAction = { onAction(OnboardingAction.RequestAllFilesPermission) },
                             )
                         }
                     }
@@ -774,15 +769,8 @@ private fun NothingStatusPill(
 private fun OnboardingScreenPreview() {
     ChopChopTheme {
         OnboardingScreen(
-            permissionStatus = PermissionStatus(),
-            oemGuide = OemBatteryGuideResolver.forManufacturer("generic"),
-            onRequestOverlayPermission = {},
-            onRequestNotificationPermission = {},
-            onRequestBatteryExemption = {},
-            onOpenAppBatterySettings = {},
-            onRequestContactsPermission = {},
-            onRequestAllFilesPermission = {},
-            onFinishOnboarding = {},
+            uiState = OnboardingUiState(),
+            onAction = {},
         )
     }
 }
