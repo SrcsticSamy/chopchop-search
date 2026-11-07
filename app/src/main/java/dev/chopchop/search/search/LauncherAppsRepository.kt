@@ -25,20 +25,20 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.coroutineContext
 
 /**
- * Concrete implementation of [AppRepository] using Android's [LauncherApps] API.
+ * Android [LauncherApps] source adapter backing [SearchCatalog].
  *
  * Scoped application discovery without requiring QUERY_ALL_PACKAGES permission.
  * Observes package install/uninstall/change lifecycle events via [LauncherApps.Callback]
  * to keep an in-memory [StateFlow] index up to date.
  */
-class LauncherAppsRepository(
+internal class LauncherAppsRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-) : AppRepository {
+) {
     private val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
 
     private val _installedApps = MutableStateFlow<List<AppItem>>(emptyList())
-    override val installedApps: StateFlow<List<AppItem>> = _installedApps.asStateFlow()
+    val installedApps: StateFlow<List<AppItem>> = _installedApps.asStateFlow()
 
     private var refreshJob: Job? = null
     private val refreshLock = Any()
@@ -89,10 +89,9 @@ class LauncherAppsRepository(
         } catch (_: Exception) {
             // Graceful fallback for non-standard environments
         }
-        refreshApps()
     }
 
-    override fun refreshApps() {
+    fun refreshApps() {
         triggerRefresh(delayMs = 0L)
     }
 
@@ -115,7 +114,7 @@ class LauncherAppsRepository(
         }
     }
 
-    override fun launchApp(appItem: AppItem): Boolean =
+    fun launchApp(appItem: AppItem): Boolean =
         try {
             val componentName = ComponentName(appItem.packageName, appItem.className)
             launcherApps.startMainActivity(componentName, Process.myUserHandle(), null, null)
@@ -181,15 +180,5 @@ class LauncherAppsRepository(
         } catch (_: Exception) {
             // Already unregistered or unavailable
         }
-    }
-
-    companion object {
-        @Volatile
-        private var instance: LauncherAppsRepository? = null
-
-        fun getInstance(context: Context): LauncherAppsRepository =
-            instance ?: synchronized(this) {
-                instance ?: LauncherAppsRepository(context.applicationContext).also { instance = it }
-            }
     }
 }

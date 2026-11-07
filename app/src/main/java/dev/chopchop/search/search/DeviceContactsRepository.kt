@@ -37,14 +37,14 @@ private const val NICKNAME_SELECTION = "${ContactsContract.Data.MIMETYPE} = ?"
 private val NICKNAME_SELECTION_ARGS = arrayOf(ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE)
 
 /**
- * Concrete implementation of [ContactRepository] backed by Android ContactsContract.
+ * Android ContactsContract source adapter backing [SearchCatalog].
  */
-class DeviceContactsRepository(
+internal class DeviceContactsRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-) : ContactRepository {
+) {
     private val _contacts = MutableStateFlow<List<ContactItem>>(emptyList())
-    override val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
+    val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
 
     private val isDirty = AtomicBoolean(true)
     private val isRefreshing = AtomicBoolean(false)
@@ -72,10 +72,9 @@ class DeviceContactsRepository(
             )
             contentObserver = observer
         }
-        refreshContacts()
     }
 
-    override fun hasContactsPermission(): Boolean =
+    fun hasContactsPermission(): Boolean =
         ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_CONTACTS,
@@ -84,7 +83,7 @@ class DeviceContactsRepository(
     fun isDirty(): Boolean =
         isDirty.get() || (_contacts.value.isEmpty() && hasContactsPermission()) || (hasContactsPermission() != lastPermissionGranted)
 
-    override fun refreshContacts() {
+    fun refreshContacts() {
         val currentPermission = hasContactsPermission()
         if (!currentPermission) {
             lastPermissionGranted = false
@@ -183,7 +182,7 @@ class DeviceContactsRepository(
         return map
     }
 
-    override fun dialContact(contact: ContactItem): Boolean =
+    fun dialContact(contact: ContactItem): Boolean =
         runCatching {
             val intent =
                 Intent(
@@ -196,7 +195,7 @@ class DeviceContactsRepository(
             true
         }.getOrDefault(false)
 
-    override fun messageContact(contact: ContactItem): Boolean =
+    fun messageContact(contact: ContactItem): Boolean =
         runCatching {
             val intent =
                 Intent(
@@ -220,15 +219,5 @@ class DeviceContactsRepository(
             runCatching { thread.quitSafely() }
             observerThread = null
         }
-    }
-
-    companion object {
-        @Volatile
-        private var instance: DeviceContactsRepository? = null
-
-        fun getInstance(context: Context): DeviceContactsRepository =
-            instance ?: synchronized(this) {
-                instance ?: DeviceContactsRepository(context.applicationContext).also { instance = it }
-            }
     }
 }

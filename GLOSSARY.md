@@ -28,6 +28,10 @@ _Avoid_: Sensor dump, log file
 
 ### Search & Ranking
 
+**Search Catalog**:
+The live in-memory index of launchable apps, validated system settings, device contacts, and hot storage files maintained for instant search and direct item activation.
+_Avoid_: Repository bundle, data source manager
+
 **Search Snapshot**:
 The ranked outcome of evaluating a query across all enabled categories, producing either zero-state quick lists or ranked category matches, hero matches, and the recommended active category.
 _Avoid_: Search payload, filter bundle

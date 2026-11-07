@@ -28,10 +28,10 @@ private val CAMEL_CASE_SPLIT_REGEX = Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-
 private const val CACHE_FILE_NAME = "discovered_settings_v1.cache"
 
 /**
- * Concrete implementation of [SystemSettingsRepository] managing standard AOSP settings
+ * System settings source adapter backing [SearchCatalog], managing standard AOSP settings
  * and dynamic sub-settings discovery with runtime intent validation.
  */
-class DeviceSystemSettingsRepository(
+internal class DeviceSystemSettingsRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -43,36 +43,20 @@ class DeviceSystemSettingsRepository(
         }.getOrDefault(false)
     },
     private val dynamicDiscoverer: (PackageManager, String) -> List<SettingItem> = ::discoverSubSettingsActivities,
-) : SystemSettingsRepository {
+) {
     private val _settings = MutableStateFlow<List<SettingItem>>(emptyList())
-    override val settings: StateFlow<List<SettingItem>> = _settings.asStateFlow()
+    val settings: StateFlow<List<SettingItem>> = _settings.asStateFlow()
 
     private val isRefreshing = AtomicBoolean(false)
 
-    @Volatile
-    private var lastRefreshTimeMs: Long = 0L
-
-    fun isStale(timeoutMs: Long = 30_000L): Boolean =
-        _settings.value.isEmpty() || (android.os.SystemClock.elapsedRealtime() - lastRefreshTimeMs > timeoutMs)
-
-    fun refreshSettingsIfStale(timeoutMs: Long = 30_000L) {
-        if (isStale(timeoutMs)) {
-            refreshSettings()
-        }
-    }
-
-    init {
-        refreshSettings()
-    }
-
-    override fun launchSetting(item: SettingItem): Boolean =
+    fun launchSetting(item: SettingItem): Boolean =
         runCatching {
             val intent = item.createIntent()
             context.startActivity(intent)
             true
         }.getOrDefault(false)
 
-    override fun refreshSettings() {
+    fun refreshSettings() {
         if (!isRefreshing.compareAndSet(false, true)) return
 
         coroutineScope.launch(dispatcher) {
@@ -102,7 +86,6 @@ class DeviceSystemSettingsRepository(
                     )
 
                 _settings.value = validated
-                lastRefreshTimeMs = android.os.SystemClock.elapsedRealtime()
             } finally {
                 isRefreshing.set(false)
             }
@@ -220,20 +203,10 @@ class DeviceSystemSettingsRepository(
     }
 
     companion object {
-        @Volatile
-        private var instance: DeviceSystemSettingsRepository? = null
-
-        fun getInstance(context: Context): DeviceSystemSettingsRepository =
-            instance ?: synchronized(this) {
-                instance ?: DeviceSystemSettingsRepository(context.applicationContext).also {
-                    instance = it
-                }
-            }
-
         /**
          * Resolves the primary host system settings package name.
          */
-        fun resolveSettingsPackageName(packageManager: PackageManager): String {
+        internal fun resolveSettingsPackageName(packageManager: PackageManager): String {
             val intent = Intent(Settings.ACTION_SETTINGS)
             val resolveInfo =
                 runCatching {
@@ -245,7 +218,7 @@ class DeviceSystemSettingsRepository(
         /**
          * Discovers exported sub-settings activities from the target settings package.
          */
-        fun discoverSubSettingsActivities(
+        internal fun discoverSubSettingsActivities(
             packageManager: PackageManager,
             settingsPackage: String,
         ): List<SettingItem> {
@@ -320,7 +293,7 @@ class DeviceSystemSettingsRepository(
          * Merges static catalog entries and dynamically discovered activities,
          * filtering out unresolvable candidate intents via [intentValidator].
          */
-        fun mergeAndValidateSettings(
+        internal fun mergeAndValidateSettings(
             staticCatalog: List<SettingItem>,
             discoveredItems: List<SettingItem>,
             intentValidator: (SettingItem) -> Boolean,
@@ -356,7 +329,7 @@ class DeviceSystemSettingsRepository(
         /**
          * Generates keyword synonyms from activity label and simple name.
          */
-        fun generateKeywords(
+        internal fun generateKeywords(
             label: String,
             simpleName: String,
         ): List<String> {

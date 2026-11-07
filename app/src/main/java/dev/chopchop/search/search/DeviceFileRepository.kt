@@ -27,19 +27,19 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Concrete implementation of [FileRepository] indexing local storage and MediaStore.
+ * Local storage and MediaStore source adapter backing [SearchCatalog].
  *
  * Uses a two-tier architecture:
  * 1. Hot in-memory window (~1,100 recent files) for <1ms zero-I/O keystroke filtering.
  * 2. On-demand [searchMoreFiles] deep query across full MediaStore SQLite + user directories
  *    when the user taps "Load more / Search all files".
  */
-class DeviceFileRepository(
+internal class DeviceFileRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-) : FileRepository {
+) {
     private val _files = MutableStateFlow<List<FileItem>>(emptyList())
-    override val files: StateFlow<List<FileItem>> = _files.asStateFlow()
+    val files: StateFlow<List<FileItem>> = _files.asStateFlow()
 
     private val isDirty = AtomicBoolean(true)
     private val isRefreshing = AtomicBoolean(false)
@@ -67,10 +67,9 @@ class DeviceFileRepository(
             )
             contentObserver = observer
         }
-        refreshFiles()
     }
 
-    override fun hasFileAccess(): Boolean =
+    fun hasFileAccess(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
         } else {
@@ -82,7 +81,7 @@ class DeviceFileRepository(
 
     fun isDirty(): Boolean = isDirty.get() || (_files.value.isEmpty() && hasFileAccess()) || (hasFileAccess() != lastAccessGranted)
 
-    override fun refreshFiles() {
+    fun refreshFiles() {
         val currentAccess = hasFileAccess()
         if (!isDirty.get() && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {
             return
@@ -100,9 +99,9 @@ class DeviceFileRepository(
         }
     }
 
-    override suspend fun searchMoreFiles(
+    suspend fun searchMoreFiles(
         query: String,
-        maxResults: Int,
+        maxResults: Int = SearchEngine.MAX_DEEP_SEARCH_FILES,
     ): List<FileItem> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
@@ -361,7 +360,7 @@ class DeviceFileRepository(
         return added
     }
 
-    override fun openFile(fileItem: FileItem): Boolean =
+    fun openFile(fileItem: FileItem): Boolean =
         runCatching {
             val uri: Uri =
                 runCatching {
@@ -394,15 +393,5 @@ class DeviceFileRepository(
             runCatching { thread.quitSafely() }
             observerThread = null
         }
-    }
-
-    companion object {
-        @Volatile
-        private var instance: DeviceFileRepository? = null
-
-        fun getInstance(context: Context): DeviceFileRepository =
-            instance ?: synchronized(this) {
-                instance ?: DeviceFileRepository(context.applicationContext).also { instance = it }
-            }
     }
 }

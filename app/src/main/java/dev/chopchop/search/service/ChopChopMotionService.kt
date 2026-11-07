@@ -37,10 +37,7 @@ import dev.chopchop.search.gesture.MotionHardwareAdapter
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.gesture.SensorSubscriptionState
 import dev.chopchop.search.overlay.OverlayActivity
-import dev.chopchop.search.search.DeviceContactsRepository
-import dev.chopchop.search.search.DeviceFileRepository
-import dev.chopchop.search.search.DeviceSystemSettingsRepository
-import dev.chopchop.search.search.LauncherAppsRepository
+import dev.chopchop.search.search.AndroidSearchCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -292,20 +289,7 @@ class ChopChopMotionService :
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
                 DataStoreSettingsRepository.getInstance(applicationContext)
-                LauncherAppsRepository.getInstance(applicationContext)
-                DeviceSystemSettingsRepository.getInstance(applicationContext)
-
-                val contactsRepo = DeviceContactsRepository.getInstance(applicationContext)
-                if (contactsRepo.hasContactsPermission()) {
-                    contactsRepo.refreshContacts()
-                }
-
-                val fileRepo = DeviceFileRepository.getInstance(applicationContext)
-                if (fileRepo.hasFileAccess()) {
-                    fileRepo.refreshFiles()
-                }
-
-                OverlayActivity.markFullRefresh()
+                AndroidSearchCatalog.getInstance(applicationContext).warmUp()
                 getOrCreateOverlayPendingIntent(applicationContext)
             }.onFailure { exception ->
                 DiagnosticsLogger.error(TAG, "Failed warming repositories", exception)

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,10 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.gesture.MotionSession
-import dev.chopchop.search.search.DeviceContactsRepository
-import dev.chopchop.search.search.DeviceFileRepository
-import dev.chopchop.search.search.DeviceSystemSettingsRepository
-import dev.chopchop.search.search.LauncherAppsRepository
+import dev.chopchop.search.search.AndroidSearchCatalog
 import dev.chopchop.search.theme.ChopChopTheme
 import java.util.function.Consumer
 
@@ -55,29 +51,14 @@ class OverlayActivity : ComponentActivity() {
         DataStoreSettingsRepository.getInstance(applicationContext)
     }
 
-    private val appRepository by lazy {
-        LauncherAppsRepository.getInstance(applicationContext)
-    }
-
-    private val contactRepository by lazy {
-        DeviceContactsRepository.getInstance(applicationContext)
-    }
-
-    private val fileRepository by lazy {
-        DeviceFileRepository.getInstance(applicationContext)
-    }
-
-    private val systemSettingsRepository by lazy {
-        DeviceSystemSettingsRepository.getInstance(applicationContext)
+    private val searchCatalog by lazy {
+        AndroidSearchCatalog.getInstance(applicationContext)
     }
 
     private val viewModel: OverlayViewModel by viewModels {
         OverlayViewModel.provideFactory(
-            appRepository = appRepository,
+            searchCatalog = searchCatalog,
             settingsRepository = settingsRepository,
-            contactRepository = contactRepository,
-            fileRepository = fileRepository,
-            systemSettingsRepository = systemSettingsRepository,
         )
     }
 
@@ -233,29 +214,10 @@ class OverlayActivity : ComponentActivity() {
         }
     }
 
-    private fun refreshSourcesCheap() {
-        val now = SystemClock.elapsedRealtime()
-        val isStale = (now - lastFullRefreshMs) > REFRESH_TIMEOUT_MS
-        val contactsDirty = contactRepository.isDirty()
-        val filesDirty = fileRepository.isDirty()
-
-        if (isStale) {
-            lastFullRefreshMs = now
-            viewModel.refreshSources()
-        } else {
-            if (contactsDirty) {
-                contactRepository.refreshContacts()
-            }
-            if (filesDirty) {
-                fileRepository.refreshFiles()
-            }
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         MotionSession.default.setOverlayVisible(true)
-        refreshSourcesCheap()
+        searchCatalog.refreshIfNeeded()
     }
 
     override fun onPause() {
@@ -281,16 +243,5 @@ class OverlayActivity : ComponentActivity() {
             blurListener = null
         }
         super.onDestroy()
-    }
-
-    companion object {
-        private const val REFRESH_TIMEOUT_MS = 30_000L
-
-        @Volatile
-        var lastFullRefreshMs: Long = 0L
-
-        fun markFullRefresh(timestamp: Long = SystemClock.elapsedRealtime()) {
-            lastFullRefreshMs = timestamp
-        }
     }
 }

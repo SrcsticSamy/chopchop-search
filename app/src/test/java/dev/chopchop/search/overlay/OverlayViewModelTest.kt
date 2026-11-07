@@ -7,15 +7,13 @@ import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.search.AppItem
-import dev.chopchop.search.search.AppRepository
+import dev.chopchop.search.search.CatalogSnapshot
 import dev.chopchop.search.search.ContactItem
-import dev.chopchop.search.search.ContactRepository
 import dev.chopchop.search.search.FileItem
-import dev.chopchop.search.search.FileRepository
 import dev.chopchop.search.search.FileType
+import dev.chopchop.search.search.SearchCatalog
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SettingItem
-import dev.chopchop.search.search.SystemSettingsRepository
 import dev.chopchop.search.search.UsageStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,46 +44,81 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Fake implementation of [AppRepository] for pure JVM unit tests.
+ * Fake implementation of [SearchCatalog] for pure JVM unit tests.
  */
-class FakeAppRepository(
+class FakeSearchCatalog(
     initialApps: List<AppItem> = emptyList(),
-) : AppRepository {
-    private val _installedApps = MutableStateFlow(initialApps)
-    override val installedApps: StateFlow<List<AppItem>> = _installedApps.asStateFlow()
+    initialSettings: List<SettingItem> = emptyList(),
+    initialContacts: List<ContactItem> = emptyList(),
+    initialFiles: List<FileItem> = emptyList(),
+) : SearchCatalog {
+    private val _snapshot =
+        MutableStateFlow(
+            CatalogSnapshot(
+                apps = initialApps,
+                settings = initialSettings,
+                contacts = initialContacts,
+                files = initialFiles,
+            ),
+        )
+    override val snapshot: StateFlow<CatalogSnapshot> = _snapshot.asStateFlow()
 
     val launchedApps = mutableListOf<AppItem>()
-    var refreshCount = 0
+    val launchedSettings = mutableListOf<SettingItem>()
+    val dialedContacts = mutableListOf<ContactItem>()
+    val messagedContacts = mutableListOf<ContactItem>()
+    val openedFiles = mutableListOf<FileItem>()
+    val deepFiles = mutableListOf<FileItem>()
+    var warmUpCount = 0
+    var refreshIfNeededCount = 0
+    var forceRefreshCount = 0
 
     fun setApps(apps: List<AppItem>) {
-        _installedApps.value = apps
+        _snapshot.update { it.copy(apps = apps) }
     }
 
-    override fun launchApp(appItem: AppItem): Boolean {
-        launchedApps.add(appItem)
+    fun setSettings(items: List<SettingItem>) {
+        _snapshot.update { it.copy(settings = items) }
+    }
+
+    fun setContacts(contacts: List<ContactItem>) {
+        _snapshot.update { it.copy(contacts = contacts) }
+    }
+
+    fun setFiles(files: List<FileItem>) {
+        _snapshot.update { it.copy(files = files) }
+    }
+
+    override fun warmUp() {
+        warmUpCount++
+    }
+
+    override fun refreshIfNeeded() {
+        refreshIfNeededCount++
+    }
+
+    override fun forceRefresh() {
+        forceRefreshCount++
+    }
+
+    override suspend fun searchMoreFiles(
+        query: String,
+        maxResults: Int,
+    ): List<FileItem> =
+        if (deepFiles.isNotEmpty()) {
+            SearchEngine.filterFiles(deepFiles, query, maxResults)
+        } else {
+            super.searchMoreFiles(query, maxResults)
+        }
+
+    override fun launchApp(app: AppItem): Boolean {
+        launchedApps.add(app)
         return true
     }
 
-    override fun refreshApps() {
-        refreshCount++
-    }
-}
-
-/**
- * Fake implementation of [ContactRepository] for pure JVM unit tests.
- */
-class FakeContactRepository(
-    initialContacts: List<ContactItem> = emptyList(),
-) : ContactRepository {
-    private val _contacts = MutableStateFlow(initialContacts)
-    override val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
-
-    val dialedContacts = mutableListOf<ContactItem>()
-    val messagedContacts = mutableListOf<ContactItem>()
-    var refreshCount = 0
-
-    fun setContacts(contacts: List<ContactItem>) {
-        _contacts.value = contacts
+    override fun launchSetting(setting: SettingItem): Boolean {
+        launchedSettings.add(setting)
+        return true
     }
 
     override fun dialContact(contact: ContactItem): Boolean {
@@ -98,75 +131,9 @@ class FakeContactRepository(
         return true
     }
 
-    override fun refreshContacts() {
-        refreshCount++
-    }
-
-    override fun hasContactsPermission(): Boolean = true
-}
-
-/**
- * Fake implementation of [FileRepository] for pure JVM unit tests.
- */
-class FakeFileRepository(
-    initialFiles: List<FileItem> = emptyList(),
-) : FileRepository {
-    private val _files = MutableStateFlow(initialFiles)
-    override val files: StateFlow<List<FileItem>> = _files.asStateFlow()
-
-    val openedFiles = mutableListOf<FileItem>()
-    var refreshCount = 0
-    var deepFiles = mutableListOf<FileItem>()
-
-    fun setFiles(files: List<FileItem>) {
-        _files.value = files
-    }
-
-    override fun openFile(fileItem: FileItem): Boolean {
-        openedFiles.add(fileItem)
+    override fun openFile(file: FileItem): Boolean {
+        openedFiles.add(file)
         return true
-    }
-
-    override fun refreshFiles() {
-        refreshCount++
-    }
-
-    override fun hasFileAccess(): Boolean = true
-
-    override suspend fun searchMoreFiles(
-        query: String,
-        maxResults: Int,
-    ): List<FileItem> =
-        if (deepFiles.isNotEmpty()) {
-            SearchEngine.filterFiles(deepFiles, query, maxResults)
-        } else {
-            super.searchMoreFiles(query, maxResults)
-        }
-}
-
-/**
- * Fake implementation of [SystemSettingsRepository] for pure JVM unit tests.
- */
-class FakeSystemSettingsRepository(
-    initialSettings: List<SettingItem> = emptyList(),
-) : SystemSettingsRepository {
-    private val _settings = MutableStateFlow(initialSettings)
-    override val settings: StateFlow<List<SettingItem>> = _settings.asStateFlow()
-
-    val launchedSettings = mutableListOf<SettingItem>()
-    var refreshCount = 0
-
-    fun setSettings(items: List<SettingItem>) {
-        _settings.value = items
-    }
-
-    override fun launchSetting(item: SettingItem): Boolean {
-        launchedSettings.add(item)
-        return true
-    }
-
-    override fun refreshSettings() {
-        refreshCount++
     }
 }
 
@@ -229,10 +196,7 @@ class FakeOverlaySettingsRepository(
 @OptIn(ExperimentalCoroutinesApi::class)
 class OverlayViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
-    private lateinit var appRepository: FakeAppRepository
-    private lateinit var contactRepository: FakeContactRepository
-    private lateinit var fileRepository: FakeFileRepository
-    private lateinit var systemSettingsRepository: FakeSystemSettingsRepository
+    private lateinit var searchCatalog: FakeSearchCatalog
     private lateinit var settingsRepository: FakeOverlaySettingsRepository
     private lateinit var viewModel: OverlayViewModel
 
@@ -301,18 +265,18 @@ class OverlayViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        appRepository = FakeAppRepository(sampleApps)
-        contactRepository = FakeContactRepository(sampleContacts)
-        fileRepository = FakeFileRepository(sampleFiles)
-        systemSettingsRepository = FakeSystemSettingsRepository(sampleSettings)
+        searchCatalog =
+            FakeSearchCatalog(
+                initialApps = sampleApps,
+                initialSettings = sampleSettings,
+                initialContacts = sampleContacts,
+                initialFiles = sampleFiles,
+            )
         settingsRepository = FakeOverlaySettingsRepository()
         viewModel =
             OverlayViewModel(
-                appRepository = appRepository,
+                searchCatalog = searchCatalog,
                 settingsRepository = settingsRepository,
-                contactRepository = contactRepository,
-                fileRepository = fileRepository,
-                systemSettingsRepository = systemSettingsRepository,
                 searchDispatcher = testDispatcher,
             )
     }
@@ -479,7 +443,7 @@ class OverlayViewModelTest {
                         className = "MainActivity",
                     )
                 }
-            appRepository.setApps(twelveApps)
+            searchCatalog.setApps(twelveApps)
             advanceUntilIdle()
 
             viewModel.onAction(OverlayAction.QueryChanged("Spotlight"))
@@ -587,8 +551,8 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ContactDialClicked(contact))
             advanceUntilIdle()
 
-            assertEquals(1, contactRepository.dialedContacts.size)
-            assertEquals(contact, contactRepository.dialedContacts[0])
+            assertEquals(1, searchCatalog.dialedContacts.size)
+            assertEquals(contact, searchCatalog.dialedContacts[0])
             assertEquals(1, dismissCount)
         }
 
@@ -602,8 +566,8 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ContactMessageClicked(contact))
             advanceUntilIdle()
 
-            assertEquals(1, contactRepository.messagedContacts.size)
-            assertEquals(contact, contactRepository.messagedContacts[0])
+            assertEquals(1, searchCatalog.messagedContacts.size)
+            assertEquals(contact, searchCatalog.messagedContacts[0])
             assertEquals(1, dismissCount)
         }
 
@@ -617,8 +581,8 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.FileClicked(file))
             advanceUntilIdle()
 
-            assertEquals(1, fileRepository.openedFiles.size)
-            assertEquals(file, fileRepository.openedFiles[0])
+            assertEquals(1, searchCatalog.openedFiles.size)
+            assertEquals(file, searchCatalog.openedFiles[0])
             assertEquals(1, dismissCount)
         }
 
@@ -626,9 +590,7 @@ class OverlayViewModelTest {
     fun refreshSources_invokesAllRepositories() =
         runTest(testDispatcher) {
             viewModel.refreshSources()
-            assertEquals(1, appRepository.refreshCount)
-            assertEquals(1, contactRepository.refreshCount)
-            assertEquals(1, fileRepository.refreshCount)
+            assertEquals(1, searchCatalog.forceRefreshCount)
         }
 
     @Test
@@ -644,12 +606,12 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             // Verify app was launched
-            assertEquals(1, appRepository.launchedApps.size)
-            assertEquals("Chrome", appRepository.launchedApps[0].label)
+            assertEquals(1, searchCatalog.launchedApps.size)
+            assertEquals("Chrome", searchCatalog.launchedApps[0].label)
 
             // Verify app launch was recorded
             val settings = settingsRepository.userSettings.first()
-            assertEquals(1, settings.appUsage[appRepository.launchedApps[0].packageName]?.launchCount)
+            assertEquals(1, settings.appUsage[searchCatalog.launchedApps[0].packageName]?.launchCount)
 
             // Verify dismissal event was emitted
             assertEquals(1, dismissCount)
@@ -668,10 +630,10 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
-            assertEquals(1, appRepository.launchedApps.size)
-            assertEquals("Google Chrome", appRepository.launchedApps[0].label)
+            assertEquals(1, searchCatalog.launchedApps.size)
+            assertEquals("Google Chrome", searchCatalog.launchedApps[0].label)
             val settings = settingsRepository.userSettings.first()
-            assertEquals(1, settings.appUsage[appRepository.launchedApps[0].packageName]?.launchCount)
+            assertEquals(1, settings.appUsage[searchCatalog.launchedApps[0].packageName]?.launchCount)
             assertEquals(1, dismissCount)
         }
 
@@ -687,9 +649,9 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
-            assertEquals(0, appRepository.launchedApps.size)
-            assertEquals(1, contactRepository.dialedContacts.size)
-            assertEquals("Alice Smith", contactRepository.dialedContacts[0].displayName)
+            assertEquals(0, searchCatalog.launchedApps.size)
+            assertEquals(1, searchCatalog.dialedContacts.size)
+            assertEquals("Alice Smith", searchCatalog.dialedContacts[0].displayName)
             assertEquals(1, dismissCount)
         }
 
@@ -705,10 +667,10 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
-            assertEquals(0, appRepository.launchedApps.size)
-            assertEquals(0, contactRepository.dialedContacts.size)
-            assertEquals(1, fileRepository.openedFiles.size)
-            assertEquals("Resume.pdf", fileRepository.openedFiles[0].displayName)
+            assertEquals(0, searchCatalog.launchedApps.size)
+            assertEquals(0, searchCatalog.dialedContacts.size)
+            assertEquals(1, searchCatalog.openedFiles.size)
+            assertEquals("Resume.pdf", searchCatalog.openedFiles[0].displayName)
             assertEquals(1, dismissCount)
         }
 
@@ -722,8 +684,8 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.AppClicked(targetApp))
             advanceUntilIdle()
 
-            assertEquals(1, appRepository.launchedApps.size)
-            assertEquals(targetApp, appRepository.launchedApps[0])
+            assertEquals(1, searchCatalog.launchedApps.size)
+            assertEquals(targetApp, searchCatalog.launchedApps[0])
             assertEquals(1, dismissCount)
             val settings = settingsRepository.userSettings.first()
             assertEquals(1, settings.appUsage[targetApp.packageName]?.launchCount)
@@ -765,7 +727,7 @@ class OverlayViewModelTest {
                     parentDirectory = "Archive",
                     fileType = FileType.PDF,
                 )
-            fileRepository.deepFiles.add(deepPdf)
+            searchCatalog.deepFiles.add(deepPdf)
 
             viewModel.onAction(OverlayAction.QueryChanged("Resume"))
             advanceUntilIdle()
@@ -834,8 +796,8 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.SettingClicked(setting))
             advanceUntilIdle()
 
-            assertEquals(1, systemSettingsRepository.launchedSettings.size)
-            assertEquals(setting, systemSettingsRepository.launchedSettings[0])
+            assertEquals(1, searchCatalog.launchedSettings.size)
+            assertEquals(setting, searchCatalog.launchedSettings[0])
             assertEquals(1, dismissCount)
         }
 
@@ -870,18 +832,18 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
-            assertEquals(1, systemSettingsRepository.launchedSettings.size)
-            assertEquals("Display", systemSettingsRepository.launchedSettings[0].title)
+            assertEquals(1, searchCatalog.launchedSettings.size)
+            assertEquals("Display", searchCatalog.launchedSettings[0].title)
             assertEquals(1, dismissCount)
         }
 
     @Test
     fun onImeGoTriggered_prioritizesSettingsOverContactsAndFiles() =
         runTest(testDispatcher) {
-            contactRepository.setContacts(
+            searchCatalog.setContacts(
                 listOf(ContactItem(id = 10L, displayName = "Wifi Installer", phoneNumber = "+15559998888")),
             )
-            fileRepository.setFiles(
+            searchCatalog.setFiles(
                 listOf(
                     FileItem(
                         id = 20L,
@@ -910,10 +872,10 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             // Settings is visually above Contacts and Files, so IME Go must launch the Setting
-            assertEquals(1, systemSettingsRepository.launchedSettings.size)
-            assertEquals("Wi-Fi", systemSettingsRepository.launchedSettings[0].title)
-            assertTrue(contactRepository.dialedContacts.isEmpty())
-            assertTrue(fileRepository.openedFiles.isEmpty())
+            assertEquals(1, searchCatalog.launchedSettings.size)
+            assertEquals("Wi-Fi", searchCatalog.launchedSettings[0].title)
+            assertTrue(searchCatalog.dialedContacts.isEmpty())
+            assertTrue(searchCatalog.openedFiles.isEmpty())
             assertEquals(1, dismissCount)
         }
 
@@ -999,7 +961,7 @@ class OverlayViewModelTest {
     @Test
     fun onImeGoTriggered_launchesTopHitOfActivePage() =
         runTest(testDispatcher) {
-            contactRepository.setContacts(
+            searchCatalog.setContacts(
                 listOf(ContactItem(id = 99L, displayName = "Chrome Support", phoneNumber = "+18005550199")),
             )
             subscribeUiState()
@@ -1022,9 +984,9 @@ class OverlayViewModelTest {
             viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
-            assertEquals(1, contactRepository.dialedContacts.size)
-            assertEquals("Chrome Support", contactRepository.dialedContacts[0].displayName)
-            assertTrue(appRepository.launchedApps.isEmpty())
+            assertEquals(1, searchCatalog.dialedContacts.size)
+            assertEquals("Chrome Support", searchCatalog.dialedContacts[0].displayName)
+            assertTrue(searchCatalog.launchedApps.isEmpty())
             assertEquals(1, dismissCount)
         }
 
@@ -1062,7 +1024,7 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             // Does not trigger SETTINGS launch
-            assertTrue(systemSettingsRepository.launchedSettings.isEmpty())
+            assertTrue(searchCatalog.launchedSettings.isEmpty())
             assertEquals(0, dismissCount)
         }
 
@@ -1207,9 +1169,9 @@ class OverlayViewModelTest {
                         fileType = FileType.DOCUMENT,
                     )
                 }
-            systemSettingsRepository.setSettings(fiveSettings)
-            contactRepository.setContacts(fiveContacts)
-            fileRepository.setFiles(fiveFiles)
+            searchCatalog.setSettings(fiveSettings)
+            searchCatalog.setContacts(fiveContacts)
+            searchCatalog.setFiles(fiveFiles)
 
             subscribeUiState()
             advanceUntilIdle()
@@ -1338,7 +1300,7 @@ class OverlayViewModelTest {
     @Test
     fun smartAutoJump_staysOnNonDefaultCategoryWhileItStillHasMatches_andJumpsBackWhenEmptyOrAppMatches() =
         runTest(testDispatcher) {
-            contactRepository.setContacts(
+            searchCatalog.setContacts(
                 listOf(
                     ContactItem(
                         id = 1L,
@@ -1347,7 +1309,7 @@ class OverlayViewModelTest {
                     ),
                 ),
             )
-            fileRepository.setFiles(
+            searchCatalog.setFiles(
                 listOf(
                     FileItem(
                         id = 1L,

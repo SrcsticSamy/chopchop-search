@@ -7,16 +7,14 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.search.AppItem
-import dev.chopchop.search.search.AppRepository
+import dev.chopchop.search.search.CatalogSnapshot
 import dev.chopchop.search.search.ContactItem
-import dev.chopchop.search.search.ContactRepository
 import dev.chopchop.search.search.FileItem
-import dev.chopchop.search.search.FileRepository
+import dev.chopchop.search.search.SearchCatalog
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SearchQueryRequest
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.search.SettingItem
-import dev.chopchop.search.search.SystemSettingsRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,45 +71,6 @@ sealed interface OverlayAction {
     ) : OverlayAction
 
     data object DismissRequested : OverlayAction
-}
-
-/**
- * Empty/no-op default implementation of [ContactRepository].
- */
-internal object EmptyContactRepository : ContactRepository {
-    override val contacts: StateFlow<List<ContactItem>> = MutableStateFlow(emptyList())
-
-    override fun dialContact(contact: ContactItem): Boolean = false
-
-    override fun messageContact(contact: ContactItem): Boolean = false
-
-    override fun refreshContacts() {}
-
-    override fun hasContactsPermission(): Boolean = false
-}
-
-/**
- * Empty/no-op default implementation of [FileRepository].
- */
-internal object EmptyFileRepository : FileRepository {
-    override val files: StateFlow<List<FileItem>> = MutableStateFlow(emptyList())
-
-    override fun openFile(fileItem: FileItem): Boolean = false
-
-    override fun refreshFiles() {}
-
-    override fun hasFileAccess(): Boolean = false
-}
-
-/**
- * Empty/no-op default implementation of [SystemSettingsRepository].
- */
-internal object EmptySystemSettingsRepository : SystemSettingsRepository {
-    override val settings: StateFlow<List<SettingItem>> = MutableStateFlow(emptyList())
-
-    override fun launchSetting(item: SettingItem): Boolean = false
-
-    override fun refreshSettings() {}
 }
 
 private val DEFAULT_FALLBACK_CATEGORIES = listOf(SearchCategory.APPS)
@@ -217,10 +176,7 @@ private data class CategorySelectionState(
 
 private data class SearchInputs(
     val query: String,
-    val apps: List<AppItem>,
-    val contacts: List<ContactItem>,
-    val files: List<FileItem>,
-    val settingsList: List<SettingItem>,
+    val catalog: CatalogSnapshot,
     val settings: UserSettings,
     val deepState: DeepFileSearchState,
     val selectionState: CategorySelectionState,
@@ -231,11 +187,8 @@ private data class SearchInputs(
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OverlayViewModel(
-    private val appRepository: AppRepository,
+    private val searchCatalog: SearchCatalog,
     private val settingsRepository: SettingsRepository,
-    private val contactRepository: ContactRepository = EmptyContactRepository,
-    private val fileRepository: FileRepository = EmptyFileRepository,
-    private val systemSettingsRepository: SystemSettingsRepository = EmptySystemSettingsRepository,
     private val searchEngine: SearchEngine = SearchEngine(),
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val autoJumpDelayMs: Long = DEFAULT_AUTO_JUMP_DELAY_MS,
@@ -261,25 +214,15 @@ class OverlayViewModel(
      */
     val uiState: StateFlow<OverlayUiState> =
         combine(
-            combine(
-                queryFlow,
-                appRepository.installedApps,
-                contactRepository.contacts,
-            ) { q, a, c -> Triple(q, a, c) },
-            combine(
-                fileRepository.files,
-                systemSettingsRepository.settings,
-                settingsRepository.userSettings,
-            ) { f, st, s -> Triple(f, st, s) },
+            queryFlow,
+            searchCatalog.snapshot,
+            settingsRepository.userSettings,
             deepFileSearchFlow,
             categorySelectionFlow,
-        ) { (query, apps, contacts), (files, settingsList, settings), deepState, selectionState ->
+        ) { query, catalog, settings, deepState, selectionState ->
             SearchInputs(
                 query = query,
-                apps = apps,
-                contacts = contacts,
-                files = files,
-                settingsList = settingsList,
+                catalog = catalog,
                 settings = settings,
                 deepState = deepState,
                 selectionState = selectionState,
@@ -311,10 +254,10 @@ class OverlayViewModel(
             searchEngine.search(
                 SearchQueryRequest(
                     query = inputs.query,
-                    apps = inputs.apps,
-                    contacts = inputs.contacts,
-                    files = inputs.files,
-                    settings = inputs.settingsList,
+                    apps = inputs.catalog.apps,
+                    contacts = inputs.catalog.contacts,
+                    files = inputs.catalog.files,
+                    settings = inputs.catalog.settings,
                     deepFiles = if (hasDeepMatch) inputs.deepState.results else null,
                     enabledCategories = inputs.settings.enabledCategories,
                     appUsage = inputs.settings.appUsage,
@@ -492,7 +435,7 @@ class OverlayViewModel(
         if (trimmed.isEmpty()) return
         deepFileSearchFlow.value = DeepFileSearchState(query = trimmed, results = null, isSearching = true)
         viewModelScope.launch(searchDispatcher) {
-            val deepResults = fileRepository.searchMoreFiles(trimmed, SearchEngine.MAX_DEEP_SEARCH_FILES)
+            val deepResults = searchCatalog.searchMoreFiles(trimmed, SearchEngine.MAX_DEEP_SEARCH_FILES)
             if (queryFlow.value.trim() == trimmed) {
                 deepFileSearchFlow.value =
                     DeepFileSearchState(
@@ -508,27 +451,27 @@ class OverlayViewModel(
         viewModelScope.launch(searchDispatcher) {
             settingsRepository.recordAppLaunch(appItem.packageName)
         }
-        appRepository.launchApp(appItem)
+        searchCatalog.launchApp(appItem)
         _dismissEvent.tryEmit(Unit)
     }
 
     private fun handleContactDialClicked(contact: ContactItem) {
-        contactRepository.dialContact(contact)
+        searchCatalog.dialContact(contact)
         _dismissEvent.tryEmit(Unit)
     }
 
     private fun handleContactMessageClicked(contact: ContactItem) {
-        contactRepository.messageContact(contact)
+        searchCatalog.messageContact(contact)
         _dismissEvent.tryEmit(Unit)
     }
 
     private fun handleFileClicked(fileItem: FileItem) {
-        fileRepository.openFile(fileItem)
+        searchCatalog.openFile(fileItem)
         _dismissEvent.tryEmit(Unit)
     }
 
     private fun handleSettingClicked(settingItem: SettingItem) {
-        systemSettingsRepository.launchSetting(settingItem)
+        searchCatalog.launchSetting(settingItem)
         _dismissEvent.tryEmit(Unit)
     }
 
@@ -542,7 +485,7 @@ class OverlayViewModel(
                     viewModelScope.launch(searchDispatcher) {
                         settingsRepository.recordAppLaunch(app.packageName)
                     }
-                    if (appRepository.launchApp(app)) {
+                    if (searchCatalog.launchApp(app)) {
                         _dismissEvent.tryEmit(Unit)
                     }
                 }
@@ -550,7 +493,7 @@ class OverlayViewModel(
             SearchCategory.SETTINGS -> {
                 val setting = currentState.topSetting
                 if (setting != null) {
-                    if (systemSettingsRepository.launchSetting(setting)) {
+                    if (searchCatalog.launchSetting(setting)) {
                         _dismissEvent.tryEmit(Unit)
                     }
                 }
@@ -558,7 +501,7 @@ class OverlayViewModel(
             SearchCategory.CONTACTS -> {
                 val contact = currentState.topContact
                 if (contact != null) {
-                    if (contactRepository.dialContact(contact)) {
+                    if (searchCatalog.dialContact(contact)) {
                         _dismissEvent.tryEmit(Unit)
                     }
                 }
@@ -566,7 +509,7 @@ class OverlayViewModel(
             SearchCategory.FILES -> {
                 val file = currentState.topFile
                 if (file != null) {
-                    if (fileRepository.openFile(file)) {
+                    if (searchCatalog.openFile(file)) {
                         _dismissEvent.tryEmit(Unit)
                     }
                 }
@@ -578,21 +521,15 @@ class OverlayViewModel(
      * Forces an asynchronous refresh across all data sources.
      */
     fun refreshSources() {
-        appRepository.refreshApps()
-        contactRepository.refreshContacts()
-        fileRepository.refreshFiles()
-        systemSettingsRepository.refreshSettings()
+        searchCatalog.forceRefresh()
     }
 
     companion object {
         const val DEFAULT_AUTO_JUMP_DELAY_MS = 150L
 
         fun provideFactory(
-            appRepository: AppRepository,
+            searchCatalog: SearchCatalog,
             settingsRepository: SettingsRepository,
-            contactRepository: ContactRepository = EmptyContactRepository,
-            fileRepository: FileRepository = EmptyFileRepository,
-            systemSettingsRepository: SystemSettingsRepository = EmptySystemSettingsRepository,
             searchEngine: SearchEngine = SearchEngine(),
             searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
             autoJumpDelayMs: Long = DEFAULT_AUTO_JUMP_DELAY_MS,
@@ -601,11 +538,8 @@ class OverlayViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
                     OverlayViewModel(
-                        appRepository = appRepository,
+                        searchCatalog = searchCatalog,
                         settingsRepository = settingsRepository,
-                        contactRepository = contactRepository,
-                        fileRepository = fileRepository,
-                        systemSettingsRepository = systemSettingsRepository,
                         searchEngine = searchEngine,
                         searchDispatcher = searchDispatcher,
                         autoJumpDelayMs = autoJumpDelayMs,
