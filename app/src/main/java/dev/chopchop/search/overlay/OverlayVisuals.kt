@@ -2,7 +2,11 @@ package dev.chopchop.search.overlay
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +31,7 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +40,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chopchop.search.search.SettingItem
 
 internal val NothingSignalRed = Color(0xFFD71921)
@@ -128,5 +138,40 @@ internal fun resolveSettingIcon(setting: SettingItem): ImageVector {
         lower.contains("notification") -> Icons.Default.Notifications
         lower.contains("airplane") -> Icons.Default.AirplanemodeActive
         else -> Icons.Default.Settings
+    }
+}
+
+@Composable
+internal fun EmptyCategoryState(
+    message: String,
+    modifier: Modifier = Modifier,
+    emptyTag: String = "empty_state_text",
+    content: (@Composable () -> Unit)? = null,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        DotMatrixGlyph(
+            modifier = Modifier.size(24.dp),
+            accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+        )
+        Text(
+            text = message,
+            style =
+                TextStyle(
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                ),
+            modifier = Modifier.testTag(emptyTag),
+        )
+        content?.invoke()
     }
 }

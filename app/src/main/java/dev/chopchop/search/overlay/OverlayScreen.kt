@@ -5,14 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,23 +21,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,23 +38,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
@@ -94,11 +72,8 @@ fun OverlayScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val categories = uiState.enabledCategories
-    val pagerState =
-        rememberPagerState(
-            initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0)),
-            pageCount = { categories.size },
-        )
+    val initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
+    val pagerState = rememberPagerState(initialPage = initialPage) { categories.size }
 
     var userDragInitiatedScroll by remember { mutableStateOf(false) }
     var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
@@ -115,9 +90,7 @@ fun OverlayScreen(
 
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
     LaunchedEffect(uiState.query) {
-        if (uiState.query.isEmpty() && localQuery.isNotEmpty()) {
-            localQuery = ""
-        }
+        if (uiState.query.isEmpty() && localQuery.isNotEmpty()) localQuery = ""
     }
 
     LaunchedEffect(Unit) {
@@ -133,9 +106,7 @@ fun OverlayScreen(
                     dragStartPage = pagerState.settledPage
                 }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    if (!pagerState.isScrollInProgress && pagerState.settledPage == dragStartPage) {
-                        userDragInitiatedScroll = false
-                    }
+                    if (!pagerState.isScrollInProgress && pagerState.settledPage == dragStartPage) userDragInitiatedScroll = false
                 }
             }
         }
@@ -146,10 +117,7 @@ fun OverlayScreen(
         if (!pagerState.isScrollInProgress && userDragInitiatedScroll) {
             userDragInitiatedScroll = false
             if (pagerState.settledPage != dragStartPage) {
-                val settledCategory = categories.getOrNull(pagerState.settledPage)
-                if (settledCategory != null) {
-                    onAction(OverlayAction.CategorySelected(settledCategory))
-                }
+                categories.getOrNull(pagerState.settledPage)?.let { onAction(OverlayAction.CategorySelected(it)) }
             }
         }
     }
@@ -168,14 +136,12 @@ fun OverlayScreen(
         animationSpec = tween(durationMillis = 100),
         label = "dismissAlpha",
     )
-
     LaunchedEffect(isDismissing) {
         if (isDismissing) {
             delay(100)
             onAction(OverlayAction.DismissRequested)
         }
     }
-
     val triggerDismiss: () -> Unit =
         remember(keyboardController) {
             {
@@ -185,10 +151,7 @@ fun OverlayScreen(
                 }
             }
         }
-
-    BackHandler(enabled = !isDismissing) {
-        triggerDismiss()
-    }
+    BackHandler(enabled = !isDismissing) { triggerDismiss() }
 
     Box(
         modifier =
@@ -196,164 +159,54 @@ fun OverlayScreen(
                 .fillMaxSize()
                 .graphicsLayer { alpha = dismissAlpha }
                 .testTag("overlay_scrim")
-                .clickable(
-                    interactionSource = scrimInteractionSource,
-                    indication = null,
-                    onClick = triggerDismiss,
-                ),
+                .clickable(interactionSource = scrimInteractionSource, indication = null, onClick = triggerDismiss),
     ) {
         Surface(
             modifier =
                 Modifier
                     .testTag("overlay_card")
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                        ),
-                    ).padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
                     .imePadding()
                     .heightIn(max = 500.dp)
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .align(Alignment.TopCenter)
-                    .clickable(
-                        interactionSource = cardInteractionSource,
-                        indication = null,
-                        onClick = { /* Consume click to prevent scrim dismissal */ },
-                    ),
+                    .clickable(interactionSource = cardInteractionSource, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(cardPadding),
+                modifier = Modifier.fillMaxSize().padding(cardPadding),
                 verticalArrangement = Arrangement.spacedBy(cardSpacing),
             ) {
                 // Integrated Pill Search Bar
-                Surface(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = searchBarMinHeight),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        // Signature Nothing Red Focal Indicator
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(10.dp)
-                                    .background(NothingSignalRed, CircleShape),
-                        )
-
-                        // Input Field with Placeholder
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (localQuery.isEmpty()) {
-                                Text(
-                                    text = "Search apps, settings, contacts, files...",
-                                    style =
-                                        TextStyle(
-                                            fontSize = 17.sp,
-                                            fontFamily = FontFamily.SansSerif,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = localQuery,
-                                onValueChange = { newText ->
-                                    localQuery = newText
-                                    onAction(OverlayAction.QueryChanged(newText))
-                                },
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .testTag("search_input")
-                                        .focusRequester(focusRequester),
-                                textStyle =
-                                    TextStyle(
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        fontFamily = FontFamily.SansSerif,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                cursorBrush = SolidColor(NothingSignalRed),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions =
-                                    KeyboardActions(
-                                        onGo = {
-                                            val visibleCategory =
-                                                categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
-                                            onAction(OverlayAction.ImeGo(visibleCategory))
-                                        },
-                                    ),
-                            )
-                        }
-
-                        // Circular Pill Clear Button
-                        if (localQuery.isNotEmpty()) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .testTag("clear_query_button")
-                                        .minimumInteractiveComponentSize()
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            role = Role.Button,
-                                            onClick = {
-                                                localQuery = ""
-                                                onAction(OverlayAction.ClearQuery)
-                                            },
-                                        ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Clear search",
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                OverlaySearchBar(
+                    query = localQuery,
+                    onQueryChange = { newText ->
+                        localQuery = newText
+                        onAction(OverlayAction.QueryChanged(newText))
+                    },
+                    onClearQuery = {
+                        localQuery = ""
+                        onAction(OverlayAction.QueryChanged(""))
+                    },
+                    onGo = {
+                        val visibleCategory =
+                            categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
+                        onAction(OverlayAction.ImeGo(visibleCategory))
+                    },
+                    focusRequester = focusRequester,
+                    minHeight = searchBarMinHeight,
+                )
 
                 // Center: Paged Category Content via HorizontalPager
                 HorizontalPager(
                     state = pagerState,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalAlignment = Alignment.Top,
                     beyondViewportPageCount = 0,
                     key = { categories.getOrNull(it) ?: it },
@@ -420,9 +273,7 @@ fun OverlayScreen(
                     isQueryEmpty = localQuery.isBlank(),
                     isScrollInProgress = { pagerState.isScrollInProgress },
                     onCategorySelected = { index ->
-                        coroutineScope.launch {
-                            pagerState.animateScrollToPage(index)
-                        }
+                        coroutineScope.launch { pagerState.animateScrollToPage(index) }
                         categories.getOrNull(index)?.let { onAction(OverlayAction.CategorySelected(it)) }
                     },
                 )
@@ -436,52 +287,23 @@ fun OverlayScreen(
 private fun OverlayScreenZeroStatePreviewLight() {
     val sampleApps =
         listOf(
-            AppItem(label = "Camera", packageName = "com.android.camera", className = "CameraActivity"),
-            AppItem(label = "Chrome", packageName = "com.android.chrome", className = "Main"),
-            AppItem(label = "Maps", packageName = "com.google.android.apps.maps", className = "MapsActivity"),
-            AppItem(label = "Spotify", packageName = "com.spotify.music", className = "MainActivity"),
+            AppItem("Camera", "com.android.camera", "CameraActivity"),
+            AppItem("Chrome", "com.android.chrome", "Main"),
+            AppItem("Maps", "com.google.android.apps.maps", "MapsActivity"),
+            AppItem("Spotify", "com.spotify.music", "MainActivity"),
         )
     ChopChopTheme {
-        OverlayScreen(
-            uiState =
-                OverlayUiState(
-                    snapshot =
-                        SearchSnapshot(
-                            query = "",
-                            isZeroState = true,
-                            zeroStateApps = sampleApps,
-                        ),
-                ),
-        )
+        OverlayScreen(uiState = OverlayUiState(snapshot = SearchSnapshot(query = "", isZeroState = true, zeroStateApps = sampleApps)))
     }
 }
 
-@Preview(
-    name = "Expanded State Dark",
-    showBackground = true,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-)
+@Preview(name = "Expanded State Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun OverlayScreenExpandedPreviewDark() {
-    val sampleTopHit =
-        AppItem(label = "Chrome", packageName = "com.android.chrome", className = "Main")
-    val sampleApps =
-        listOf(
-            sampleTopHit,
-            AppItem(label = "Chromium", packageName = "org.chromium.chrome", className = "Main"),
-        )
+    val sampleTopHit = AppItem("Chrome", "com.android.chrome", "Main")
+    val sampleApps = listOf(sampleTopHit, AppItem("Chromium", "org.chromium.chrome", "Main"))
+    val snapshot = SearchSnapshot(query = "chr", isZeroState = false, appResults = sampleApps, topAppHit = sampleTopHit)
     ChopChopTheme {
-        OverlayScreen(
-            uiState =
-                OverlayUiState(
-                    snapshot =
-                        SearchSnapshot(
-                            query = "chr",
-                            isZeroState = false,
-                            appResults = sampleApps,
-                            topAppHit = sampleTopHit,
-                        ),
-                ),
-        )
+        OverlayScreen(uiState = OverlayUiState(snapshot = snapshot))
     }
 }
