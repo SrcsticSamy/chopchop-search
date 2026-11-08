@@ -101,6 +101,8 @@ data class OverlayUiState(
         get() = snapshot.query
     val zeroStateApps: List<AppItem>
         get() = snapshot.zeroStateApps
+    val recentSwitcherApps: List<AppItem>
+        get() = snapshot.recentSwitcherApps
     val zeroStateSettings: List<SettingItem>
         get() = snapshot.zeroStateSettings
     val zeroStateContacts: List<ContactItem>
@@ -267,6 +269,7 @@ class OverlayViewModel(
                 SearchQueryRequest(
                     query = inputs.query,
                     apps = inputs.catalog.apps,
+                    recentPackages = inputs.catalog.recentPackages,
                     contacts = inputs.catalog.contacts,
                     files = inputs.catalog.files,
                     settings = inputs.catalog.settings,

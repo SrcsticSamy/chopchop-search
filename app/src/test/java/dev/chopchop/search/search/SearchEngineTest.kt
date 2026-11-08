@@ -1102,4 +1102,126 @@ class SearchEngineTest {
                 )
             assertNotSame(s1.settingResults, s3.settingResults)
         }
+
+    @Test
+    fun zeroState_recentSwitcherApps_usesRecentPackagesWhenProvided_maintainsOrderCapsAtEight_andAllowsOverlapWithZeroStateApps() =
+        runTest {
+            val engine = SearchEngine()
+            val apps =
+                (1..12).map { i ->
+                    AppItem(
+                        label = "App $i",
+                        packageName = "pkg.$i",
+                        className = "Activity$i",
+                    )
+                }
+            val appUsage =
+                mapOf(
+                    "pkg.1" to UsageStats(launchCount = 100, lastLaunchedAtMillis = 10_000L),
+                    "pkg.2" to UsageStats(launchCount = 90, lastLaunchedAtMillis = 9_000L),
+                    "pkg.3" to UsageStats(launchCount = 80, lastLaunchedAtMillis = 8_000L),
+                    "pkg.4" to UsageStats(launchCount = 70, lastLaunchedAtMillis = 7_000L),
+                )
+            val recentPackages =
+                listOf("pkg.10", "pkg.1", "pkg.9", "pkg.2", "pkg.8", "pkg.7", "pkg.6", "pkg.5", "pkg.4", "pkg.3")
+
+            val request =
+                SearchQueryRequest(
+                    query = "",
+                    apps = apps,
+                    appUsage = appUsage,
+                    recentPackages = recentPackages,
+                )
+
+            val snapshot = engine.search(request)
+
+            assertTrue(snapshot.isZeroState)
+            assertEquals(listOf("pkg.1", "pkg.2", "pkg.3", "pkg.4"), snapshot.zeroStateApps.map { it.packageName })
+            assertEquals(
+                listOf("pkg.10", "pkg.1", "pkg.9", "pkg.2", "pkg.8", "pkg.7", "pkg.6", "pkg.5"),
+                snapshot.recentSwitcherApps.map { it.packageName },
+            )
+            assertEquals(SearchEngine.MAX_RECENT_SWITCHER_APPS, snapshot.recentSwitcherApps.size)
+        }
+
+    @Test
+    fun zeroState_recentSwitcherApps_fallsBackToAppUsageWhenRecentPackagesEmpty_sortedByLastLaunchedDescending() =
+        runTest {
+            val engine = SearchEngine()
+            val apps =
+                (1..10).map { i ->
+                    AppItem(
+                        label = "App $i",
+                        packageName = "pkg.$i",
+                        className = "Activity$i",
+                    )
+                }
+            val appUsage =
+                mapOf(
+                    "pkg.1" to UsageStats(launchCount = 100, lastLaunchedAtMillis = 1_000L),
+                    "pkg.2" to UsageStats(launchCount = 1, lastLaunchedAtMillis = 9_000L),
+                    "pkg.3" to UsageStats(launchCount = 2, lastLaunchedAtMillis = 5_000L),
+                    "pkg.4" to UsageStats(launchCount = 5, lastLaunchedAtMillis = 8_000L),
+                    "pkg.5" to UsageStats(launchCount = 10, lastLaunchedAtMillis = 2_000L),
+                    "pkg.6" to UsageStats(launchCount = 3, lastLaunchedAtMillis = 7_000L),
+                    "pkg.7" to UsageStats(launchCount = 4, lastLaunchedAtMillis = 6_000L),
+                    "pkg.8" to UsageStats(launchCount = 8, lastLaunchedAtMillis = 4_000L),
+                    "pkg.9" to UsageStats(launchCount = 9, lastLaunchedAtMillis = 3_000L),
+                    "pkg.10" to UsageStats(launchCount = 50, lastLaunchedAtMillis = 0L),
+                )
+
+            val request =
+                SearchQueryRequest(
+                    query = "",
+                    apps = apps,
+                    appUsage = appUsage,
+                    recentPackages = emptyList(),
+                )
+
+            val snapshot = engine.search(request)
+
+            assertTrue(snapshot.isZeroState)
+            assertEquals(
+                listOf("pkg.2", "pkg.4", "pkg.6", "pkg.7", "pkg.3", "pkg.8", "pkg.9", "pkg.5"),
+                snapshot.recentSwitcherApps.map { it.packageName },
+            )
+            assertEquals(SearchEngine.MAX_RECENT_SWITCHER_APPS, snapshot.recentSwitcherApps.size)
+        }
+
+    @Test
+    fun zeroState_recentSwitcherApps_emptyWhenAppsCategoryDisabled() =
+        runTest {
+            val engine = SearchEngine()
+            val apps =
+                listOf(
+                    AppItem(label = "App 1", packageName = "pkg.1", className = "Activity1"),
+                    AppItem(label = "App 2", packageName = "pkg.2", className = "Activity2"),
+                )
+            val appUsage =
+                mapOf(
+                    "pkg.1" to UsageStats(launchCount = 10, lastLaunchedAtMillis = 5_000L),
+                )
+
+            val requestWithRecentPackages =
+                SearchQueryRequest(
+                    query = "",
+                    apps = apps,
+                    appUsage = appUsage,
+                    recentPackages = listOf("pkg.1"),
+                    enabledCategories = setOf(SearchCategory.SETTINGS),
+                )
+            val snapshot1 = engine.search(requestWithRecentPackages)
+            assertTrue(snapshot1.recentSwitcherApps.isEmpty())
+
+            val requestWithFallback =
+                SearchQueryRequest(
+                    query = "",
+                    apps = apps,
+                    appUsage = appUsage,
+                    recentPackages = emptyList(),
+                    enabledCategories = setOf(SearchCategory.SETTINGS),
+                )
+            val snapshot2 = engine.search(requestWithFallback)
+            assertTrue(snapshot2.recentSwitcherApps.isEmpty())
+        }
 }

@@ -330,4 +330,20 @@ class SettingsViewModelTest {
                 effects,
             )
         }
+
+    @Test
+    fun requestUsageAccessPermission_emitsRequestUsageAccessPermissionEffect() =
+        runTest {
+            val effects = mutableListOf<ControlCenterEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { effects.add(it) }
+            }
+
+            viewModel.onAction(SettingsAction.RequestUsageAccessPermission)
+
+            assertEquals(
+                listOf(ControlCenterEffect.RequestUsageAccessPermission),
+                effects,
+            )
+        }
 }

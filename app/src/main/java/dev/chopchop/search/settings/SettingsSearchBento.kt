@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -35,6 +36,8 @@ internal fun SearchIndexBentoRow(
     enabledCategories: Set<SearchCategory>,
     onCategoryToggled: (SearchCategory, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    hasUsageAccessPermission: Boolean = false,
+    onRequestUsageAccess: () -> Unit = {},
 ) {
     Column(
         modifier = modifier.fillMaxWidth().testTag("search_index_bento"),
@@ -135,6 +138,61 @@ internal fun SearchIndexBentoRow(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        if (enabledCategories.contains(SearchCategory.APPS)) {
+            Surface(
+                onClick = onRequestUsageAccess,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("app_switcher_usage_access_card"),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (hasUsageAccessPermission) {
+                                        NothingRed
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                ),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "App Switcher (Recent Apps)",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text =
+                                if (hasUsageAccessPermission) {
+                                    "Usage access active • Showing open apps"
+                                } else {
+                                    "Tap to grant optional Usage Access for open apps"
+                                },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

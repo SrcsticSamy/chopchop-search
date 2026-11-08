@@ -6,17 +6,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.io.Closeable
 
+private val EMPTY_RECENT_PACKAGES: StateFlow<List<String>> = MutableStateFlow(emptyList())
+
 data class CatalogSnapshot(
     val apps: List<AppItem> = emptyList(),
     val settings: List<SettingItem> = emptyList(),
     val contacts: List<ContactItem> = emptyList(),
     val files: List<FileItem> = emptyList(),
+    val recentPackages: List<String> = emptyList(),
 )
 
 interface SearchCatalog : Closeable {
@@ -55,12 +59,16 @@ internal interface SearchCatalogBackend : Closeable {
     val settings: StateFlow<List<SettingItem>>
     val contacts: StateFlow<List<ContactItem>>
     val files: StateFlow<List<FileItem>>
+    val recentPackages: StateFlow<List<String>>
+        get() = EMPTY_RECENT_PACKAGES
 
     fun isContactsDirty(): Boolean
 
     fun isFilesDirty(): Boolean
 
     fun refreshApps()
+
+    fun refreshRecentApps() {}
 
     fun refreshSettings()
 
@@ -102,12 +110,14 @@ internal class DefaultSearchCatalog(
             backend.settings,
             backend.contacts,
             backend.files,
-        ) { apps, settings, contacts, files ->
+            backend.recentPackages,
+        ) { apps, settings, contacts, files, recentPackages ->
             CatalogSnapshot(
                 apps = apps,
                 settings = settings,
                 contacts = contacts,
                 files = files,
+                recentPackages = recentPackages,
             )
         }.stateIn(
             scope = coroutineScope,
@@ -118,6 +128,7 @@ internal class DefaultSearchCatalog(
                     settings = backend.settings.value,
                     contacts = backend.contacts.value,
                     files = backend.files.value,
+                    recentPackages = backend.recentPackages.value,
                 ),
         )
 
@@ -153,6 +164,7 @@ internal class DefaultSearchCatalog(
         if (shouldRefreshAll) {
             refreshAllSources()
         } else {
+            backend.refreshRecentApps()
             if (backend.isContactsDirty()) {
                 backend.refreshContacts()
             }
@@ -172,6 +184,7 @@ internal class DefaultSearchCatalog(
 
     private fun refreshAllSources() {
         backend.refreshApps()
+        backend.refreshRecentApps()
         backend.refreshSettings()
         backend.refreshContacts()
         backend.refreshFiles()
@@ -245,12 +258,15 @@ class AndroidSearchCatalog private constructor(
                     override val settings: StateFlow<List<SettingItem>> = settingsRepo.settings
                     override val contacts: StateFlow<List<ContactItem>> = contactsRepo.contacts
                     override val files: StateFlow<List<FileItem>> = filesRepo.files
+                    override val recentPackages: StateFlow<List<String>> = appsRepo.recentPackageNames
 
                     override fun isContactsDirty(): Boolean = contactsRepo.isDirty()
 
                     override fun isFilesDirty(): Boolean = filesRepo.isDirty()
 
                     override fun refreshApps() = appsRepo.refreshApps()
+
+                    override fun refreshRecentApps() = appsRepo.refreshRecentApps()
 
                     override fun refreshSettings() = settingsRepo.refreshSettings()
 

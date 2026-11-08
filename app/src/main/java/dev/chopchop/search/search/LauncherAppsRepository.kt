@@ -1,10 +1,15 @@
 package dev.chopchop.search.search
 
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -41,6 +46,9 @@ internal class LauncherAppsRepository(
 
     private val _installedApps = MutableStateFlow<List<AppItem>>(emptyList())
     val installedApps: StateFlow<List<AppItem>> = _installedApps.asStateFlow()
+
+    private val _recentPackageNames = MutableStateFlow<List<String>>(emptyList())
+    val recentPackageNames: StateFlow<List<String>> = _recentPackageNames.asStateFlow()
 
     private var refreshJob: Job? = null
     private val refreshLock = Any()
@@ -97,6 +105,14 @@ internal class LauncherAppsRepository(
         triggerRefresh(delayMs = 0L)
     }
 
+    fun refreshRecentApps() {
+        coroutineScope.launch(Dispatchers.IO) {
+            val recents = queryRecentPackages()
+            coroutineContext.ensureActive()
+            _recentPackageNames.value = recents
+        }
+    }
+
     private fun debouncedRefreshApps(delayMs: Long = 300L) {
         triggerRefresh(delayMs = delayMs)
     }
@@ -110,8 +126,10 @@ internal class LauncherAppsRepository(
                         delay(delayMs)
                     }
                     val apps = queryInstalledApps()
+                    val recents = queryRecentPackages()
                     coroutineContext.ensureActive()
                     _installedApps.value = apps
+                    _recentPackageNames.value = recents
                 }
         }
     }
@@ -170,6 +188,84 @@ internal class LauncherAppsRepository(
             DiagnosticsLogger.error(TAG, "Failed querying installed apps", e)
             emptyList()
         }
+
+    private fun queryRecentPackages(): List<String> {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return emptyList()
+        val mode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName,
+                )
+            }
+        if (mode != AppOpsManager.MODE_ALLOWED) return emptyList()
+
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val homePackage =
+            runCatching {
+                context.packageManager
+                    .resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                    ?.activityInfo
+                    ?.packageName
+            }.getOrNull()
+
+        val usageStatsManager =
+            context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val lastResumedMap = LinkedHashMap<String, Long>()
+
+        runCatching {
+            val events = usageStatsManager.queryEvents(now - 24 * 3600_000L, now)
+            val event = UsageEvents.Event()
+            while (events != null && events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                    val pkg = event.packageName
+                    if (pkg != null) {
+                        lastResumedMap[pkg] = maxOf(lastResumedMap[pkg] ?: 0L, event.timeStamp)
+                    }
+                }
+            }
+        }
+
+        if (lastResumedMap.size < 8) {
+            runCatching {
+                val stats =
+                    usageStatsManager.queryUsageStats(
+                        UsageStatsManager.INTERVAL_DAILY,
+                        now - 7 * 24 * 3600_000L,
+                        now,
+                    )
+                if (stats != null) {
+                    for (stat in stats) {
+                        if (stat.lastTimeUsed > 0L) {
+                            val pkg = stat.packageName
+                            if (pkg != null) {
+                                lastResumedMap[pkg] = maxOf(lastResumedMap[pkg] ?: 0L, stat.lastTimeUsed)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return lastResumedMap.entries
+            .filter { (pkg, _) ->
+                pkg != context.packageName &&
+                    pkg != homePackage &&
+                    pkg != "com.android.systemui"
+            }.sortedByDescending { it.value }
+            .take(16)
+            .map { it.key }
+    }
 
     /**
      * Unregisters the [LauncherApps.Callback] to prevent memory leaks.

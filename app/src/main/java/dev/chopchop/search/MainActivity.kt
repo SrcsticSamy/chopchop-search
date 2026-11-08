@@ -224,6 +224,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            ControlCenterEffect.RequestUsageAccessPermission -> {
+                runCatching {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                }.onFailure {
+                    runCatching {
+                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    }.onFailure { e ->
+                        DiagnosticsLogger.warn("MainActivity", "Failed to open usage access settings: ${e.message}")
+                    }
+                }
+            }
         }
     }
 

@@ -111,6 +111,8 @@ fun SettingsScreen(
                         onCategoryToggled = { category, enabled ->
                             onAction(SettingsAction.ToggleCategory(category, enabled))
                         },
+                        hasUsageAccessPermission = uiState.permissionStatus.hasUsageAccessPermission,
+                        onRequestUsageAccess = { onAction(SettingsAction.RequestUsageAccessPermission) },
                     )
                 }
 

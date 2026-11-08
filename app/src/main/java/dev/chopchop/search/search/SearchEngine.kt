@@ -17,6 +17,7 @@ data class SearchQueryRequest(
     val appUsage: Map<String, UsageStats> = emptyMap(),
     val settingUsage: Map<String, UsageStats> = emptyMap(),
     val contactUsage: Map<Long, UsageStats> = emptyMap(),
+    val recentPackages: List<String> = emptyList(),
 )
 
 data class SearchSnapshot(
@@ -26,6 +27,7 @@ data class SearchSnapshot(
     val zeroStateSettings: List<SettingItem> = emptyList(),
     val zeroStateContacts: List<ContactItem> = emptyList(),
     val zeroStateFiles: List<FileItem> = emptyList(),
+    val recentSwitcherApps: List<AppItem> = emptyList(),
     val appResults: List<AppItem> = emptyList(),
     val contactResults: List<ContactItem> = emptyList(),
     val fileResults: List<FileItem> = emptyList(),
@@ -173,6 +175,52 @@ class SearchEngine {
                     emptyList()
                 }
 
+            val recentSwitcherApps =
+                if (!isAppsEnabled) {
+                    emptyList()
+                } else {
+                    var switcherApps = emptyList<AppItem>()
+                    if (request.recentPackages.isNotEmpty()) {
+                        val appByPackage = HashMap<String, AppItem>(request.apps.size)
+                        for (app in request.apps) {
+                            appByPackage.putIfAbsent(app.packageName, app)
+                        }
+                        switcherApps =
+                            request.recentPackages
+                                .mapNotNull { appByPackage[it] }
+                                .distinctBy { it.packageName }
+                                .take(MAX_RECENT_SWITCHER_APPS)
+                    }
+                    if (switcherApps.isEmpty()) {
+                        val usedApps = ArrayList<AppRecentSortKey>()
+                        val seenPackages = HashSet<String>()
+                        for (app in request.apps) {
+                            if (!seenPackages.add(app.packageName)) continue
+                            val usage = request.appUsage[app.packageName]
+                            val lastLaunched = usage?.lastLaunchedAtMillis ?: 0L
+                            if (lastLaunched > 0L) {
+                                usedApps.add(
+                                    AppRecentSortKey(
+                                        app = app,
+                                        lastLaunchedAtMillis = lastLaunched,
+                                        launchCount = usage?.launchCount ?: 0,
+                                        lowercaseLabel = app.lowercaseLabel,
+                                    ),
+                                )
+                            }
+                        }
+                        usedApps.sort()
+                        val limit = minOf(MAX_RECENT_SWITCHER_APPS, usedApps.size)
+                        val fallback = ArrayList<AppItem>(limit)
+                        for (i in 0 until limit) {
+                            fallback.add(usedApps[i].app)
+                        }
+                        fallback
+                    } else {
+                        switcherApps
+                    }
+                }
+
             return SearchSnapshot(
                 query = request.query,
                 isZeroState = true,
@@ -180,6 +228,7 @@ class SearchEngine {
                 zeroStateSettings = zeroStateSettings,
                 zeroStateContacts = zeroStateContacts,
                 zeroStateFiles = zeroStateFiles,
+                recentSwitcherApps = recentSwitcherApps,
                 autoJumpCategory = defaultCategory,
                 defaultCategory = defaultCategory,
             )
@@ -498,6 +547,7 @@ class SearchEngine {
 
     companion object {
         const val MAX_ZERO_STATE_ITEMS = 4
+        const val MAX_RECENT_SWITCHER_APPS = 8
         const val MAX_DEEP_SEARCH_FILES = 25
         private const val TOP_APP_HIT_MIN_GAP = 2_000
         private const val TITLE_MATCH_BONUS = 200
@@ -576,6 +626,21 @@ private class AppSortKey(
         if (countCmp != 0) return countCmp
         val timeCmp = other.lastLaunchedAtMillis.compareTo(this.lastLaunchedAtMillis)
         if (timeCmp != 0) return timeCmp
+        return this.lowercaseLabel.compareTo(other.lowercaseLabel)
+    }
+}
+
+private class AppRecentSortKey(
+    val app: AppItem,
+    val lastLaunchedAtMillis: Long,
+    val launchCount: Int,
+    val lowercaseLabel: String,
+) : Comparable<AppRecentSortKey> {
+    override fun compareTo(other: AppRecentSortKey): Int {
+        val timeCmp = other.lastLaunchedAtMillis.compareTo(this.lastLaunchedAtMillis)
+        if (timeCmp != 0) return timeCmp
+        val countCmp = other.launchCount.compareTo(this.launchCount)
+        if (countCmp != 0) return countCmp
         return this.lowercaseLabel.compareTo(other.lowercaseLabel)
     }
 }

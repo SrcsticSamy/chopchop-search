@@ -219,6 +219,7 @@ fun OverlayScreen(
                                 topApp = uiState.topApp,
                                 remainingApps = uiState.remainingApps,
                                 zeroStateApps = uiState.zeroStateApps,
+                                recentSwitcherApps = uiState.recentSwitcherApps,
                                 isAppsCategoryEnabled = uiState.isAppsCategoryEnabled,
                                 isNarrowScreen = isNarrowScreen,
                                 onAppClick = { onAction(OverlayAction.AppClicked(it)) },

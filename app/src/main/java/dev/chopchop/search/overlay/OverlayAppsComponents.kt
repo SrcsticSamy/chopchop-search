@@ -52,38 +52,42 @@ internal fun AppsCategoryPage(
     isNarrowScreen: Boolean,
     onAppClick: (AppItem) -> Unit,
     modifier: Modifier = Modifier,
+    recentSwitcherApps: List<AppItem> = emptyList(),
     isCurrentPage: () -> Boolean = { true },
 ) {
     val isCurrent by remember(isCurrentPage) { derivedStateOf(isCurrentPage) }
     if (query.isBlank()) {
-        if (isAppsCategoryEnabled && zeroStateApps.isNotEmpty()) {
+        if (isAppsCategoryEnabled && (zeroStateApps.isNotEmpty() || recentSwitcherApps.isNotEmpty())) {
             Column(
                 modifier = modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "Recent & Frequent",
-                    style =
-                        TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = FontFamily.SansSerif,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-
-                Row(
-                    modifier = Modifier.testTag("zero_state_row").fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    zeroStateApps.take(4).forEach { app ->
-                        ZeroStateAppItem(
-                            app = app,
-                            onClick = { onAppClick(app) },
-                            modifier = Modifier.weight(1f),
+                if (zeroStateApps.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SectionHeader(title = "Frequent")
+                        AppGridRow(
+                            apps = zeroStateApps.take(4),
+                            onAppClick = onAppClick,
+                            modifier = Modifier.testTag("zero_state_row"),
                         )
+                    }
+                }
+
+                if (recentSwitcherApps.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SectionHeader(title = "Recent Apps")
+                        recentSwitcherApps.take(8).chunked(4).forEach { rowApps ->
+                            AppGridRow(
+                                apps = rowApps,
+                                onAppClick = onAppClick,
+                            )
+                        }
                     }
                 }
             }
@@ -321,6 +325,45 @@ internal fun CompactAppPill(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style =
+            TextStyle(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.SansSerif,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        modifier = Modifier.padding(start = 4.dp),
+    )
+}
+
+@Composable
+private fun AppGridRow(
+    apps: List<AppItem>,
+    onAppClick: (AppItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        apps.forEach { app ->
+            ZeroStateAppItem(
+                app = app,
+                onClick = { onAppClick(app) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        for (i in 0 until (4 - apps.size)) {
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }

@@ -106,6 +106,8 @@ sealed interface SettingsAction {
     data object ClearDiagnosticsLog : SettingsAction
 
     data object TestBackgroundLaunch : SettingsAction
+
+    data object RequestUsageAccessPermission : SettingsAction
 }
 
 sealed interface ControlCenterEffect {
@@ -136,6 +138,8 @@ sealed interface ControlCenterEffect {
     data object RequestContactsPermission : ControlCenterEffect
 
     data object RequestAllFilesPermission : ControlCenterEffect
+
+    data object RequestUsageAccessPermission : ControlCenterEffect
 }
 
 class SettingsViewModel(
@@ -253,6 +257,9 @@ class SettingsViewModel(
             }
             SettingsAction.TestBackgroundLaunch -> {
                 _effects.tryEmit(ControlCenterEffect.ScheduleBackgroundOverlayTest)
+            }
+            SettingsAction.RequestUsageAccessPermission -> {
+                _effects.tryEmit(ControlCenterEffect.RequestUsageAccessPermission)
             }
         }
     }

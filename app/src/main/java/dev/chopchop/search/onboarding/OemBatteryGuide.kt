@@ -1,11 +1,13 @@
 package dev.chopchop.search.onboarding
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 
@@ -115,6 +117,7 @@ data class PermissionStatus(
     val isIgnoringBatteryOptimizations: Boolean = false,
     val hasContactsPermission: Boolean = false,
     val hasAllFilesPermission: Boolean = false,
+    val hasUsageAccessPermission: Boolean = false,
 ) {
     val requiredGranted: Boolean
         get() = hasOverlayPermission && hasNotificationPermission
@@ -214,12 +217,30 @@ class AndroidDeviceReadinessReader(
                     Manifest.permission.READ_EXTERNAL_STORAGE,
                 ) == PackageManager.PERMISSION_GRANTED
             }
+        val appOps = appContext.getSystemService(AppOpsManager::class.java)
+        val mode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps?.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    appContext.packageName,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps?.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    appContext.packageName,
+                )
+            }
+        val usageAccess = mode == AppOpsManager.MODE_ALLOWED
         return PermissionStatus(
             hasOverlayPermission = overlay,
             hasNotificationPermission = notification,
             isIgnoringBatteryOptimizations = battery,
             hasContactsPermission = contacts,
             hasAllFilesPermission = allFiles,
+            hasUsageAccessPermission = usageAccess,
         )
     }
 }

@@ -51,6 +51,7 @@ class FakeSearchCatalog(
     initialSettings: List<SettingItem> = emptyList(),
     initialContacts: List<ContactItem> = emptyList(),
     initialFiles: List<FileItem> = emptyList(),
+    initialRecentPackages: List<String> = emptyList(),
 ) : SearchCatalog {
     private val _snapshot =
         MutableStateFlow(
@@ -59,6 +60,7 @@ class FakeSearchCatalog(
                 settings = initialSettings,
                 contacts = initialContacts,
                 files = initialFiles,
+                recentPackages = initialRecentPackages,
             ),
         )
     override val snapshot: StateFlow<CatalogSnapshot> = _snapshot.asStateFlow()
@@ -75,6 +77,10 @@ class FakeSearchCatalog(
 
     fun setApps(apps: List<AppItem>) {
         _snapshot.update { it.copy(apps = apps) }
+    }
+
+    fun setRecentPackages(pkgs: List<String>) {
+        _snapshot.update { it.copy(recentPackages = pkgs) }
     }
 
     fun setSettings(items: List<SettingItem>) {
@@ -1703,4 +1709,39 @@ class OverlayViewModelTest {
             )
         assertEquals(expected, SEARCH_PLACEHOLDERS)
     }
+
+    @Test
+    fun recentSwitcherApps_reflectsRecentPackagesWhenAvailable() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            searchCatalog.setRecentPackages(listOf("com.android.camera", "com.android.chrome"))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(2, state.recentSwitcherApps.size)
+            assertEquals("Camera", state.recentSwitcherApps[0].label)
+            assertEquals("Chrome", state.recentSwitcherApps[1].label)
+        }
+
+    @Test
+    fun recentSwitcherApps_fallsBackToAppUsageRecencyWhenRecentPackagesIsEmpty() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val clockApp = sampleApps.first { it.label == "Clock" }
+            val cameraApp = sampleApps.first { it.label == "Camera" }
+
+            viewModel.onAction(OverlayAction.AppClicked(clockApp))
+            advanceUntilIdle()
+            viewModel.onAction(OverlayAction.AppClicked(cameraApp))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.recentSwitcherApps.isNotEmpty())
+            assertEquals("Camera", state.recentSwitcherApps[0].label)
+            assertEquals("Clock", state.recentSwitcherApps[1].label)
+        }
 }
