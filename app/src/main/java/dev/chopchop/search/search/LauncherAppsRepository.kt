@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.Closeable
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -34,7 +35,7 @@ import kotlin.coroutines.coroutineContext
 internal class LauncherAppsRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-) {
+) : Closeable {
     private val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
 
     private val _installedApps = MutableStateFlow<List<AppItem>>(emptyList())
@@ -181,4 +182,6 @@ internal class LauncherAppsRepository(
             // Already unregistered or unavailable
         }
     }
+
+    override fun close() = unregister()
 }

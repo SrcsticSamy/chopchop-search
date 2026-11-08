@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val PHONE_PROJECTION =
@@ -42,7 +43,7 @@ private val NICKNAME_SELECTION_ARGS = arrayOf(ContactsContract.CommonDataKinds.N
 internal class DeviceContactsRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-) {
+) : Closeable {
     private val _contacts = MutableStateFlow<List<ContactItem>>(emptyList())
     val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
 
@@ -55,9 +56,8 @@ internal class DeviceContactsRepository(
     private var observerThread: HandlerThread? = null
 
     init {
-        runCatching {
-            val thread = HandlerThread("device-contacts-observer").apply { start() }
-            observerThread = thread
+        val thread = HandlerThread("device-contacts-observer").apply { start() }
+        try {
             val handler = Handler(thread.looper)
             val observer =
                 object : ContentObserver(handler) {
@@ -70,7 +70,10 @@ internal class DeviceContactsRepository(
                 true,
                 observer,
             )
+            observerThread = thread
             contentObserver = observer
+        } catch (_: Exception) {
+            runCatching { thread.quitSafely() }
         }
     }
 
@@ -220,4 +223,6 @@ internal class DeviceContactsRepository(
             observerThread = null
         }
     }
+
+    override fun close() = unregister()
 }

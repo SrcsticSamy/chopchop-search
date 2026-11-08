@@ -5,10 +5,12 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import java.io.Closeable
 
 data class CatalogSnapshot(
     val apps: List<AppItem> = emptyList(),
@@ -17,7 +19,7 @@ data class CatalogSnapshot(
     val files: List<FileItem> = emptyList(),
 )
 
-interface SearchCatalog {
+interface SearchCatalog : Closeable {
     val snapshot: StateFlow<CatalogSnapshot>
 
     fun warmUp()
@@ -41,12 +43,14 @@ interface SearchCatalog {
 
     fun openFile(file: FileItem): Boolean
 
+    override fun close() {}
+
     companion object {
         const val DEFAULT_STALENESS_TIMEOUT_MS = 30_000L
     }
 }
 
-internal interface SearchCatalogBackend {
+internal interface SearchCatalogBackend : Closeable {
     val apps: StateFlow<List<AppItem>>
     val settings: StateFlow<List<SettingItem>>
     val contacts: StateFlow<List<ContactItem>>
@@ -78,13 +82,15 @@ internal interface SearchCatalogBackend {
     fun messageContact(contact: ContactItem): Boolean
 
     fun openFile(file: FileItem): Boolean
+
+    override fun close() {}
 }
 
 internal class DefaultSearchCatalog(
     private val backend: SearchCatalogBackend,
     private val clockMs: () -> Long,
     private val stalenessTimeoutMs: Long = SearchCatalog.DEFAULT_STALENESS_TIMEOUT_MS,
-    coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob()),
+    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob()),
 ) : SearchCatalog {
     private val refreshLock = Any()
     private var hasWarmStarted: Boolean = false
@@ -185,11 +191,25 @@ internal class DefaultSearchCatalog(
     override fun messageContact(contact: ContactItem): Boolean = backend.messageContact(contact)
 
     override fun openFile(file: FileItem): Boolean = backend.openFile(file)
+
+    override fun close() {
+        backend.close()
+        coroutineScope.cancel()
+    }
 }
 
 class AndroidSearchCatalog private constructor(
     private val delegate: DefaultSearchCatalog,
 ) : SearchCatalog by delegate {
+    override fun close() {
+        delegate.close()
+        synchronized(Companion) {
+            if (instance === this) {
+                instance = null
+            }
+        }
+    }
+
     companion object {
         @Volatile
         private var instance: SearchCatalog? = null
@@ -241,6 +261,13 @@ class AndroidSearchCatalog private constructor(
                     override fun messageContact(contact: ContactItem): Boolean = contactsRepo.messageContact(contact)
 
                     override fun openFile(file: FileItem): Boolean = filesRepo.openFile(file)
+
+                    override fun close() {
+                        appsRepo.close()
+                        contactsRepo.close()
+                        filesRepo.close()
+                        ioScope.cancel()
+                    }
                 }
             return AndroidSearchCatalog(
                 DefaultSearchCatalog(

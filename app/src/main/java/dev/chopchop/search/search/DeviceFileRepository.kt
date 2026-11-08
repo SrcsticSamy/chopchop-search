@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.Closeable
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -37,7 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class DeviceFileRepository(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
-) {
+) : Closeable {
     private val _files = MutableStateFlow<List<FileItem>>(emptyList())
     val files: StateFlow<List<FileItem>> = _files.asStateFlow()
 
@@ -50,9 +51,8 @@ internal class DeviceFileRepository(
     private var observerThread: HandlerThread? = null
 
     init {
-        runCatching {
-            val thread = HandlerThread("device-file-observer").apply { start() }
-            observerThread = thread
+        val thread = HandlerThread("device-file-observer").apply { start() }
+        try {
             val handler = Handler(thread.looper)
             val observer =
                 object : ContentObserver(handler) {
@@ -65,7 +65,10 @@ internal class DeviceFileRepository(
                 true,
                 observer,
             )
+            observerThread = thread
             contentObserver = observer
+        } catch (_: Exception) {
+            runCatching { thread.quitSafely() }
         }
     }
 
@@ -394,4 +397,6 @@ internal class DeviceFileRepository(
             observerThread = null
         }
     }
+
+    override fun close() = unregister()
 }

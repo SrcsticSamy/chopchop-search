@@ -1,12 +1,16 @@
 package dev.chopchop.search.search
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +38,7 @@ private class FakeCatalogBackend(
     var settingsRefreshes: Int = 0
     var contactsRefreshes: Int = 0
     var filesRefreshes: Int = 0
+    var closedCount: Int = 0
 
     val launchedApps = mutableListOf<AppItem>()
     val launchedSettings = mutableListOf<SettingItem>()
@@ -93,6 +98,10 @@ private class FakeCatalogBackend(
     override fun openFile(file: FileItem): Boolean {
         openedFiles.add(file)
         return true
+    }
+
+    override fun close() {
+        closedCount++
     }
 }
 
@@ -302,5 +311,26 @@ class SearchCatalogTest {
             val searchResults = catalog.searchMoreFiles("file1", 10)
             assertEquals(listOf(testFile), searchResults)
             assertEquals(listOf("file1" to 10), backend.searchedMoreFiles)
+        }
+
+    @Test
+    fun close_closesBackendAndCancelsCatalogScope() =
+        runTest {
+            val backend = FakeCatalogBackend()
+            val scope = CoroutineScope(SupervisorJob())
+            val catalog =
+                DefaultSearchCatalog(
+                    backend = backend,
+                    clockMs = { 1_000L },
+                    coroutineScope = scope,
+                )
+
+            assertTrue(scope.isActive)
+            assertEquals(0, backend.closedCount)
+
+            catalog.close()
+
+            assertEquals(1, backend.closedCount)
+            assertFalse(scope.isActive)
         }
 }
