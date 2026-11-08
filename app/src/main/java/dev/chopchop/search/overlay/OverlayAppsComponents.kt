@@ -82,7 +82,7 @@ internal fun AppsCategoryPage(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SectionHeader(title = "Recent")
-                        recentSwitcherApps.take(8).chunked(4).forEach { rowApps ->
+                        recentSwitcherApps.take(4).chunked(4).forEach { rowApps ->
                             AppGridRow(
                                 apps = rowApps,
                                 onAppClick = onAppClick,

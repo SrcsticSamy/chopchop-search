@@ -1137,12 +1137,12 @@ class SearchEngineTest {
 
             assertTrue(snapshot.isZeroState)
             assertEquals(listOf("pkg.1", "pkg.2", "pkg.3", "pkg.4"), snapshot.zeroStateApps.map { it.packageName })
-            // Excludes pkg.1, pkg.2, pkg.3, pkg.4 because they are in zeroStateApps (Frequent)
+            // Excludes pkg.1, pkg.2, pkg.3, pkg.4 because they are in zeroStateApps (Frequent), capped at MAX_RECENT_SWITCHER_APPS (4)
             assertEquals(
-                listOf("pkg.10", "pkg.9", "pkg.8", "pkg.7", "pkg.6", "pkg.5"),
+                listOf("pkg.10", "pkg.9", "pkg.8", "pkg.7"),
                 snapshot.recentSwitcherApps.map { it.packageName },
             )
-            assertEquals(6, snapshot.recentSwitcherApps.size)
+            assertEquals(SearchEngine.MAX_RECENT_SWITCHER_APPS, snapshot.recentSwitcherApps.size)
         }
 
     @Test
@@ -1183,12 +1183,12 @@ class SearchEngineTest {
 
             assertTrue(snapshot.isZeroState)
             // zeroStateApps: pkg.1, pkg.10, pkg.5, pkg.9
-            // recentSwitcherApps: pkg.2, pkg.4, pkg.6, pkg.7, pkg.3, pkg.8 (excluding frequent apps)
+            // recentSwitcherApps: pkg.2, pkg.4, pkg.6, pkg.7 (excluding frequent apps, capped at 4)
             assertEquals(
-                listOf("pkg.2", "pkg.4", "pkg.6", "pkg.7", "pkg.3", "pkg.8"),
+                listOf("pkg.2", "pkg.4", "pkg.6", "pkg.7"),
                 snapshot.recentSwitcherApps.map { it.packageName },
             )
-            assertEquals(6, snapshot.recentSwitcherApps.size)
+            assertEquals(SearchEngine.MAX_RECENT_SWITCHER_APPS, snapshot.recentSwitcherApps.size)
         }
 
     @Test

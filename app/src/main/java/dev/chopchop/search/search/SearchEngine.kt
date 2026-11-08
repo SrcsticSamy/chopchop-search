@@ -545,7 +545,7 @@ class SearchEngine {
 
     companion object {
         const val MAX_ZERO_STATE_ITEMS = 4
-        const val MAX_RECENT_SWITCHER_APPS = 8
+        const val MAX_RECENT_SWITCHER_APPS = 4
         const val MAX_DEEP_SEARCH_FILES = 25
         private const val TOP_APP_HIT_MIN_GAP = 2_000
         private const val TITLE_MATCH_BONUS = 200

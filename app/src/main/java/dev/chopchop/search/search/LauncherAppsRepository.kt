@@ -221,6 +221,7 @@ internal class LauncherAppsRepository(
             context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
         val now = System.currentTimeMillis()
         val lastResumedMap = LinkedHashMap<String, Long>()
+        var currentForegroundPackage: String? = null
 
         runCatching {
             val events = usageStatsManager.queryEvents(now - 12 * 3600_000L, now)
@@ -229,18 +230,22 @@ internal class LauncherAppsRepository(
                 events.getNextEvent(event)
                 if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
                     val pkg = event.packageName
-                    if (pkg != null) {
+                    if (pkg != null && pkg != context.packageName && pkg != "com.android.systemui") {
+                        currentForegroundPackage = pkg
                         lastResumedMap[pkg] = maxOf(lastResumedMap[pkg] ?: 0L, event.timeStamp)
                     }
                 }
             }
         }
 
+        val excludeCurrent = currentForegroundPackage.takeIf { it != homePackage }
+
         return lastResumedMap.entries
             .filter { (pkg, _) ->
                 pkg != context.packageName &&
                     pkg != homePackage &&
-                    pkg != "com.android.systemui"
+                    pkg != "com.android.systemui" &&
+                    pkg != excludeCurrent
             }.sortedByDescending { it.value }
             .take(16)
             .map { it.key }
