@@ -4,6 +4,7 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.UsageStats
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlin.math.log2
 
 data class SearchQueryRequest(
     val query: String,
@@ -14,6 +15,8 @@ data class SearchQueryRequest(
     val deepFiles: List<FileItem>? = null,
     val enabledCategories: Set<SearchCategory> = SearchCategory.entries.toSet(),
     val appUsage: Map<String, UsageStats> = emptyMap(),
+    val settingUsage: Map<String, UsageStats> = emptyMap(),
+    val contactUsage: Map<Long, UsageStats> = emptyMap(),
 )
 
 data class SearchSnapshot(
@@ -113,14 +116,52 @@ class SearchEngine {
 
             val zeroStateSettings =
                 if (isSettingsEnabled) {
-                    request.settings.take(MAX_ZERO_STATE_ITEMS)
+                    val keys = ArrayList<SettingSortKey>(request.settings.size)
+                    for (i in request.settings.indices) {
+                        val setting = request.settings[i]
+                        val usage = request.settingUsage[setting.id]
+                        keys.add(
+                            SettingSortKey(
+                                setting = setting,
+                                lastLaunchedAtMillis = usage?.lastLaunchedAtMillis ?: 0L,
+                                launchCount = usage?.launchCount ?: 0,
+                                catalogIndex = i,
+                            ),
+                        )
+                    }
+                    keys.sort()
+                    val limit = minOf(MAX_ZERO_STATE_ITEMS, keys.size)
+                    val result = ArrayList<SettingItem>(limit)
+                    for (i in 0 until limit) {
+                        result.add(keys[i].setting)
+                    }
+                    result
                 } else {
                     emptyList()
                 }
 
             val zeroStateContacts =
                 if (isContactsEnabled) {
-                    request.contacts.take(MAX_ZERO_STATE_ITEMS)
+                    val keys = ArrayList<ContactSortKey>(request.contacts.size)
+                    for (contact in request.contacts) {
+                        val usage = request.contactUsage[contact.id]
+                        keys.add(
+                            ContactSortKey(
+                                contact = contact,
+                                isStarred = contact.isStarred,
+                                launchCount = usage?.launchCount ?: 0,
+                                lastLaunchedAtMillis = usage?.lastLaunchedAtMillis ?: 0L,
+                                lowercaseDisplayName = contact.displayName.lowercase(),
+                            ),
+                        )
+                    }
+                    keys.sort()
+                    val limit = minOf(MAX_ZERO_STATE_ITEMS, keys.size)
+                    val result = ArrayList<ContactItem>(limit)
+                    for (i in 0 until limit) {
+                        result.add(keys[i].contact)
+                    }
+                    result
                 } else {
                     emptyList()
                 }
@@ -155,7 +196,9 @@ class SearchEngine {
             cached.settings === request.settings &&
             cached.deepFiles === effectiveDeepFiles &&
             cached.enabledCategories == request.enabledCategories &&
-            cached.appUsage == request.appUsage
+            cached.appUsage == request.appUsage &&
+            cached.settingUsage == request.settingUsage &&
+            cached.contactUsage == request.contactUsage
         ) {
             return if (cached.snapshot.query == request.query) {
                 cached.snapshot
@@ -178,7 +221,7 @@ class SearchEngine {
                 val contactsDeferred =
                     async {
                         if (isContactsEnabled) {
-                            rankContacts(request.contacts, pq)
+                            rankContacts(request.contacts, pq, request.contactUsage)
                         } else {
                             emptyList()
                         }
@@ -200,7 +243,7 @@ class SearchEngine {
                 val settingsDeferred =
                     async {
                         if (isSettingsEnabled) {
-                            rankSettings(request.settings, pq)
+                            rankSettings(request.settings, pq, request.settingUsage)
                         } else {
                             emptyList()
                         }
@@ -280,6 +323,8 @@ class SearchEngine {
                 deepFiles = effectiveDeepFiles,
                 enabledCategories = request.enabledCategories,
                 appUsage = request.appUsage,
+                settingUsage = request.settingUsage,
+                contactUsage = request.contactUsage,
                 snapshot = snapshot,
             )
 
@@ -316,6 +361,7 @@ class SearchEngine {
     private fun rankContacts(
         contacts: List<ContactItem>,
         pq: FuzzyMatcher.PreparedQuery,
+        contactUsage: Map<Long, UsageStats>,
     ): List<FuzzyMatchResult<ContactItem>> {
         val q = pq.trimmed
         if (q.isEmpty()) return emptyList()
@@ -327,10 +373,11 @@ class SearchEngine {
                 (queryDigits.length >= 3 && queryDigits.length.toFloat() / q.length >= 0.5f)
 
         for (contact in contacts) {
-            val nameResult = FuzzyMatcher.matchPrepared(contact.displayName, pq)
+            val usage = contactUsage[contact.id] ?: UsageStats()
+            val nameResult = FuzzyMatcher.matchPrepared(contact.displayName, pq, usage = usage)
             val nickResult =
                 if (!contact.nickname.isNullOrBlank()) {
-                    FuzzyMatcher.matchPrepared(contact.nickname, pq)
+                    FuzzyMatcher.matchPrepared(contact.nickname, pq, usage = usage)
                 } else {
                     null
                 }
@@ -354,18 +401,19 @@ class SearchEngine {
                     )
                 } else if (isPhoneNumberQuery) {
                     val phoneDigits = contact.digitsOnlyPhone
+                    val usageBoost = computeUsageBoost(usage)
                     when {
                         phoneDigits.startsWith(queryDigits) ->
                             FuzzyMatchResult(
                                 item = contact,
                                 tier = MatchTier.EXACT_OR_PREFIX,
-                                score = MatchTier.EXACT_OR_PREFIX.baseScore + PHONE_MATCH_BONUS,
+                                score = MatchTier.EXACT_OR_PREFIX.baseScore + PHONE_MATCH_BONUS + usageBoost,
                             )
                         queryDigits.length >= 3 && phoneDigits.contains(queryDigits) ->
                             FuzzyMatchResult(
                                 item = contact,
                                 tier = MatchTier.SUBSEQUENCE,
-                                score = MatchTier.SUBSEQUENCE.baseScore + PHONE_MATCH_BONUS,
+                                score = MatchTier.SUBSEQUENCE.baseScore + PHONE_MATCH_BONUS + usageBoost,
                             )
                         else -> null
                     }
@@ -388,13 +436,15 @@ class SearchEngine {
     private fun rankSettings(
         settings: List<SettingItem>,
         pq: FuzzyMatcher.PreparedQuery,
+        settingUsage: Map<String, UsageStats>,
     ): List<FuzzyMatchResult<SettingItem>> {
         if (pq.trimmed.isEmpty() || settings.isEmpty()) return emptyList()
 
         val results = mutableListOf<FuzzyMatchResult<SettingItem>>()
 
         for (setting in settings) {
-            val titleMatch = FuzzyMatcher.matchPrepared(setting.title, pq)
+            val usage = settingUsage[setting.id] ?: UsageStats()
+            val titleMatch = FuzzyMatcher.matchPrepared(setting.title, pq, usage = usage)
             var bestScore = -1
             var bestTier: MatchTier? = null
 
@@ -407,7 +457,7 @@ class SearchEngine {
                 var bestKeywordScore = -1
                 var bestKeywordTier: MatchTier? = null
                 for (keyword in setting.keywords) {
-                    val km = FuzzyMatcher.matchPrepared(keyword, pq, fastPassOnly = true)
+                    val km = FuzzyMatcher.matchPrepared(keyword, pq, usage = usage, fastPassOnly = true)
                     if (km != null && km.score > bestKeywordScore) {
                         bestKeywordScore = km.score
                         bestKeywordTier = km.tier
@@ -420,7 +470,7 @@ class SearchEngine {
                 }
 
                 if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE && setting.summary != null) {
-                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq, fastPassOnly = true)
+                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq, usage = usage, fastPassOnly = true)
                     if (summaryMatch != null && summaryMatch.score > bestScore) {
                         bestScore = summaryMatch.score
                         bestTier = summaryMatch.tier
@@ -494,6 +544,27 @@ class SearchEngine {
     }
 }
 
+private fun computeUsageBoost(
+    usage: UsageStats,
+    nowMillis: Long = System.currentTimeMillis(),
+): Int {
+    val frequencyBoost =
+        minOf(
+            1000,
+            (log2(1.0 + usage.launchCount.coerceAtLeast(0)) * 150.0).toInt(),
+        )
+    val recencyBonus =
+        if (
+            usage.lastLaunchedAtMillis > 0L &&
+            (nowMillis - usage.lastLaunchedAtMillis) in 0L..(48L * 3600_000L)
+        ) {
+            400
+        } else {
+            0
+        }
+    return frequencyBoost + recencyBonus
+}
+
 private class AppSortKey(
     val app: AppItem,
     val launchCount: Int,
@@ -509,6 +580,46 @@ private class AppSortKey(
     }
 }
 
+private class SettingSortKey(
+    val setting: SettingItem,
+    val lastLaunchedAtMillis: Long,
+    val launchCount: Int,
+    val catalogIndex: Int,
+) : Comparable<SettingSortKey> {
+    override fun compareTo(other: SettingSortKey): Int {
+        val thisUsed = this.lastLaunchedAtMillis > 0L
+        val otherUsed = other.lastLaunchedAtMillis > 0L
+        if (thisUsed && !otherUsed) return -1
+        if (!thisUsed && otherUsed) return 1
+        if (thisUsed) {
+            val timeCmp = other.lastLaunchedAtMillis.compareTo(this.lastLaunchedAtMillis)
+            if (timeCmp != 0) return timeCmp
+            val countCmp = other.launchCount.compareTo(this.launchCount)
+            if (countCmp != 0) return countCmp
+            return this.catalogIndex.compareTo(other.catalogIndex)
+        }
+        return this.catalogIndex.compareTo(other.catalogIndex)
+    }
+}
+
+private class ContactSortKey(
+    val contact: ContactItem,
+    val isStarred: Boolean,
+    val launchCount: Int,
+    val lastLaunchedAtMillis: Long,
+    val lowercaseDisplayName: String,
+) : Comparable<ContactSortKey> {
+    override fun compareTo(other: ContactSortKey): Int {
+        val starredCmp = other.isStarred.compareTo(this.isStarred)
+        if (starredCmp != 0) return starredCmp
+        val countCmp = other.launchCount.compareTo(this.launchCount)
+        if (countCmp != 0) return countCmp
+        val timeCmp = other.lastLaunchedAtMillis.compareTo(this.lastLaunchedAtMillis)
+        if (timeCmp != 0) return timeCmp
+        return this.lowercaseDisplayName.compareTo(other.lowercaseDisplayName)
+    }
+}
+
 private data class CachedRankedSnapshot(
     val trimmedQuery: String,
     val apps: List<AppItem>,
@@ -518,6 +629,8 @@ private data class CachedRankedSnapshot(
     val deepFiles: List<FileItem>?,
     val enabledCategories: Set<SearchCategory>,
     val appUsage: Map<String, UsageStats>,
+    val settingUsage: Map<String, UsageStats>,
+    val contactUsage: Map<Long, UsageStats>,
     val snapshot: SearchSnapshot,
 )
 

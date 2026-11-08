@@ -911,4 +911,195 @@ class SearchEngineTest {
         assertEquals("2 KB", formatFileSize(2048L))
         assertEquals("1.5 MB", formatFileSize((1.5 * 1024 * 1024).toLong()))
     }
+
+    @Test
+    fun zeroState_settings_sortsRecentlyUsedFirstAndFallsBackToCatalogOrder() =
+        runTest {
+            val engine = SearchEngine()
+            val settings =
+                listOf(
+                    SettingItem(id = "s_wifi", title = "Wi-Fi", intentAction = "act_wifi"),
+                    SettingItem(id = "s_bt", title = "Bluetooth", intentAction = "act_bt"),
+                    SettingItem(id = "s_display", title = "Display", intentAction = "act_display"),
+                    SettingItem(id = "s_sound", title = "Sound", intentAction = "act_sound"),
+                    SettingItem(id = "s_battery", title = "Battery", intentAction = "act_battery"),
+                    SettingItem(id = "s_storage", title = "Storage", intentAction = "act_storage"),
+                )
+            val settingUsage =
+                mapOf(
+                    "s_sound" to UsageStats(launchCount = 1, lastLaunchedAtMillis = 10_000L),
+                    "s_battery" to UsageStats(launchCount = 1, lastLaunchedAtMillis = 5_000L),
+                    "s_bt" to UsageStats(launchCount = 3, lastLaunchedAtMillis = 5_000L),
+                )
+
+            val request =
+                SearchQueryRequest(
+                    query = "",
+                    settings = settings,
+                    settingUsage = settingUsage,
+                    enabledCategories = setOf(SearchCategory.SETTINGS),
+                )
+
+            val snapshot = engine.search(request)
+
+            assertEquals(
+                listOf("s_sound", "s_bt", "s_battery", "s_wifi"),
+                snapshot.zeroStateSettings.map { it.id },
+            )
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateSettings.size)
+        }
+
+    @Test
+    fun zeroState_contacts_sortsStarredFirstThenUsageThenAlphabetical_andCapsAtFour() =
+        runTest {
+            val engine = SearchEngine()
+            val contacts =
+                listOf(
+                    ContactItem(id = 1L, displayName = "Eve", phoneNumber = "111", isStarred = false),
+                    ContactItem(id = 2L, displayName = "Zara", phoneNumber = "222", isStarred = true),
+                    ContactItem(id = 3L, displayName = "Bob", phoneNumber = "333", isStarred = true),
+                    ContactItem(id = 4L, displayName = "Alice", phoneNumber = "444", isStarred = false),
+                    ContactItem(id = 5L, displayName = "Charlie", phoneNumber = "555", isStarred = false),
+                    ContactItem(id = 6L, displayName = "Adam", phoneNumber = "666", isStarred = false),
+                )
+            val contactUsage =
+                mapOf(
+                    3L to UsageStats(launchCount = 5, lastLaunchedAtMillis = 1_000L),
+                    1L to UsageStats(launchCount = 10, lastLaunchedAtMillis = 5_000L),
+                    4L to UsageStats(launchCount = 10, lastLaunchedAtMillis = 2_000L),
+                )
+
+            val request =
+                SearchQueryRequest(
+                    query = "",
+                    contacts = contacts,
+                    contactUsage = contactUsage,
+                    enabledCategories = setOf(SearchCategory.CONTACTS),
+                )
+
+            val snapshot = engine.search(request)
+
+            assertEquals(
+                listOf("Bob", "Zara", "Eve", "Alice"),
+                snapshot.zeroStateContacts.map { it.displayName },
+            )
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, snapshot.zeroStateContacts.size)
+        }
+
+    @Test
+    fun activeSearch_contactsAndSettings_boostFrequentlyAndRecentlyUsedWithinSameTier() =
+        runTest {
+            val engine = SearchEngine()
+            val contacts =
+                listOf(
+                    ContactItem(id = 10L, displayName = "Dan Alpha", phoneNumber = "1234567"),
+                    ContactItem(id = 20L, displayName = "Dan Beta", phoneNumber = "1234568"),
+                )
+            val settings =
+                listOf(
+                    SettingItem(id = "opt_a", title = "Network Options", intentAction = "act_a"),
+                    SettingItem(id = "opt_b", title = "Network Sharing", intentAction = "act_b"),
+                )
+
+            val contactUsage =
+                mapOf(
+                    20L to UsageStats(launchCount = 20, lastLaunchedAtMillis = System.currentTimeMillis()),
+                )
+
+            val settingUsage =
+                mapOf(
+                    "opt_b" to UsageStats(launchCount = 15, lastLaunchedAtMillis = System.currentTimeMillis()),
+                )
+
+            val snapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Dan",
+                        contacts = contacts,
+                        settings = settings,
+                        contactUsage = contactUsage,
+                        settingUsage = settingUsage,
+                    ),
+                )
+
+            assertEquals(listOf("Dan Beta", "Dan Alpha"), snapshot.contactResults.map { it.displayName })
+
+            val settingsSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Network",
+                        contacts = contacts,
+                        settings = settings,
+                        contactUsage = contactUsage,
+                        settingUsage = settingUsage,
+                    ),
+                )
+
+            assertEquals(listOf("Network Sharing", "Network Options"), settingsSnapshot.settingResults.map { it.title })
+        }
+
+    @Test
+    fun activeSearch_phoneQuery_boostsFrequentlyUsedContacts() =
+        runTest {
+            val engine = SearchEngine()
+            val contacts =
+                listOf(
+                    ContactItem(id = 101L, displayName = "Person Alpha", phoneNumber = "5551111"),
+                    ContactItem(id = 102L, displayName = "Person Beta", phoneNumber = "5552222"),
+                )
+
+            val contactUsage =
+                mapOf(
+                    102L to UsageStats(launchCount = 25, lastLaunchedAtMillis = System.currentTimeMillis()),
+                )
+
+            val snapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "555",
+                        contacts = contacts,
+                        contactUsage = contactUsage,
+                    ),
+                )
+
+            assertEquals(listOf("Person Beta", "Person Alpha"), snapshot.contactResults.map { it.displayName })
+        }
+
+    @Test
+    fun search_invalidatesCacheWhenSettingUsageOrContactUsageChanges() =
+        runTest {
+            val engine = SearchEngine()
+            val baseRequest =
+                SearchQueryRequest(
+                    query = "Dan",
+                    contacts =
+                        listOf(
+                            ContactItem(id = 1L, displayName = "Dan Alpha", phoneNumber = "111"),
+                            ContactItem(id = 2L, displayName = "Dan Beta", phoneNumber = "222"),
+                        ),
+                    settings =
+                        listOf(
+                            SettingItem(id = "s1", title = "Dan Setting 1", intentAction = "a1"),
+                            SettingItem(id = "s2", title = "Dan Setting 2", intentAction = "a2"),
+                        ),
+                )
+
+            val s1 = engine.search(baseRequest)
+
+            val s2 =
+                engine.search(
+                    baseRequest.copy(
+                        contactUsage = mapOf(2L to UsageStats(launchCount = 10, lastLaunchedAtMillis = 1000L)),
+                    ),
+                )
+            assertNotSame(s1.contactResults, s2.contactResults)
+
+            val s3 =
+                engine.search(
+                    baseRequest.copy(
+                        settingUsage = mapOf("s2" to UsageStats(launchCount = 10, lastLaunchedAtMillis = 1000L)),
+                    ),
+                )
+            assertNotSame(s1.settingResults, s3.settingResults)
+        }
 }

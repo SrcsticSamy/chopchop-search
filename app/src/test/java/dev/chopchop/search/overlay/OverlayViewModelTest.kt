@@ -143,12 +143,24 @@ class FakeSearchCatalog(
 class FakeOverlaySettingsRepository(
     initialSettings: UserSettings = UserSettings(),
     initialAppUsage: Map<String, UsageStats> = emptyMap(),
+    initialSettingUsage: Map<String, UsageStats> = emptyMap(),
+    initialContactUsage: Map<Long, UsageStats> = emptyMap(),
 ) : SettingsRepository {
     private val _userSettings = MutableStateFlow(initialSettings)
     override val userSettings: Flow<UserSettings> = _userSettings
 
     private val _appUsage = MutableStateFlow(initialAppUsage)
     override val appUsage: Flow<Map<String, UsageStats>> = _appUsage
+
+    private val _settingUsage = MutableStateFlow(initialSettingUsage)
+    override val settingUsage: Flow<Map<String, UsageStats>> = _settingUsage
+
+    private val _contactUsage = MutableStateFlow(initialContactUsage)
+    override val contactUsage: Flow<Map<Long, UsageStats>> = _contactUsage
+
+    private var lastAppTimestamp = 0L
+    private var lastSettingTimestamp = 0L
+    private var lastContactTimestamp = 0L
 
     override suspend fun updateGesture(gesture: GestureType) {
         _userSettings.update { it.copy(selectedGesture = gesture) }
@@ -185,14 +197,50 @@ class FakeOverlaySettingsRepository(
         packageName: String,
         timestamp: Long,
     ) {
+        val effectiveTimestamp = maxOf(lastAppTimestamp + 1, timestamp)
+        lastAppTimestamp = effectiveTimestamp
         _appUsage.update { current ->
             val existing = current[packageName] ?: UsageStats()
             val updated =
                 existing.copy(
                     launchCount = existing.launchCount + 1,
-                    lastLaunchedAtMillis = timestamp,
+                    lastLaunchedAtMillis = effectiveTimestamp,
                 )
             current + (packageName to updated)
+        }
+    }
+
+    override suspend fun recordSettingLaunch(
+        settingId: String,
+        timestamp: Long,
+    ) {
+        val effectiveTimestamp = maxOf(lastSettingTimestamp + 1, timestamp)
+        lastSettingTimestamp = effectiveTimestamp
+        _settingUsage.update { current ->
+            val existing = current[settingId] ?: UsageStats()
+            val updated =
+                existing.copy(
+                    launchCount = existing.launchCount + 1,
+                    lastLaunchedAtMillis = effectiveTimestamp,
+                )
+            current + (settingId to updated)
+        }
+    }
+
+    override suspend fun recordContactUse(
+        contactId: Long,
+        timestamp: Long,
+    ) {
+        val effectiveTimestamp = maxOf(lastContactTimestamp + 1, timestamp)
+        lastContactTimestamp = effectiveTimestamp
+        _contactUsage.update { current ->
+            val existing = current[contactId] ?: UsageStats()
+            val updated =
+                existing.copy(
+                    launchCount = existing.launchCount + 1,
+                    lastLaunchedAtMillis = effectiveTimestamp,
+                )
+            current + (contactId to updated)
         }
     }
 }
@@ -558,6 +606,8 @@ class OverlayViewModelTest {
             assertEquals(1, searchCatalog.dialedContacts.size)
             assertEquals(contact, searchCatalog.dialedContacts[0])
             assertEquals(1, dismissCount)
+            val usage = settingsRepository.contactUsage.first()
+            assertEquals(1, usage[contact.id]?.launchCount)
         }
 
     @Test
@@ -573,6 +623,8 @@ class OverlayViewModelTest {
             assertEquals(1, searchCatalog.messagedContacts.size)
             assertEquals(contact, searchCatalog.messagedContacts[0])
             assertEquals(1, dismissCount)
+            val usage = settingsRepository.contactUsage.first()
+            assertEquals(1, usage[contact.id]?.launchCount)
         }
 
     @Test
@@ -802,6 +854,8 @@ class OverlayViewModelTest {
 
             assertEquals(1, searchCatalog.launchedSettings.size)
             assertEquals(setting, searchCatalog.launchedSettings[0])
+            val usage = settingsRepository.settingUsage.first()
+            assertEquals(1, usage[setting.id]?.launchCount)
             assertEquals(1, dismissCount)
         }
 
@@ -838,6 +892,8 @@ class OverlayViewModelTest {
 
             assertEquals(1, searchCatalog.launchedSettings.size)
             assertEquals("Display", searchCatalog.launchedSettings[0].title)
+            val usage = settingsRepository.settingUsage.first()
+            assertEquals(1, usage["settings.display"]?.launchCount)
             assertEquals(1, dismissCount)
         }
 
@@ -878,6 +934,8 @@ class OverlayViewModelTest {
             // Settings is visually above Contacts and Files, so IME Go must launch the Setting
             assertEquals(1, searchCatalog.launchedSettings.size)
             assertEquals("Wi-Fi", searchCatalog.launchedSettings[0].title)
+            val usage = settingsRepository.settingUsage.first()
+            assertEquals(1, usage["settings.wifi"]?.launchCount)
             assertTrue(searchCatalog.dialedContacts.isEmpty())
             assertTrue(searchCatalog.openedFiles.isEmpty())
             assertEquals(1, dismissCount)
@@ -1475,6 +1533,149 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, dismissCount)
+        }
+
+    @Test
+    fun zeroState_ranksSettingsByMostRecentlyUsed_afterSettingClickedAndImeGo() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // Initial zero state (no usage): catalog order (Wi-Fi, Bluetooth, Display)
+            val initialState = viewModel.uiState.value
+            assertEquals(
+                listOf("Wi-Fi", "Bluetooth", "Display"),
+                initialState.zeroStateSettings.map { it.title },
+            )
+
+            // 1. Click Display setting
+            val displaySetting = sampleSettings.first { it.id == "settings.display" }
+            viewModel.onAction(OverlayAction.SettingClicked(displaySetting))
+            advanceUntilIdle()
+
+            val settingUsageAfterClick = settingsRepository.settingUsage.first()
+            assertEquals(1, settingUsageAfterClick["settings.display"]?.launchCount)
+
+            // Zero-state settings should now rank Display first
+            val stateAfterDisplayClick = viewModel.uiState.value
+            assertEquals("Display", stateAfterDisplayClick.zeroStateSettings.first().title)
+
+            // 2. Launch Wi-Fi setting via IME Go on SETTINGS category
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+            val topSetting = viewModel.uiState.value.topSetting
+            assertEquals("Wi-Fi", topSetting?.title)
+
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            val settingUsageAfterImeGo = settingsRepository.settingUsage.first()
+            assertEquals(1, settingUsageAfterImeGo["settings.wifi"]?.launchCount)
+
+            // Clear query to inspect zero-state
+            viewModel.onAction(OverlayAction.ClearQuery)
+            advanceUntilIdle()
+
+            // Most recently used ranks first: Wi-Fi was launched after Display, so Wi-Fi is #1, Display is #2, Bluetooth is #3
+            val stateAfterImeGo = viewModel.uiState.value
+            assertEquals("Wi-Fi", stateAfterImeGo.zeroStateSettings[0].title)
+            assertEquals("Display", stateAfterImeGo.zeroStateSettings[1].title)
+            assertEquals("Bluetooth", stateAfterImeGo.zeroStateSettings[2].title)
+        }
+
+    @Test
+    fun contactActions_dialMessageAndImeGo_recordContactUsage() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val contact1 = sampleContacts[0]
+            val contact2 = sampleContacts[1]
+            val contact3 = sampleContacts[2]
+
+            // 1. ContactDialClicked records contact usage
+            viewModel.onAction(OverlayAction.ContactDialClicked(contact1))
+            advanceUntilIdle()
+
+            var usage = settingsRepository.contactUsage.first()
+            assertEquals(1, usage[contact1.id]?.launchCount)
+            assertEquals(1, searchCatalog.dialedContacts.size)
+            assertEquals(contact1, searchCatalog.dialedContacts[0])
+
+            // 2. ContactMessageClicked records contact usage
+            viewModel.onAction(OverlayAction.ContactMessageClicked(contact2))
+            advanceUntilIdle()
+
+            usage = settingsRepository.contactUsage.first()
+            assertEquals(1, usage[contact2.id]?.launchCount)
+            assertEquals(1, searchCatalog.messagedContacts.size)
+            assertEquals(contact2, searchCatalog.messagedContacts[0])
+
+            // 3. ImeGo on Contacts page records contact usage
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.CONTACTS))
+            advanceUntilIdle()
+            viewModel.onAction(OverlayAction.QueryChanged("Charlie"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+            val topContact = viewModel.uiState.value.topContact
+            assertEquals("Charlie Brown", topContact?.displayName)
+
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            usage = settingsRepository.contactUsage.first()
+            assertEquals(1, usage[contact3.id]?.launchCount)
+            assertEquals(2, searchCatalog.dialedContacts.size)
+            assertEquals(contact3, searchCatalog.dialedContacts[1])
+        }
+
+    @Test
+    fun zeroState_contactsShowsFavoritesFirst_andFillsRemainingSlotsWithMostUsed() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val contacts =
+                listOf(
+                    ContactItem(id = 1L, displayName = "Alice", phoneNumber = "111", isStarred = false),
+                    ContactItem(id = 2L, displayName = "Bob", phoneNumber = "222", isStarred = true),
+                    ContactItem(id = 3L, displayName = "Charlie", phoneNumber = "333", isStarred = false),
+                    ContactItem(id = 4L, displayName = "David", phoneNumber = "444", isStarred = true),
+                    ContactItem(id = 5L, displayName = "Eve", phoneNumber = "555", isStarred = false),
+                    ContactItem(id = 6L, displayName = "Frank", phoneNumber = "666", isStarred = false),
+                )
+            searchCatalog.setContacts(contacts)
+            advanceUntilIdle()
+
+            // Record usage for Eve (2 uses) and Charlie (1 use)
+            val eve = contacts.first { it.id == 5L }
+            val charlie = contacts.first { it.id == 3L }
+
+            viewModel.onAction(OverlayAction.ContactDialClicked(eve))
+            advanceUntilIdle()
+            viewModel.onAction(OverlayAction.ContactDialClicked(eve))
+            advanceUntilIdle()
+            viewModel.onAction(OverlayAction.ContactMessageClicked(charlie))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(SearchEngine.MAX_ZERO_STATE_ITEMS, state.zeroStateContacts.size)
+            assertEquals(4, state.zeroStateContacts.size)
+
+            // First two must be the starred favorites (Bob & David)
+            val firstTwoNames =
+                state.zeroStateContacts
+                    .take(2)
+                    .map { it.displayName }
+                    .toSet()
+            assertEquals(setOf("Bob", "David"), firstTwoNames)
+            assertTrue(state.zeroStateContacts.take(2).all { it.isStarred })
+
+            // Next two must be the most used non-starred contacts (Eve with 2 uses, Charlie with 1 use)
+            assertEquals(listOf("Eve", "Charlie"), state.zeroStateContacts.drop(2).map { it.displayName })
+            assertFalse(state.zeroStateContacts[2].isStarred)
+            assertFalse(state.zeroStateContacts[3].isStarred)
         }
 
     @Test

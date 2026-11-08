@@ -2,6 +2,7 @@ package dev.chopchop.search.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -32,6 +33,12 @@ interface SettingsRepository {
     val appUsage: Flow<Map<String, UsageStats>>
         get() = kotlinx.coroutines.flow.emptyFlow()
 
+    val settingUsage: Flow<Map<String, UsageStats>>
+        get() = kotlinx.coroutines.flow.emptyFlow()
+
+    val contactUsage: Flow<Map<Long, UsageStats>>
+        get() = kotlinx.coroutines.flow.emptyFlow()
+
     suspend fun updateGesture(gesture: GestureType)
 
     suspend fun updateSensitivity(sensitivity: GestureSensitivity)
@@ -52,6 +59,16 @@ interface SettingsRepository {
         timestamp: Long = System.currentTimeMillis(),
     ) {}
 
+    suspend fun recordSettingLaunch(
+        settingId: String,
+        timestamp: Long = System.currentTimeMillis(),
+    ) {}
+
+    suspend fun recordContactUse(
+        contactId: Long,
+        timestamp: Long = System.currentTimeMillis(),
+    ) {}
+
     object Keys {
         val GESTURE_TYPE = stringPreferencesKey("gesture_type")
         val GESTURE_SENSITIVITY = stringPreferencesKey("gesture_sensitivity")
@@ -60,6 +77,8 @@ interface SettingsRepository {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val APP_USAGE = stringSetPreferencesKey("app_usage")
+        val SETTING_USAGE = stringSetPreferencesKey("setting_usage")
+        val CONTACT_USAGE = stringSetPreferencesKey("contact_usage")
     }
 
     companion object {
@@ -76,6 +95,8 @@ class DataStoreSettingsRepository(
 
     private var warmStateFlow: StateFlow<UserSettings>? = null
     private var warmAppUsageFlow: StateFlow<Map<String, UsageStats>>? = null
+    private var warmSettingUsageFlow: StateFlow<Map<String, UsageStats>>? = null
+    private var warmContactUsageFlow: StateFlow<Map<Long, UsageStats>>? = null
 
     private val coldUserSettings: Flow<UserSettings> =
         dataStore.data
@@ -101,11 +122,41 @@ class DataStoreSettingsRepository(
                 mapPreferencesToAppUsage(preferences)
             }.distinctUntilChanged()
 
+    private val coldSettingUsage: Flow<Map<String, UsageStats>> =
+        dataStore.data
+            .catch { exception ->
+                if (exception is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw exception
+                }
+            }.map { preferences ->
+                parseUsageSet(preferences[SettingsRepository.Keys.SETTING_USAGE])
+            }.distinctUntilChanged()
+
+    private val coldContactUsage: Flow<Map<Long, UsageStats>> =
+        dataStore.data
+            .catch { exception ->
+                if (exception is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw exception
+                }
+            }.map { preferences ->
+                parseLongUsageSet(preferences[SettingsRepository.Keys.CONTACT_USAGE])
+            }.distinctUntilChanged()
+
     override val userSettings: Flow<UserSettings>
         get() = warmStateFlow ?: coldUserSettings
 
     override val appUsage: Flow<Map<String, UsageStats>>
         get() = warmAppUsageFlow ?: coldAppUsage
+
+    override val settingUsage: Flow<Map<String, UsageStats>>
+        get() = warmSettingUsageFlow ?: coldSettingUsage
+
+    override val contactUsage: Flow<Map<Long, UsageStats>>
+        get() = warmContactUsageFlow ?: coldContactUsage
 
     internal fun initWarmFlow(scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
         if (warmStateFlow == null) {
@@ -119,6 +170,22 @@ class DataStoreSettingsRepository(
         if (warmAppUsageFlow == null) {
             warmAppUsageFlow =
                 coldAppUsage.stateIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = emptyMap(),
+                )
+        }
+        if (warmSettingUsageFlow == null) {
+            warmSettingUsageFlow =
+                coldSettingUsage.stateIn(
+                    scope = scope,
+                    started = SharingStarted.Eagerly,
+                    initialValue = emptyMap(),
+                )
+        }
+        if (warmContactUsageFlow == null) {
+            warmContactUsageFlow =
+                coldContactUsage.stateIn(
                     scope = scope,
                     started = SharingStarted.Eagerly,
                     initialValue = emptyMap(),
@@ -179,38 +246,40 @@ class DataStoreSettingsRepository(
         timestamp: Long,
     ) {
         dataStore.edit { preferences ->
-            val currentSet = preferences[SettingsRepository.Keys.APP_USAGE] ?: emptySet()
-            val usageMap = HashMap<String, Pair<Int, Long>>(currentSet.size + 1)
-            for (entry in currentSet) {
-                val parts = entry.split(':')
-                if (parts.size >= 3) {
-                    val pkg = parts[0]
-                    val count = parts[1].toIntOrNull() ?: 0
-                    val ts = parts[2].toLongOrNull() ?: 0L
-                    usageMap[pkg] = Pair(count, ts)
-                }
-            }
+            recordUsageInPreferences(
+                preferences = preferences,
+                keyPreference = SettingsRepository.Keys.APP_USAGE,
+                itemKey = packageName,
+                timestamp = timestamp,
+            )
+        }
+    }
 
-            val existing = usageMap[packageName]
-            val newCount = (existing?.first ?: 0) + 1
-            usageMap[packageName] = Pair(newCount, timestamp)
+    override suspend fun recordSettingLaunch(
+        settingId: String,
+        timestamp: Long,
+    ) {
+        dataStore.edit { preferences ->
+            recordUsageInPreferences(
+                preferences = preferences,
+                keyPreference = SettingsRepository.Keys.SETTING_USAGE,
+                itemKey = settingId,
+                timestamp = timestamp,
+            )
+        }
+    }
 
-            // Cap to 100 most recently launched entries (drop oldest by timestamp)
-            val topEntries =
-                if (usageMap.size > 100) {
-                    usageMap.entries
-                        .sortedByDescending { it.value.second }
-                        .take(100)
-                } else {
-                    usageMap.entries
-                }
-
-            val newSet = HashSet<String>(topEntries.size)
-            for (e in topEntries) {
-                newSet.add("${e.key}:${e.value.first}:${e.value.second}")
-            }
-
-            preferences[SettingsRepository.Keys.APP_USAGE] = newSet
+    override suspend fun recordContactUse(
+        contactId: Long,
+        timestamp: Long,
+    ) {
+        dataStore.edit { preferences ->
+            recordUsageInPreferences(
+                preferences = preferences,
+                keyPreference = SettingsRepository.Keys.CONTACT_USAGE,
+                itemKey = contactId.toString(),
+                timestamp = timestamp,
+            )
         }
     }
 
@@ -254,19 +323,75 @@ class DataStoreSettingsRepository(
         return settings
     }
 
-    private fun mapPreferencesToAppUsage(preferences: Preferences): Map<String, UsageStats> {
-        val appUsageSet = preferences[SettingsRepository.Keys.APP_USAGE] ?: return emptyMap()
-        val map = LinkedHashMap<String, UsageStats>(appUsageSet.size)
-        for (entry in appUsageSet) {
-            val parts = entry.split(':')
-            if (parts.size >= 3) {
-                val pkg = parts[0]
-                val count = parts[1].toIntOrNull() ?: 0
-                val lastTimestamp = parts[2].toLongOrNull() ?: 0L
-                map[pkg] = UsageStats(launchCount = count, lastLaunchedAtMillis = lastTimestamp)
-            }
+    private fun mapPreferencesToAppUsage(preferences: Preferences): Map<String, UsageStats> =
+        parseUsageSet(preferences[SettingsRepository.Keys.APP_USAGE])
+
+    private fun parseUsageSet(rawSet: Set<String>?): Map<String, UsageStats> {
+        if (rawSet.isNullOrEmpty()) return emptyMap()
+        val map = LinkedHashMap<String, UsageStats>(rawSet.size)
+        for (entry in rawSet) {
+            val lastColon = entry.lastIndexOf(':')
+            if (lastColon <= 0) continue
+            val secondLastColon = entry.lastIndexOf(':', lastColon - 1)
+            if (secondLastColon <= 0) continue
+            val key = entry.substring(0, secondLastColon)
+            val count = entry.substring(secondLastColon + 1, lastColon).toIntOrNull() ?: continue
+            val timestamp = entry.substring(lastColon + 1).toLongOrNull() ?: continue
+            map[key] = UsageStats(launchCount = count, lastLaunchedAtMillis = timestamp)
         }
         return map
+    }
+
+    private fun parseLongUsageSet(rawSet: Set<String>?): Map<Long, UsageStats> {
+        val stringMap = parseUsageSet(rawSet)
+        if (stringMap.isEmpty()) return emptyMap()
+        val longMap = LinkedHashMap<Long, UsageStats>(stringMap.size)
+        for ((key, stats) in stringMap) {
+            val id = key.toLongOrNull() ?: continue
+            longMap[id] = stats
+        }
+        return longMap
+    }
+
+    private fun recordUsageInPreferences(
+        preferences: MutablePreferences,
+        keyPreference: Preferences.Key<Set<String>>,
+        itemKey: String,
+        timestamp: Long,
+    ) {
+        val currentSet = preferences[keyPreference] ?: emptySet()
+        val usageMap = HashMap<String, Pair<Int, Long>>(currentSet.size + 1)
+        for (entry in currentSet) {
+            val lastColon = entry.lastIndexOf(':')
+            if (lastColon <= 0) continue
+            val secondLastColon = entry.lastIndexOf(':', lastColon - 1)
+            if (secondLastColon <= 0) continue
+            val key = entry.substring(0, secondLastColon)
+            val count = entry.substring(secondLastColon + 1, lastColon).toIntOrNull() ?: continue
+            val ts = entry.substring(lastColon + 1).toLongOrNull() ?: continue
+            usageMap[key] = Pair(count, ts)
+        }
+
+        val existing = usageMap[itemKey]
+        val newCount = (existing?.first ?: 0) + 1
+        usageMap[itemKey] = Pair(newCount, timestamp)
+
+        // Cap to 100 most recently launched entries (drop oldest by timestamp)
+        val topEntries =
+            if (usageMap.size > 100) {
+                usageMap.entries
+                    .sortedByDescending { it.value.second }
+                    .take(100)
+            } else {
+                usageMap.entries
+            }
+
+        val newSet = HashSet<String>(topEntries.size)
+        for (e in topEntries) {
+            newSet.add("${e.key}:${e.value.first}:${e.value.second}")
+        }
+
+        preferences[keyPreference] = newSet
     }
 
     companion object {

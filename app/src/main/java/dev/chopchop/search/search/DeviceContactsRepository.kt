@@ -30,6 +30,7 @@ private val PHONE_PROJECTION =
         ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
         ContactsContract.CommonDataKinds.Phone.NUMBER,
         ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+        ContactsContract.CommonDataKinds.Phone.STARRED,
     )
 private const val PHONE_SORT_ORDER = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY} ASC"
 
@@ -135,12 +136,14 @@ internal class DeviceContactsRepository(
                     val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
                     val numberIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                     val photoIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
+                    val starredIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.STARRED)
 
                     do {
                         val contactId = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
                         val displayName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                         val rawNumber = if (numberIdx >= 0) cursor.getString(numberIdx) ?: "" else ""
                         val photoUri = if (photoIdx >= 0) cursor.getString(photoIdx) else null
+                        val isStarred = if (starredIdx >= 0) cursor.getInt(starredIdx) != 0 else false
 
                         val normalizedNumber = rawNumber.filter { !it.isWhitespace() }
                         val dedupeKey = Pair(contactId, normalizedNumber)
@@ -155,6 +158,7 @@ internal class DeviceContactsRepository(
                                     nickname = nickname,
                                     photoUri = photoUri,
                                     digitsOnlyPhone = digitsOnly,
+                                    isStarred = isStarred,
                                 ),
                             )
                         }

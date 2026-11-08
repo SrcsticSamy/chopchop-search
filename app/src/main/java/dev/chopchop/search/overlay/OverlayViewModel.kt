@@ -182,6 +182,8 @@ private data class SearchInputs(
     val catalog: CatalogSnapshot,
     val settings: UserSettings,
     val appUsage: Map<String, UsageStats>,
+    val settingUsage: Map<String, UsageStats>,
+    val contactUsage: Map<Long, UsageStats>,
     val deepState: DeepFileSearchState,
     val selectionState: CategorySelectionState,
 )
@@ -219,13 +221,21 @@ class OverlayViewModel(
     val uiState: StateFlow<OverlayUiState> =
         combine(
             combine(queryFlow, searchCatalog.snapshot, settingsRepository.userSettings, ::Triple),
-            combine(settingsRepository.appUsage, deepFileSearchFlow, categorySelectionFlow, ::Triple),
-        ) { (query, catalog, settings), (usage, deepState, selectionState) ->
+            combine(
+                settingsRepository.appUsage,
+                settingsRepository.settingUsage,
+                settingsRepository.contactUsage,
+                ::Triple,
+            ),
+            combine(deepFileSearchFlow, categorySelectionFlow, ::Pair),
+        ) { (query, catalog, settings), (appUsage, settingUsage, contactUsage), (deepState, selectionState) ->
             SearchInputs(
                 query = query,
                 catalog = catalog,
                 settings = settings,
-                appUsage = usage,
+                appUsage = appUsage,
+                settingUsage = settingUsage,
+                contactUsage = contactUsage,
                 deepState = deepState,
                 selectionState = selectionState,
             )
@@ -263,6 +273,8 @@ class OverlayViewModel(
                     deepFiles = if (hasDeepMatch) inputs.deepState.results else null,
                     enabledCategories = inputs.settings.enabledCategories,
                     appUsage = inputs.appUsage,
+                    settingUsage = inputs.settingUsage,
+                    contactUsage = inputs.contactUsage,
                 ),
             )
 
@@ -475,11 +487,17 @@ class OverlayViewModel(
     }
 
     private fun handleContactDialClicked(contact: ContactItem) {
+        viewModelScope.launch(searchDispatcher) {
+            settingsRepository.recordContactUse(contact.id)
+        }
         searchCatalog.dialContact(contact)
         _dismissEvent.tryEmit(Unit)
     }
 
     private fun handleContactMessageClicked(contact: ContactItem) {
+        viewModelScope.launch(searchDispatcher) {
+            settingsRepository.recordContactUse(contact.id)
+        }
         searchCatalog.messageContact(contact)
         _dismissEvent.tryEmit(Unit)
     }
@@ -490,6 +508,9 @@ class OverlayViewModel(
     }
 
     private fun handleSettingClicked(settingItem: SettingItem) {
+        viewModelScope.launch(searchDispatcher) {
+            settingsRepository.recordSettingLaunch(settingItem.id)
+        }
         searchCatalog.launchSetting(settingItem)
         _dismissEvent.tryEmit(Unit)
     }
@@ -512,6 +533,9 @@ class OverlayViewModel(
             SearchCategory.SETTINGS -> {
                 val setting = currentState.topSetting
                 if (setting != null) {
+                    viewModelScope.launch(searchDispatcher) {
+                        settingsRepository.recordSettingLaunch(setting.id)
+                    }
                     if (searchCatalog.launchSetting(setting)) {
                         _dismissEvent.tryEmit(Unit)
                     }
@@ -520,6 +544,9 @@ class OverlayViewModel(
             SearchCategory.CONTACTS -> {
                 val contact = currentState.topContact
                 if (contact != null) {
+                    viewModelScope.launch(searchDispatcher) {
+                        settingsRepository.recordContactUse(contact.id)
+                    }
                     if (searchCatalog.dialContact(contact)) {
                         _dismissEvent.tryEmit(Unit)
                     }
