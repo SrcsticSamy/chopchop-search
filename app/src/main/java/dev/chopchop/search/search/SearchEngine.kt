@@ -179,23 +179,23 @@ class SearchEngine {
                 if (!isAppsEnabled) {
                     emptyList()
                 } else {
-                    var switcherApps = emptyList<AppItem>()
+                    val frequentPackages = zeroStateApps.map { it.packageName }.toSet()
                     if (request.recentPackages.isNotEmpty()) {
                         val appByPackage = HashMap<String, AppItem>(request.apps.size)
                         for (app in request.apps) {
                             appByPackage.putIfAbsent(app.packageName, app)
                         }
-                        switcherApps =
-                            request.recentPackages
-                                .mapNotNull { appByPackage[it] }
-                                .distinctBy { it.packageName }
-                                .take(MAX_RECENT_SWITCHER_APPS)
-                    }
-                    if (switcherApps.isEmpty()) {
+                        request.recentPackages
+                            .mapNotNull { appByPackage[it] }
+                            .distinctBy { it.packageName }
+                            .filter { !frequentPackages.contains(it.packageName) }
+                            .take(MAX_RECENT_SWITCHER_APPS)
+                    } else {
                         val usedApps = ArrayList<AppRecentSortKey>()
                         val seenPackages = HashSet<String>()
                         for (app in request.apps) {
                             if (!seenPackages.add(app.packageName)) continue
+                            if (frequentPackages.contains(app.packageName)) continue
                             val usage = request.appUsage[app.packageName]
                             val lastLaunched = usage?.lastLaunchedAtMillis ?: 0L
                             if (lastLaunched > 0L) {
@@ -216,8 +216,6 @@ class SearchEngine {
                             fallback.add(usedApps[i].app)
                         }
                         fallback
-                    } else {
-                        switcherApps
                     }
                 }
 

@@ -1711,37 +1711,61 @@ class OverlayViewModelTest {
     }
 
     @Test
-    fun recentSwitcherApps_reflectsRecentPackagesWhenAvailable() =
+    fun recentSwitcherApps_reflectsRecentPackagesWhenAvailable_excludingFrequentApps() =
         runTest(testDispatcher) {
             subscribeUiState()
             advanceUntilIdle()
 
-            searchCatalog.setRecentPackages(listOf("com.android.camera", "com.android.chrome"))
+            // sampleApps zeroStateApps without usage has Calculator, Calendar, Camera, Chrome
+            // Pass Camera (in frequent) and Chromium + Clock (not in frequent)
+            searchCatalog.setRecentPackages(
+                listOf("com.android.camera", "org.chromium.chrome", "com.google.android.deskclock"),
+            )
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            // Camera is excluded because it is in Frequent (zeroStateApps)
+            assertEquals(2, state.recentSwitcherApps.size)
+            assertEquals("Chromium", state.recentSwitcherApps[0].label)
+            assertEquals("Clock", state.recentSwitcherApps[1].label)
+        }
+
+    @Test
+    fun recentSwitcherApps_fallsBackToAppUsageRecencyWhenRecentPackagesIsEmpty_excludingFrequentApps() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val calculatorApp = sampleApps.first { it.label == "Calculator" }
+            val calendarApp = sampleApps.first { it.label == "Calendar" }
+            val cameraApp = sampleApps.first { it.label == "Camera" }
+            val chromeApp = sampleApps.first { it.label == "Chrome" }
+            val clockApp = sampleApps.first { it.label == "Clock" }
+            val chromiumApp = sampleApps.first { it.label == "Chromium" }
+
+            // Launch 4 apps twice so they become the top 4 in zeroStateApps (Frequent)
+            repeat(2) {
+                viewModel.onAction(OverlayAction.AppClicked(calculatorApp))
+                viewModel.onAction(OverlayAction.AppClicked(calendarApp))
+                viewModel.onAction(OverlayAction.AppClicked(cameraApp))
+                viewModel.onAction(OverlayAction.AppClicked(chromeApp))
+            }
+            advanceUntilIdle()
+
+            // Launch Clock and Chromium once so they are in appUsage recency but not Frequent
+            viewModel.onAction(OverlayAction.AppClicked(clockApp))
+            advanceUntilIdle()
+            viewModel.onAction(OverlayAction.AppClicked(chromiumApp))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
             assertEquals(2, state.recentSwitcherApps.size)
-            assertEquals("Camera", state.recentSwitcherApps[0].label)
-            assertEquals("Chrome", state.recentSwitcherApps[1].label)
-        }
-
-    @Test
-    fun recentSwitcherApps_fallsBackToAppUsageRecencyWhenRecentPackagesIsEmpty() =
-        runTest(testDispatcher) {
-            subscribeUiState()
-            advanceUntilIdle()
-
-            val clockApp = sampleApps.first { it.label == "Clock" }
-            val cameraApp = sampleApps.first { it.label == "Camera" }
-
-            viewModel.onAction(OverlayAction.AppClicked(clockApp))
-            advanceUntilIdle()
-            viewModel.onAction(OverlayAction.AppClicked(cameraApp))
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertTrue(state.recentSwitcherApps.isNotEmpty())
-            assertEquals("Camera", state.recentSwitcherApps[0].label)
+            assertEquals("Chromium", state.recentSwitcherApps[0].label)
             assertEquals("Clock", state.recentSwitcherApps[1].label)
+            // Verify top 4 zeroStateApps are the 4 frequent apps
+            assertEquals(
+                listOf("Chrome", "Camera", "Calendar", "Calculator"),
+                state.zeroStateApps.map { it.label },
+            )
         }
 }

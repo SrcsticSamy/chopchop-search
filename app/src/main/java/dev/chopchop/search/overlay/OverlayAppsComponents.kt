@@ -81,7 +81,7 @@ internal fun AppsCategoryPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SectionHeader(title = "Recent Apps")
+                        SectionHeader(title = "Recent")
                         recentSwitcherApps.take(8).chunked(4).forEach { rowApps ->
                             AppGridRow(
                                 apps = rowApps,

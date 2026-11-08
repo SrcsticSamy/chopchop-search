@@ -223,7 +223,7 @@ internal class LauncherAppsRepository(
         val lastResumedMap = LinkedHashMap<String, Long>()
 
         runCatching {
-            val events = usageStatsManager.queryEvents(now - 24 * 3600_000L, now)
+            val events = usageStatsManager.queryEvents(now - 12 * 3600_000L, now)
             val event = UsageEvents.Event()
             while (events != null && events.hasNextEvent()) {
                 events.getNextEvent(event)
@@ -231,27 +231,6 @@ internal class LauncherAppsRepository(
                     val pkg = event.packageName
                     if (pkg != null) {
                         lastResumedMap[pkg] = maxOf(lastResumedMap[pkg] ?: 0L, event.timeStamp)
-                    }
-                }
-            }
-        }
-
-        if (lastResumedMap.size < 8) {
-            runCatching {
-                val stats =
-                    usageStatsManager.queryUsageStats(
-                        UsageStatsManager.INTERVAL_DAILY,
-                        now - 7 * 24 * 3600_000L,
-                        now,
-                    )
-                if (stats != null) {
-                    for (stat in stats) {
-                        if (stat.lastTimeUsed > 0L) {
-                            val pkg = stat.packageName
-                            if (pkg != null) {
-                                lastResumedMap[pkg] = maxOf(lastResumedMap[pkg] ?: 0L, stat.lastTimeUsed)
-                            }
-                        }
                     }
                 }
             }

@@ -1104,7 +1104,7 @@ class SearchEngineTest {
         }
 
     @Test
-    fun zeroState_recentSwitcherApps_usesRecentPackagesWhenProvided_maintainsOrderCapsAtEight_andAllowsOverlapWithZeroStateApps() =
+    fun zeroState_recentSwitcherApps_usesRecentPackagesWhenProvided_maintainsOrder_andExcludesZeroStateApps() =
         runTest {
             val engine = SearchEngine()
             val apps =
@@ -1137,15 +1137,16 @@ class SearchEngineTest {
 
             assertTrue(snapshot.isZeroState)
             assertEquals(listOf("pkg.1", "pkg.2", "pkg.3", "pkg.4"), snapshot.zeroStateApps.map { it.packageName })
+            // Excludes pkg.1, pkg.2, pkg.3, pkg.4 because they are in zeroStateApps (Frequent)
             assertEquals(
-                listOf("pkg.10", "pkg.1", "pkg.9", "pkg.2", "pkg.8", "pkg.7", "pkg.6", "pkg.5"),
+                listOf("pkg.10", "pkg.9", "pkg.8", "pkg.7", "pkg.6", "pkg.5"),
                 snapshot.recentSwitcherApps.map { it.packageName },
             )
-            assertEquals(SearchEngine.MAX_RECENT_SWITCHER_APPS, snapshot.recentSwitcherApps.size)
+            assertEquals(6, snapshot.recentSwitcherApps.size)
         }
 
     @Test
-    fun zeroState_recentSwitcherApps_fallsBackToAppUsageWhenRecentPackagesEmpty_sortedByLastLaunchedDescending() =
+    fun zeroState_recentSwitcherApps_fallsBackToAppUsageWhenRecentPackagesEmpty_excludingZeroStateApps() =
         runTest {
             val engine = SearchEngine()
             val apps =
@@ -1181,11 +1182,13 @@ class SearchEngineTest {
             val snapshot = engine.search(request)
 
             assertTrue(snapshot.isZeroState)
+            // zeroStateApps: pkg.1, pkg.10, pkg.5, pkg.9
+            // recentSwitcherApps: pkg.2, pkg.4, pkg.6, pkg.7, pkg.3, pkg.8 (excluding frequent apps)
             assertEquals(
-                listOf("pkg.2", "pkg.4", "pkg.6", "pkg.7", "pkg.3", "pkg.8", "pkg.9", "pkg.5"),
+                listOf("pkg.2", "pkg.4", "pkg.6", "pkg.7", "pkg.3", "pkg.8"),
                 snapshot.recentSwitcherApps.map { it.packageName },
             )
-            assertEquals(SearchEngine.MAX_RECENT_SWITCHER_APPS, snapshot.recentSwitcherApps.size)
+            assertEquals(6, snapshot.recentSwitcherApps.size)
         }
 
     @Test
