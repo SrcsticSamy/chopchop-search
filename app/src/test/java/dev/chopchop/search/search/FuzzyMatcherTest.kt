@@ -48,29 +48,59 @@ class FuzzyMatcherTest {
         assertNotNull(substring)
         assertEquals(MatchTier.SUBSEQUENCE, substring?.tier)
 
-        val subsequence = FuzzyMatcher.match("YouTube", "tbe")
-        assertNotNull(subsequence)
-        assertEquals(MatchTier.SUBSEQUENCE, subsequence?.tier)
+        // Tier 3B non-contiguous subsequence allows gaps <= 1
+        val ytSubsequence = FuzzyMatcher.match("YouTube", "tbe")
+        assertNotNull(ytSubsequence)
+        assertEquals(MatchTier.SUBSEQUENCE, ytSubsequence?.tier)
+
+        val camSubsequence = FuzzyMatcher.match("Camera", "cma")
+        assertNotNull(camSubsequence)
+        assertEquals(MatchTier.SUBSEQUENCE, camSubsequence?.tier)
+
+        val calSubsequence = FuzzyMatcher.match("Calendar", "calndar")
+        assertNotNull(calSubsequence)
+        assertEquals(MatchTier.SUBSEQUENCE, calSubsequence?.tier)
+
+        // Word-boundary jumps match with gaps <= qLen * 3
+        val wordBoundaryJump = FuzzyMatcher.match("Google Play", "gplay")
+        assertNotNull(wordBoundaryJump)
+        assertEquals(MatchTier.SUBSEQUENCE, wordBoundaryJump?.tier)
+
+        // Multi-gap scattered characters without word-boundary jumps return null
+        val scatteredAudio = FuzzyMatcher.match("Media & Audio", "medo")
+        assertNull(scatteredAudio)
+
+        val scatteredVolume = FuzzyMatcher.match("Media Volume", "medo")
+        assertNull(scatteredVolume)
     }
 
     @Test
     fun tier4_damerauLevenshteinTypoToleranceAndGating() {
-        // Query length < 4 is disabled for typo matching (never triggers Tier 4)
+        // Query length < 5 is disabled for typo matching (never triggers Tier 4)
         val shortQuery = FuzzyMatcher.match("Chrome", "cma")
         assertNull(shortQuery)
 
-        val nonTypoSubsequence = FuzzyMatcher.match("Camera", "cma")
-        assertNotNull(nonTypoSubsequence)
-        assertEquals(MatchTier.SUBSEQUENCE, nonTypoSubsequence?.tier)
+        val medoMode = FuzzyMatcher.match("mode", "medo")
+        assertNull(medoMode)
 
-        // 4-7 char query allows max 1 edit
+        val medoMedia = FuzzyMatcher.match("Media", "medo")
+        assertNull(medoMedia)
+
+        // 5-7 char query allows max 1 edit ONLY when first letter matches
         val transposition = FuzzyMatcher.match("Chrome", "chorme")
         assertNotNull(transposition)
         assertEquals(MatchTier.TYPO_LEVENSHTEIN, transposition?.tier)
 
+        val firstLetterMismatch = FuzzyMatcher.match("Chrome", "xhrome")
+        assertNull(firstLetterMismatch)
+
         val typo = FuzzyMatcher.match("Calendar", "calemdar")
         assertNotNull(typo)
         assertEquals(MatchTier.TYPO_LEVENSHTEIN, typo?.tier)
+
+        val bluetoothTypo = FuzzyMatcher.match("Bluetooth", "bleutooth")
+        assertNotNull(bluetoothTypo)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, bluetoothTypo?.tier)
 
         // In-order subsequence of 4+ chars matches SUBSEQUENCE above TYPO_LEVENSHTEIN
         val inOrderSubseq = FuzzyMatcher.match("Calendar", "calndar")

@@ -30,6 +30,10 @@ data class SearchSnapshot(
     val topAppHit: AppItem? = null,
     val autoJumpCategory: SearchCategory = SearchCategory.APPS,
     val defaultCategory: SearchCategory = SearchCategory.APPS,
+    val topAppTier: MatchTier? = null,
+    val topSettingTier: MatchTier? = null,
+    val topContactTier: MatchTier? = null,
+    val topFileTier: MatchTier? = null,
 ) {
     val topApp: AppItem? = topAppHit ?: appResults.firstOrNull()
     val topSetting: SettingItem? = settingResults.firstOrNull()
@@ -55,6 +59,14 @@ data class SearchSnapshot(
             SearchCategory.SETTINGS -> settingResults.size
             SearchCategory.CONTACTS -> contactResults.size
             SearchCategory.FILES -> fileResults.size
+        }
+
+    fun bestTierFor(category: SearchCategory): MatchTier? =
+        when (category) {
+            SearchCategory.APPS -> topAppTier
+            SearchCategory.SETTINGS -> topSettingTier
+            SearchCategory.CONTACTS -> topContactTier
+            SearchCategory.FILES -> topFileTier
         }
 }
 
@@ -252,6 +264,10 @@ class SearchEngine {
                 topAppHit = topAppHit,
                 autoJumpCategory = autoJumpCategory,
                 defaultCategory = defaultCategory,
+                topAppTier = rankedApps.firstOrNull()?.tier,
+                topSettingTier = rankedSettings.firstOrNull()?.tier,
+                topContactTier = rankedContacts.firstOrNull()?.tier,
+                topFileTier = rankedFiles.firstOrNull()?.tier,
             )
 
         lastCached =
@@ -391,7 +407,7 @@ class SearchEngine {
                 var bestKeywordScore = -1
                 var bestKeywordTier: MatchTier? = null
                 for (keyword in setting.keywords) {
-                    val km = FuzzyMatcher.matchPrepared(keyword, pq)
+                    val km = FuzzyMatcher.matchPrepared(keyword, pq, fastPassOnly = true)
                     if (km != null && km.score > bestKeywordScore) {
                         bestKeywordScore = km.score
                         bestKeywordTier = km.tier
@@ -404,7 +420,7 @@ class SearchEngine {
                 }
 
                 if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE && setting.summary != null) {
-                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq)
+                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq, fastPassOnly = true)
                     if (summaryMatch != null && summaryMatch.score > bestScore) {
                         bestScore = summaryMatch.score
                         bestTier = summaryMatch.tier

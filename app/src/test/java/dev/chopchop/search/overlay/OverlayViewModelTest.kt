@@ -1345,6 +1345,127 @@ class OverlayViewModelTest {
         }
 
     @Test
+    fun smartAutoJump_typingMedThenMedo_jumpsFromSettingsToContacts() =
+        runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.media",
+                        title = "Media",
+                        intentAction = "android.settings.MEDIA_SOUND",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 10L,
+                        displayName = "Medo",
+                        phoneNumber = "+15550002",
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("med"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("medo"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+        }
+
+    @Test
+    fun smartAutoJump_whenCurrentCategoryHasLowerTierMatch_jumpsToSuperiorExactOrPrefixMatch() =
+        runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.intermediate",
+                        title = "Intermediate",
+                        intentAction = "android.settings.INTERMEDIATE",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 20L,
+                        displayName = "Media Player",
+                        phoneNumber = "+15550003",
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("inter"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("media"))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.settingResults.size)
+            assertEquals(1, viewModel.uiState.value.contactResults.size)
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+        }
+
+    @Test
+    fun categorySelection_deadEndRescue_unlocksAndAutoJumpsWhenManualTabBecomesEmpty() =
+        runTest(testDispatcher) {
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 1L,
+                        displayName = "Alice Smith",
+                        phoneNumber = "+15551234567",
+                    ),
+                ),
+            )
+            searchCatalog.setFiles(
+                listOf(
+                    FileItem(
+                        id = 1L,
+                        displayName = "Notes.txt",
+                        path = "/sdcard/Notes.txt",
+                        mimeType = "text/plain",
+                        sizeBytes = 100L,
+                        parentDirectory = "sdcard",
+                        fileType = FileType.DOCUMENT,
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.FILES))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("Notes"))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("ZzZzZz"))
+            advanceUntilIdle()
+            assertEquals(0, viewModel.uiState.value.fileResults.size)
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("Alice"))
+            advanceUntilIdle()
+            assertEquals(0, viewModel.uiState.value.fileResults.size)
+            assertEquals(1, viewModel.uiState.value.contactResults.size)
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("Camera"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+        }
+
+    @Test
     fun dismissRequested_emitsDismissEvent() =
         runTest(testDispatcher) {
             subscribeUiState()

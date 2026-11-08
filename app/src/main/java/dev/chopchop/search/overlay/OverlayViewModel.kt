@@ -11,6 +11,7 @@ import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.CatalogSnapshot
 import dev.chopchop.search.search.ContactItem
 import dev.chopchop.search.search.FileItem
+import dev.chopchop.search.search.MatchTier
 import dev.chopchop.search.search.SearchCatalog
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SearchQueryRequest
@@ -173,6 +174,7 @@ private data class DeepFileSearchState(
 private data class CategorySelectionState(
     val activeCategory: SearchCategory = SearchCategory.APPS,
     val isUserLocked: Boolean = false,
+    val lockedAtQuery: String? = null,
 )
 
 private data class SearchInputs(
@@ -296,16 +298,21 @@ class OverlayViewModel(
         }
 
         if (selection.isUserLocked && validActive != null) {
-            emit(
-                OverlayUiState(
-                    snapshot = snapshot,
-                    selectedCategory = validActive,
-                    enabledCategoriesSet = enabledSet,
-                    isSearchingMoreFiles = isSearchingMoreFiles,
-                    hasSearchedMoreFiles = hasDeepMatch,
-                ),
-            )
-            return
+            val isCurrentQueryLocked = selection.lockedAtQuery == inputs.query
+            val currentCount = snapshot.matchCountFor(validActive)
+            val targetCategory = snapshot.autoJumpCategory
+            if (isCurrentQueryLocked || currentCount > 0 || snapshot.matchCountFor(targetCategory) == 0 || validActive == targetCategory) {
+                emit(
+                    OverlayUiState(
+                        snapshot = snapshot,
+                        selectedCategory = validActive,
+                        enabledCategoriesSet = enabledSet,
+                        isSearchingMoreFiles = isSearchingMoreFiles,
+                        hasSearchedMoreFiles = hasDeepMatch,
+                    ),
+                )
+                return
+            }
         }
 
         if (validActive == null) {
@@ -328,12 +335,19 @@ class OverlayViewModel(
 
         val currentCount = snapshot.matchCountFor(validActive)
         val targetCategory = snapshot.autoJumpCategory
+        val targetBestTier = snapshot.bestTierFor(targetCategory)
+        val currentBestTier = snapshot.bestTierFor(validActive)
+        val targetHasSuperiorExactOrPrefix =
+            targetBestTier == MatchTier.EXACT_OR_PREFIX &&
+                (currentBestTier == null || targetBestTier.baseScore > currentBestTier.baseScore)
+
         val shouldAutoJump =
             validActive != targetCategory &&
                 (
                     currentCount == 0 ||
                         validActive == snapshot.defaultCategory ||
-                        targetCategory == SearchCategory.APPS
+                        targetCategory == SearchCategory.APPS ||
+                        targetHasSuperiorExactOrPrefix
                 )
 
         if (!shouldAutoJump) {
@@ -414,7 +428,12 @@ class OverlayViewModel(
     }
 
     private fun handleCategorySelected(category: SearchCategory) {
-        categorySelectionFlow.value = CategorySelectionState(activeCategory = category, isUserLocked = true)
+        categorySelectionFlow.value =
+            CategorySelectionState(
+                activeCategory = category,
+                isUserLocked = true,
+                lockedAtQuery = queryFlow.value,
+            )
     }
 
     private fun handleQueryChanged(newQuery: String) {

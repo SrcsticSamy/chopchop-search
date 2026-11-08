@@ -607,6 +607,131 @@ class SearchEngineTest {
         }
 
     @Test
+    fun settings_secondaryTextUsesFastPassOnly_rejectsLooseTyposAndLooseSubsequencesOnKeywordsAndSummaries() =
+        runTest {
+            val engine = SearchEngine()
+
+            // 1. Title typo matches: "bleutooth" -> Bluetooth (title typo tolerance remains)
+            val titleTypoSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "bleutooth",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(titleTypoSnapshot.settingResults.isNotEmpty())
+            assertEquals("Bluetooth", titleTypoSnapshot.settingResults[0].title)
+
+            // 2. Direct prefix/substring on keywords works (fast pass):
+            // "broadband" matches Wi-Fi
+            val keywordFastSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "broadband",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(keywordFastSnapshot.settingResults.isNotEmpty())
+            assertEquals("Wi-Fi", keywordFastSnapshot.settingResults[0].title)
+
+            // 3. Typo on keyword: "broadbandd" (1 edit from "broadband", length 10)
+            // MUST NOT match keywords because keywords use fastPassOnly = true!
+            val keywordTypoSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "broadbandd",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(keywordTypoSnapshot.settingResults.isEmpty())
+
+            // 4. Loose typo on summary: "prefrence" vs summary "System settings & configuration" / keywords
+            val summaryTypoSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "prefrence",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertTrue(summaryTypoSnapshot.settingResults.isEmpty())
+        }
+
+    @Test
+    fun bestTierFor_returnsTopMatchTierPerCategory_andNullOnZeroStateOrNoMatch() =
+        runTest {
+            val engine = SearchEngine()
+
+            // Query "Calculator":
+            // Apps: "Calculator" -> EXACT_OR_PREFIX
+            // Settings: none
+            // Contacts: none
+            // Files: none
+            val calculatorSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Calculator",
+                        apps = sampleApps,
+                        contacts = sampleContacts,
+                        files = sampleFiles,
+                        settings = sampleSettings,
+                    ),
+                )
+            assertEquals(MatchTier.EXACT_OR_PREFIX, calculatorSnapshot.topAppTier)
+            assertEquals(MatchTier.EXACT_OR_PREFIX, calculatorSnapshot.bestTierFor(SearchCategory.APPS))
+            assertNull(calculatorSnapshot.topSettingTier)
+            assertNull(calculatorSnapshot.bestTierFor(SearchCategory.SETTINGS))
+            assertNull(calculatorSnapshot.topContactTier)
+            assertNull(calculatorSnapshot.bestTierFor(SearchCategory.CONTACTS))
+            assertNull(calculatorSnapshot.topFileTier)
+            assertNull(calculatorSnapshot.bestTierFor(SearchCategory.FILES))
+
+            // Query "Wi-Fi":
+            // Settings: "Wi-Fi" -> EXACT_OR_PREFIX
+            val wifiSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Wi-Fi",
+                        apps = sampleApps,
+                        contacts = sampleContacts,
+                        files = sampleFiles,
+                        settings = sampleSettings,
+                    ),
+                )
+            assertEquals(MatchTier.EXACT_OR_PREFIX, wifiSnapshot.topSettingTier)
+            assertEquals(MatchTier.EXACT_OR_PREFIX, wifiSnapshot.bestTierFor(SearchCategory.SETTINGS))
+
+            // Query "bleutooth":
+            // Settings: "Bluetooth" -> TYPO_LEVENSHTEIN
+            val bluetoothSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "bleutooth",
+                        settings = sampleSettings,
+                    ),
+                )
+            assertEquals(MatchTier.TYPO_LEVENSHTEIN, bluetoothSnapshot.topSettingTier)
+            assertEquals(MatchTier.TYPO_LEVENSHTEIN, bluetoothSnapshot.bestTierFor(SearchCategory.SETTINGS))
+
+            // Zero state: all best tiers are null
+            val zeroSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "",
+                        apps = sampleApps,
+                        settings = sampleSettings,
+                    ),
+                )
+            assertNull(zeroSnapshot.topAppTier)
+            assertNull(zeroSnapshot.bestTierFor(SearchCategory.APPS))
+            assertNull(zeroSnapshot.topSettingTier)
+            assertNull(zeroSnapshot.bestTierFor(SearchCategory.SETTINGS))
+            assertNull(zeroSnapshot.topContactTier)
+            assertNull(zeroSnapshot.bestTierFor(SearchCategory.CONTACTS))
+            assertNull(zeroSnapshot.topFileTier)
+            assertNull(zeroSnapshot.bestTierFor(SearchCategory.FILES))
+        }
+
+    @Test
     fun autoJump_prefersAppsWhenAppMatchIsAtLeastSubsequenceTier() =
         runTest {
             val engine = SearchEngine()
