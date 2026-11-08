@@ -11,6 +11,7 @@ import android.os.Process
 import android.os.UserHandle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,8 +88,8 @@ internal class LauncherAppsRepository(
     init {
         try {
             launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
-        } catch (_: Exception) {
-            // Graceful fallback for non-standard environments
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn(TAG, "Failed to register LauncherApps callback: ${e.message}")
         }
     }
 
@@ -136,7 +137,8 @@ internal class LauncherAppsRepository(
             } else {
                 false
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn(TAG, "Failed to launch package $packageName: ${e.message}")
             false
         }
 
@@ -164,7 +166,8 @@ internal class LauncherAppsRepository(
                 }.sortedBy { it.label.lowercase() }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            DiagnosticsLogger.error(TAG, "Failed querying installed apps", e)
             emptyList()
         }
 
@@ -184,4 +187,8 @@ internal class LauncherAppsRepository(
     }
 
     override fun close() = unregister()
+
+    private companion object {
+        const val TAG = "LauncherAppsRepo"
+    }
 }

@@ -187,6 +187,8 @@ class MainActivity : ComponentActivity() {
             ControlCenterEffect.RequestBatteryExemption -> {
                 runCatching {
                     startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }.onFailure { e ->
+                    DiagnosticsLogger.warn("MainActivity", "Failed to open battery optimization settings: ${e.message}")
                 }
             }
             ControlCenterEffect.OpenAppBatterySettings -> {
@@ -197,6 +199,8 @@ class MainActivity : ComponentActivity() {
                             Uri.parse("package:$packageName"),
                         ),
                     )
+                }.onFailure { e ->
+                    DiagnosticsLogger.warn("MainActivity", "Failed to open app details settings: ${e.message}")
                 }
             }
             ControlCenterEffect.RequestContactsPermission -> {
@@ -214,6 +218,8 @@ class MainActivity : ComponentActivity() {
                     }.onFailure {
                         runCatching {
                             startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                        }.onFailure { e ->
+                            DiagnosticsLogger.warn("MainActivity", "Failed to open all files access settings: ${e.message}")
                         }
                     }
                 }

@@ -15,6 +15,8 @@ import android.os.HandlerThread
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +28,8 @@ import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val TAG = "DeviceFileRepo"
 
 /**
  * Local storage and MediaStore source adapter backing [SearchCatalog].
@@ -67,7 +71,8 @@ internal class DeviceFileRepository(
             )
             observerThread = thread
             contentObserver = observer
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn(TAG, "Failed to register file observer: ${e.message}")
             runCatching { thread.quitSafely() }
         }
     }
@@ -180,6 +185,13 @@ internal class DeviceFileRepository(
                             count++
                         }
                     }
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                if (e is SecurityException) {
+                    DiagnosticsLogger.warn(TAG, "Deep file MediaStore query blocked: ${e.message}")
+                } else {
+                    DiagnosticsLogger.error(TAG, "Deep file MediaStore query failed", e)
+                }
             }
 
             // 2. Deep directory walk across all standard user folders if broad access is granted
@@ -284,6 +296,13 @@ internal class DeviceFileRepository(
                         count++
                     }
                 }
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            if (e is SecurityException) {
+                DiagnosticsLogger.warn(TAG, "Hot file MediaStore query blocked: ${e.message}")
+            } else {
+                DiagnosticsLogger.error(TAG, "Hot file MediaStore query failed", e)
+            }
         }
 
         if (hasBroadAccess) {
@@ -383,6 +402,8 @@ internal class DeviceFileRepository(
                 }
             context.startActivity(intent)
             true
+        }.onFailure { e ->
+            DiagnosticsLogger.warn(TAG, "Failed opening file ${fileItem.displayName}: ${e.message}")
         }.getOrDefault(false)
 
     fun unregister() {

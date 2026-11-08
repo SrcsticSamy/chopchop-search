@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +24,8 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val TAG = "SystemSettingsRepo"
 
 private val KEYWORD_SPLIT_REGEX = Regex("[\\s\\-_/]+")
 private val CAMEL_CASE_SPLIT_REGEX = Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
@@ -54,6 +58,8 @@ internal class DeviceSystemSettingsRepository(
             val intent = item.createIntent()
             context.startActivity(intent)
             true
+        }.onFailure { e ->
+            DiagnosticsLogger.warn(TAG, "Failed launching setting ${item.id}: ${e.message}")
         }.getOrDefault(false)
 
     fun refreshSettings() {
@@ -75,6 +81,9 @@ internal class DeviceSystemSettingsRepository(
                         } else {
                             dynamicDiscoverer(packageManager, settingsPackageName)
                         }
+                    }.onFailure { e ->
+                        if (e is CancellationException) throw e
+                        DiagnosticsLogger.warn(TAG, "Sub-settings discovery failed: ${e.message}")
                     }.getOrDefault(emptyList())
 
                 // 3. Merge, deduplicate, and validate runtime resolution

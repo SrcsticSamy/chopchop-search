@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val TAG = "DeviceContactsRepo"
 
 private val PHONE_PROJECTION =
     arrayOf(
@@ -72,7 +76,8 @@ internal class DeviceContactsRepository(
             )
             observerThread = thread
             contentObserver = observer
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            DiagnosticsLogger.warn(TAG, "Failed to register contacts observer: ${e.message}")
             runCatching { thread.quitSafely() }
         }
     }
@@ -157,6 +162,13 @@ internal class DeviceContactsRepository(
 
                     resultList
                 } ?: emptyList()
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            if (e is SecurityException) {
+                DiagnosticsLogger.warn(TAG, "Contacts query blocked by permission: ${e.message}")
+            } else {
+                DiagnosticsLogger.error(TAG, "Contacts query failed", e)
+            }
         }.getOrDefault(emptyList())
     }
 
@@ -181,6 +193,11 @@ internal class DeviceContactsRepository(
                         }
                     }
                 }
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            if (e !is SecurityException) {
+                DiagnosticsLogger.warn(TAG, "Nickname query failed: ${e.message}")
+            }
         }
         return map
     }
@@ -196,6 +213,8 @@ internal class DeviceContactsRepository(
                 }
             context.startActivity(intent)
             true
+        }.onFailure { e ->
+            DiagnosticsLogger.warn(TAG, "Failed contact intent: ${e.message}")
         }.getOrDefault(false)
 
     fun messageContact(contact: ContactItem): Boolean =
@@ -209,6 +228,8 @@ internal class DeviceContactsRepository(
                 }
             context.startActivity(intent)
             true
+        }.onFailure { e ->
+            DiagnosticsLogger.warn(TAG, "Failed contact intent: ${e.message}")
         }.getOrDefault(false)
 
     fun unregister() {
