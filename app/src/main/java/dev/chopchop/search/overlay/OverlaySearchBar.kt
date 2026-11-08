@@ -41,6 +41,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal val SEARCH_PLACEHOLDERS =
+    listOf(
+        "What are we looking for?",
+        "Where to?",
+        "Type a letter, any letter...",
+        "You rang?",
+        "What's the move?",
+        "Say the word...",
+        "Looking for something?",
+    )
+
 @Composable
 internal fun OverlaySearchBar(
     query: String,
@@ -50,6 +61,7 @@ internal fun OverlaySearchBar(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     minHeight: Dp = 56.dp,
+    placeholder: String = remember { SEARCH_PLACEHOLDERS.random() },
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().heightIn(min = minHeight),
@@ -68,7 +80,7 @@ internal fun OverlaySearchBar(
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search apps, settings, contacts, files...",
+                        text = placeholder,
                         style =
                             TextStyle(
                                 fontSize = 17.sp,

@@ -1476,4 +1476,30 @@ class OverlayViewModelTest {
 
             assertEquals(1, dismissCount)
         }
+
+    @Test
+    fun searchPlaceholders_containsExpectedWittyPhrasesWithoutCategoryNames() {
+        assertEquals(7, SEARCH_PLACEHOLDERS.size)
+        assertTrue(SEARCH_PLACEHOLDERS.all { it.isNotBlank() })
+        val forbiddenCategoryTerms = listOf("apps", "settings", "contacts", "files")
+        SEARCH_PLACEHOLDERS.forEach { phrase ->
+            forbiddenCategoryTerms.forEach { category ->
+                assertFalse(
+                    "Placeholder '$phrase' should not contain category '$category'",
+                    phrase.lowercase().contains(category),
+                )
+            }
+        }
+        val expected =
+            listOf(
+                "What are we looking for?",
+                "Where to?",
+                "Type a letter, any letter...",
+                "You rang?",
+                "What's the move?",
+                "Say the word...",
+                "Looking for something?",
+            )
+        assertEquals(expected, SEARCH_PLACEHOLDERS)
+    }
 }
