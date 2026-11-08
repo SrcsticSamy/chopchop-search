@@ -11,10 +11,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-release:
+  verify:
     runs-on: ubuntu-latest
 
     steps:
@@ -30,15 +30,39 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run ktlint and unit tests
+        run: ./gradlew ktlintCheck test
+
+      - name: Validate Release and Debug APK builds
+        run: ./gradlew assembleDebug assembleRelease
+
+  release:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/production')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Cache Android Debug Keystore
-        if: github.event_name != 'pull_request'
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
 
       - name: Ensure Debug Keystore Exists
-        if: github.event_name != 'pull_request'
         run: |
           mkdir -p ~/.android
           if [ ! -f ~/.android/debug.keystore ]; then
@@ -53,15 +77,10 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Run ktlint and unit tests
-        run: ./gradlew ktlintCheck test
-
       - name: Build Debug APK
-        if: github.event_name != 'pull_request'
         run: ./gradlew assembleDebug
 
       - name: Extract version and prepare APK asset
-        if: github.event_name != 'pull_request'
         id: meta
         run: |
           VERSION_NAME=$(grep 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
@@ -73,7 +92,6 @@ jobs:
           echo "apk=$OUT_APK" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
