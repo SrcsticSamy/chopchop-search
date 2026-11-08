@@ -90,7 +90,7 @@ internal class DefaultSearchCatalog(
     private val backend: SearchCatalogBackend,
     private val clockMs: () -> Long,
     private val stalenessTimeoutMs: Long = SearchCatalog.DEFAULT_STALENESS_TIMEOUT_MS,
-    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob()),
+    private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
 ) : SearchCatalog {
     private val refreshLock = Any()
     private var hasWarmStarted: Boolean = false
@@ -214,16 +214,27 @@ class AndroidSearchCatalog private constructor(
         @Volatile
         private var instance: SearchCatalog? = null
 
-        fun getInstance(context: Context): SearchCatalog =
+        fun getInstance(
+            context: Context,
+            catalogScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+            ioScope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
+        ): SearchCatalog =
             instance ?: synchronized(this) {
-                instance ?: create(context.applicationContext).also {
+                instance ?: create(
+                    appContext = context.applicationContext ?: context,
+                    catalogScope = catalogScope,
+                    ioScope = ioScope,
+                ).also {
                     instance = it
                     it.warmUp()
                 }
             }
 
-        private fun create(appContext: Context): AndroidSearchCatalog {
-            val ioScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        private fun create(
+            appContext: Context,
+            catalogScope: CoroutineScope,
+            ioScope: CoroutineScope,
+        ): AndroidSearchCatalog {
             val appsRepo = LauncherAppsRepository(appContext, ioScope)
             val settingsRepo = DeviceSystemSettingsRepository(appContext, ioScope)
             val contactsRepo = DeviceContactsRepository(appContext, ioScope)
@@ -273,6 +284,7 @@ class AndroidSearchCatalog private constructor(
                 DefaultSearchCatalog(
                     backend = backend,
                     clockMs = SystemClock::elapsedRealtime,
+                    coroutineScope = catalogScope,
                 ),
             )
         }

@@ -273,12 +273,15 @@ class DataStoreSettingsRepository(
         @Volatile
         private var instance: DataStoreSettingsRepository? = null
 
-        fun getInstance(context: Context): DataStoreSettingsRepository =
+        fun getInstance(
+            context: Context,
+            scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        ): DataStoreSettingsRepository =
             instance ?: synchronized(this) {
                 instance ?: DataStoreSettingsRepository(
                     (context.applicationContext ?: context).settingsDataStore,
                 ).also { repo ->
-                    repo.initWarmFlow()
+                    repo.initWarmFlow(scope)
                     instance = repo
                 }
             }

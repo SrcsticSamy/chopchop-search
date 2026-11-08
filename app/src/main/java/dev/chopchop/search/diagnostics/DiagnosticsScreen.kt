@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.appContainer
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.theme.NothingRed
 import kotlinx.coroutines.delay
@@ -62,11 +63,12 @@ fun DiagnosticsSheet(
     onShareLog: () -> Unit,
     onClearLog: () -> Unit,
     onTestBackgroundLaunch: () -> Unit,
+    motionSession: MotionSession = LocalContext.current.appContainer().motionSession,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val entries by DiagnosticsLogger.entries.collectAsState()
-    val motionState by MotionSession.default.state.collectAsState()
+    val motionState by motionSession.state.collectAsState()
     val isServiceRunning = motionState.isServiceRunning
     val isSensorListening = motionState.sensorListenersActive
 

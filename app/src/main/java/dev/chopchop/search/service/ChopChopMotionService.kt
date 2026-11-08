@@ -30,14 +30,13 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.chopchop.search.MainActivity
 import dev.chopchop.search.R
-import dev.chopchop.search.data.DataStoreSettingsRepository
+import dev.chopchop.search.appContainer
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import dev.chopchop.search.gesture.CallAudioState
 import dev.chopchop.search.gesture.MotionHardwareAdapter
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.gesture.SensorSubscriptionState
 import dev.chopchop.search.overlay.OverlayActivity
-import dev.chopchop.search.search.AndroidSearchCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,8 +48,9 @@ import kotlinx.coroutines.launch
 class ChopChopMotionService :
     Service(),
     SensorEventListener {
+    private val container by lazy { appContainer() }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val motionSession: MotionSession = MotionSession.default
+    private val motionSession: MotionSession get() = container.motionSession
 
     private var sensorManager: SensorManager? = null
     private var accelerometerSensor: Sensor? = null
@@ -275,7 +275,7 @@ class ChopChopMotionService :
     }
 
     private fun observeSettings() {
-        val repository = DataStoreSettingsRepository.getInstance(applicationContext)
+        val repository = container.settingsRepository
         serviceScope.launch {
             repository.userSettings
                 .distinctUntilChangedBy { it.selectedGesture to it.sensitivity }
@@ -288,8 +288,8 @@ class ChopChopMotionService :
     private fun warmSearchRepositories() {
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
-                DataStoreSettingsRepository.getInstance(applicationContext)
-                AndroidSearchCatalog.getInstance(applicationContext).warmUp()
+                container.settingsRepository
+                container.searchCatalog.warmUp()
                 getOrCreateOverlayPendingIntent(applicationContext)
             }.onFailure { exception ->
                 DiagnosticsLogger.error(TAG, "Failed warming repositories", exception)
@@ -421,7 +421,7 @@ class ChopChopMotionService :
             }
 
         fun launchOverlay(context: Context) {
-            MotionSession.default.recordManualOverlayLaunch()
+            context.appContainer().motionSession.recordManualOverlayLaunch()
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     val options =

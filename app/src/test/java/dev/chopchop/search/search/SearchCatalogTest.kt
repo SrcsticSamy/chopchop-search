@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -116,6 +117,7 @@ class SearchCatalogTest {
                 DefaultSearchCatalog(
                     backend = backend,
                     clockMs = { nowMs },
+                    coroutineScope = backgroundScope,
                 )
 
             catalog.warmUp()
@@ -143,6 +145,7 @@ class SearchCatalogTest {
                 DefaultSearchCatalog(
                     backend = backend,
                     clockMs = { nowMs },
+                    coroutineScope = backgroundScope,
                 )
 
             catalog.refreshIfNeeded()
@@ -172,6 +175,7 @@ class SearchCatalogTest {
                 DefaultSearchCatalog(
                     backend = backend,
                     clockMs = { nowMs },
+                    coroutineScope = backgroundScope,
                 )
 
             catalog.warmUp()
@@ -210,6 +214,7 @@ class SearchCatalogTest {
                 DefaultSearchCatalog(
                     backend = backend,
                     clockMs = { nowMs },
+                    coroutineScope = backgroundScope,
                 )
 
             catalog.warmUp()
@@ -267,50 +272,53 @@ class SearchCatalogTest {
                 DefaultSearchCatalog(
                     backend = backend,
                     clockMs = { nowMs },
+                    coroutineScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
                 )
-            advanceUntilIdle()
+            try {
+                assertEquals(initialApps, catalog.snapshot.value.apps)
+                assertEquals(initialSettings, catalog.snapshot.value.settings)
+                assertEquals(initialContacts, catalog.snapshot.value.contacts)
+                assertEquals(initialFiles, catalog.snapshot.value.files)
 
-            assertEquals(initialApps, catalog.snapshot.value.apps)
-            assertEquals(initialSettings, catalog.snapshot.value.settings)
-            assertEquals(initialContacts, catalog.snapshot.value.contacts)
-            assertEquals(initialFiles, catalog.snapshot.value.files)
+                // Update backend contacts
+                val updatedContacts = listOf(ContactItem(id = 2L, displayName = "Contact2", phoneNumber = "222"))
+                backend.mutableContacts.value = updatedContacts
+                advanceUntilIdle()
 
-            // Update backend contacts
-            val updatedContacts = listOf(ContactItem(id = 2L, displayName = "Contact2", phoneNumber = "222"))
-            backend.mutableContacts.value = updatedContacts
-            advanceUntilIdle()
+                // Verify contacts updated immediately
+                assertEquals(updatedContacts, catalog.snapshot.value.contacts)
+                // Verify reference identity preserved on unchanged streams (for SearchEngine memoization)
+                assertSame(initialApps, catalog.snapshot.value.apps)
+                assertSame(initialSettings, catalog.snapshot.value.settings)
+                assertSame(initialFiles, catalog.snapshot.value.files)
 
-            // Verify contacts updated immediately
-            assertEquals(updatedContacts, catalog.snapshot.value.contacts)
-            // Verify reference identity preserved on unchanged streams (for SearchEngine memoization)
-            assertSame(initialApps, catalog.snapshot.value.apps)
-            assertSame(initialSettings, catalog.snapshot.value.settings)
-            assertSame(initialFiles, catalog.snapshot.value.files)
+                // Verify delegation of actions
+                val testApp = initialApps[0]
+                val testSetting = initialSettings[0]
+                val testContact = updatedContacts[0]
+                val testFile = initialFiles[0]
 
-            // Verify delegation of actions
-            val testApp = initialApps[0]
-            val testSetting = initialSettings[0]
-            val testContact = updatedContacts[0]
-            val testFile = initialFiles[0]
+                assertTrue(catalog.launchApp(testApp))
+                assertEquals(listOf(testApp), backend.launchedApps)
 
-            assertTrue(catalog.launchApp(testApp))
-            assertEquals(listOf(testApp), backend.launchedApps)
+                assertTrue(catalog.launchSetting(testSetting))
+                assertEquals(listOf(testSetting), backend.launchedSettings)
 
-            assertTrue(catalog.launchSetting(testSetting))
-            assertEquals(listOf(testSetting), backend.launchedSettings)
+                assertTrue(catalog.dialContact(testContact))
+                assertEquals(listOf(testContact), backend.dialedContacts)
 
-            assertTrue(catalog.dialContact(testContact))
-            assertEquals(listOf(testContact), backend.dialedContacts)
+                assertTrue(catalog.messageContact(testContact))
+                assertEquals(listOf(testContact), backend.messagedContacts)
 
-            assertTrue(catalog.messageContact(testContact))
-            assertEquals(listOf(testContact), backend.messagedContacts)
+                assertTrue(catalog.openFile(testFile))
+                assertEquals(listOf(testFile), backend.openedFiles)
 
-            assertTrue(catalog.openFile(testFile))
-            assertEquals(listOf(testFile), backend.openedFiles)
-
-            val searchResults = catalog.searchMoreFiles("file1", 10)
-            assertEquals(listOf(testFile), searchResults)
-            assertEquals(listOf("file1" to 10), backend.searchedMoreFiles)
+                val searchResults = catalog.searchMoreFiles("file1", 10)
+                assertEquals(listOf(testFile), searchResults)
+                assertEquals(listOf("file1" to 10), backend.searchedMoreFiles)
+            } finally {
+                catalog.close()
+            }
         }
 
     @Test

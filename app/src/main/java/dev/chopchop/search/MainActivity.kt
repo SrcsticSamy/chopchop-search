@@ -24,11 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.chopchop.search.data.DataStoreSettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
-import dev.chopchop.search.gesture.MotionSession
-import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
 import dev.chopchop.search.onboarding.OnboardingScreen
 import dev.chopchop.search.overlay.OverlayActivity
 import dev.chopchop.search.service.ChopChopMotionService
@@ -39,6 +36,8 @@ import dev.chopchop.search.theme.ChopChopTheme
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private val container by lazy { appContainer() }
+
     private val permissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission(),
@@ -48,9 +47,9 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: SettingsViewModel by viewModels {
         SettingsViewModel.provideFactory(
-            repository = DataStoreSettingsRepository.getInstance(applicationContext),
-            readinessReader = AndroidDeviceReadinessReader(applicationContext),
-            motionSession = MotionSession.default,
+            repository = container.settingsRepository,
+            readinessReader = container.readinessReader,
+            motionSession = container.motionSession,
             cacheDirProvider = { applicationContext.cacheDir },
         )
     }

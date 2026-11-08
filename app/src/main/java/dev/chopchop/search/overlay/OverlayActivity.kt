@@ -21,10 +21,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.chopchop.search.data.DataStoreSettingsRepository
+import dev.chopchop.search.appContainer
 import dev.chopchop.search.data.ThemeMode
-import dev.chopchop.search.gesture.MotionSession
-import dev.chopchop.search.search.AndroidSearchCatalog
 import dev.chopchop.search.theme.ChopChopTheme
 import java.util.function.Consumer
 
@@ -47,13 +45,9 @@ class OverlayActivity : ComponentActivity() {
             }
         }
 
-    private val settingsRepository by lazy {
-        DataStoreSettingsRepository.getInstance(applicationContext)
-    }
-
-    private val searchCatalog by lazy {
-        AndroidSearchCatalog.getInstance(applicationContext)
-    }
+    private val container by lazy { appContainer() }
+    private val settingsRepository by lazy { container.settingsRepository }
+    private val searchCatalog by lazy { container.searchCatalog }
 
     private val viewModel: OverlayViewModel by viewModels {
         OverlayViewModel.provideFactory(
@@ -216,12 +210,12 @@ class OverlayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        MotionSession.default.setOverlayVisible(true)
+        container.motionSession.setOverlayVisible(true)
         searchCatalog.refreshIfNeeded()
     }
 
     override fun onPause() {
-        MotionSession.default.setOverlayVisible(false)
+        container.motionSession.setOverlayVisible(false)
         super.onPause()
     }
 
