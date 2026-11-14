@@ -289,6 +289,7 @@ class SettingsViewModel(
                 viewModelScope.launch {
                     repository.updateOnboardingCompleted(true)
                 }
+                _effects.tryEmit(ControlCenterEffect.SetMotionServiceEnabled(true))
             }
         }
     }

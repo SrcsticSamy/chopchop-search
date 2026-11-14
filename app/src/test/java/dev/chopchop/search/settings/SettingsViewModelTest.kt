@@ -195,11 +195,20 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun finishOnboarding_updatesFlag() =
+    fun finishOnboarding_updatesFlagAndEmitsEnableMotionServiceEffect() =
         runTest {
+            val effects = mutableListOf<ControlCenterEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { effects.add(it) }
+            }
+
             assertFalse(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
             viewModel.onOnboardingAction(OnboardingAction.FinishOnboarding)
             assertTrue(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
+            assertEquals(
+                listOf(ControlCenterEffect.SetMotionServiceEnabled(true)),
+                effects,
+            )
         }
 
     @Test
