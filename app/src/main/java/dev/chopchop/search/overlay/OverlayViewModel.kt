@@ -17,6 +17,7 @@ import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SearchQueryRequest
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.search.SettingItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,7 @@ data class OverlayUiState(
     val enabledCategoriesSet: Set<SearchCategory> = SearchCategory.entries.toSet(),
     val isSearchingMoreFiles: Boolean = false,
     val hasSearchedMoreFiles: Boolean = false,
+    val deepFileMatchCount: Int = 0,
 ) {
     val query: String
         get() = snapshot.query
@@ -270,6 +272,9 @@ class OverlayViewModel(
                 inputs.deepState.query == trimmed &&
                 inputs.deepState.isSearching
 
+        val activeDeepFiles = if (hasDeepMatch) inputs.deepState.results else null
+        val deepFileMatchCount = activeDeepFiles?.size ?: 0
+
         val snapshot =
             searchEngine.search(
                 SearchQueryRequest(
@@ -279,7 +284,7 @@ class OverlayViewModel(
                     contacts = inputs.catalog.contacts,
                     files = inputs.catalog.files,
                     settings = inputs.catalog.settings,
-                    deepFiles = if (hasDeepMatch) inputs.deepState.results else null,
+                    deepFiles = activeDeepFiles,
                     enabledCategories = inputs.settings.enabledCategories,
                     appUsage = inputs.appUsage,
                     settingUsage = inputs.settingUsage,
@@ -310,6 +315,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = false,
                     hasSearchedMoreFiles = false,
+                    deepFileMatchCount = 0,
                 ),
             )
             return
@@ -346,6 +352,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
             return
@@ -365,6 +372,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
             return
@@ -390,6 +398,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
             return
@@ -407,6 +416,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
             return
@@ -439,6 +449,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
             return
@@ -456,6 +467,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
             return
@@ -468,6 +480,7 @@ class OverlayViewModel(
                 enabledCategoriesSet = enabledSet,
                 isSearchingMoreFiles = isSearchingMoreFiles,
                 hasSearchedMoreFiles = hasDeepMatch,
+                deepFileMatchCount = deepFileMatchCount,
             ),
         )
         delay(autoJumpDelayMs)
@@ -484,6 +497,7 @@ class OverlayViewModel(
                     enabledCategoriesSet = enabledSet,
                     isSearchingMoreFiles = isSearchingMoreFiles,
                     hasSearchedMoreFiles = hasDeepMatch,
+                    deepFileMatchCount = deepFileMatchCount,
                 ),
             )
         }
@@ -532,17 +546,30 @@ class OverlayViewModel(
 
     private fun handleLoadMoreFiles() {
         val trimmed = queryFlow.value.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() || deepFileSearchFlow.value.isSearching) return
         deepFileSearchFlow.value = DeepFileSearchState(query = trimmed, results = null, isSearching = true)
         viewModelScope.launch(searchDispatcher) {
-            val deepResults = searchCatalog.searchMoreFiles(trimmed, SearchEngine.MAX_DEEP_SEARCH_FILES)
-            if (queryFlow.value.trim() == trimmed) {
-                deepFileSearchFlow.value =
-                    DeepFileSearchState(
-                        query = trimmed,
-                        results = deepResults,
-                        isSearching = false,
-                    )
+            try {
+                val deepResults = searchCatalog.searchMoreFiles(trimmed, SearchEngine.MAX_DEEP_SEARCH_FILES)
+                if (queryFlow.value.trim() == trimmed) {
+                    deepFileSearchFlow.value =
+                        DeepFileSearchState(
+                            query = trimmed,
+                            results = deepResults,
+                            isSearching = false,
+                        )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (queryFlow.value.trim() == trimmed) {
+                    deepFileSearchFlow.value =
+                        DeepFileSearchState(
+                            query = trimmed,
+                            results = emptyList(),
+                            isSearching = false,
+                        )
+                }
             }
         }
     }

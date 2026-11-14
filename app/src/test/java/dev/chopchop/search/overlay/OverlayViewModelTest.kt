@@ -1889,6 +1889,7 @@ class OverlayViewModelTest {
             assertTrue(searchState.hasSearchedMoreFiles)
             assertEquals(SearchCategory.FILES, searchState.selectedCategory)
             assertEquals(3, searchState.selectedPageIndex)
+            assertEquals(1, searchState.deepFileMatchCount)
 
             viewModel.onAction(OverlayAction.ClearQuery)
             advanceUntilIdle()
@@ -1899,6 +1900,7 @@ class OverlayViewModelTest {
             assertEquals(0, clearedState.selectedPageIndex)
             assertFalse(clearedState.hasSearchedMoreFiles)
             assertFalse(clearedState.isSearchingMoreFiles)
+            assertEquals(0, clearedState.deepFileMatchCount)
         }
 
     @Test
@@ -2082,4 +2084,57 @@ class OverlayViewModelTest {
             assertEquals(initialDismissCount, dismissCount)
         }
 
+    @Test
+    fun loadMoreFiles_duplicateWhileSearchingIsIgnored_andExceptionSetsHasSearchedMoreFilesWithZeroDeepCount() =
+        runTest(testDispatcher) {
+            var searchMoreFilesCallCount = 0
+            val searchGate = CompletableDeferred<List<FileItem>>()
+
+            val slowSearchCatalog =
+                object : SearchCatalog by searchCatalog {
+                    override suspend fun searchMoreFiles(
+                        query: String,
+                        maxResults: Int,
+                    ): List<FileItem> {
+                        searchMoreFilesCallCount++
+                        return searchGate.await()
+                    }
+                }
+
+            val testVm =
+                OverlayViewModel(
+                    searchCatalog = slowSearchCatalog,
+                    settingsRepository = settingsRepository,
+                    searchDispatcher = testDispatcher,
+                )
+
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                testVm.uiState.collect()
+            }
+            advanceUntilIdle()
+
+            testVm.onAction(OverlayAction.QueryChanged("Resume"))
+            advanceUntilIdle()
+
+            // 1. First LoadMoreFiles triggers search and sets isSearching = true
+            testVm.onAction(OverlayAction.LoadMoreFiles)
+            runCurrent()
+            assertEquals(1, searchMoreFilesCallCount)
+            assertTrue(testVm.uiState.value.isSearchingMoreFiles)
+
+            // 2. Duplicate LoadMoreFiles while isSearching is ignored
+            testVm.onAction(OverlayAction.LoadMoreFiles)
+            runCurrent()
+            assertEquals(1, searchMoreFilesCallCount)
+
+            // 3. Exception in searchMoreFiles clears isSearching, sets hasSearchedMoreFiles = true
+            // and deepFileMatchCount = 0
+            searchGate.completeExceptionally(RuntimeException("Disk error"))
+            advanceUntilIdle()
+
+            val state = testVm.uiState.value
+            assertFalse(state.isSearchingMoreFiles)
+            assertTrue(state.hasSearchedMoreFiles)
+            assertEquals(0, state.deepFileMatchCount)
+        }
 }

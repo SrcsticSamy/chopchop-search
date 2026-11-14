@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ internal fun FilesCategoryPage(
     isFilesCategoryEnabled: Boolean,
     hasSearchedMoreFiles: Boolean,
     isSearchingMoreFiles: Boolean,
+    deepFileMatchCount: Int = 0,
     onFileClick: (FileItem) -> Unit,
     onLoadMoreFilesClicked: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,10 +103,21 @@ internal fun FilesCategoryPage(
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_files",
                 modifier = modifier,
             ) {
-                if (isFilesCategoryEnabled && !hasSearchedMoreFiles && query.isNotBlank()) {
+                if (isFilesCategoryEnabled && (!hasSearchedMoreFiles || isSearchingMoreFiles) && query.isNotBlank()) {
                     DeepFileSearchButton(
                         isSearching = isSearchingMoreFiles,
                         onClick = onLoadMoreFilesClicked,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                } else if (isFilesCategoryEnabled && hasSearchedMoreFiles && !isSearchingMoreFiles && deepFileMatchCount == 0) {
+                    Text(
+                        text = "No additional files found",
+                        style =
+                            TextStyle(
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -133,13 +146,30 @@ internal fun FilesCategoryPage(
                 ) { file ->
                     FileRow(file = file, onClick = { onFileClick(file) })
                 }
-                if (isFilesCategoryEnabled && !hasSearchedMoreFiles) {
+                if (isFilesCategoryEnabled && (!hasSearchedMoreFiles || isSearchingMoreFiles)) {
                     item(key = "deep_file_search", contentType = "deep_file_search") {
                         DeepFileSearchButton(
                             isSearching = isSearchingMoreFiles,
                             onClick = onLoadMoreFilesClicked,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                    }
+                } else if (isFilesCategoryEnabled && hasSearchedMoreFiles && !isSearchingMoreFiles && deepFileMatchCount == 0) {
+                    item(key = "no_additional_files", contentType = "feedback") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "No additional files found",
+                                style =
+                                    TextStyle(
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.SansSerif,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -309,17 +339,26 @@ internal fun DeepFileSearchButton(
 ) {
     Surface(
         onClick = onClick,
+        enabled = !isSearching,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isSearching) 0.35f else 0.5f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (isSearching) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Text(
-                text = if (isSearching) "Searching storage..." else "Deep file search",
+                text = if (isSearching) "Searching more files..." else "Search more files",
                 style =
                     TextStyle(
                         fontSize = 13.sp,

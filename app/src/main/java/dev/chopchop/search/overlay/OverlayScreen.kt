@@ -294,6 +294,7 @@ fun OverlayScreen(
                                 isFilesCategoryEnabled = uiState.isFilesCategoryEnabled,
                                 hasSearchedMoreFiles = uiState.hasSearchedMoreFiles,
                                 isSearchingMoreFiles = uiState.isSearchingMoreFiles,
+                                deepFileMatchCount = uiState.deepFileMatchCount,
                                 onFileClick = { onAction(OverlayAction.FileClicked(it)) },
                                 onLoadMoreFilesClicked = { onAction(OverlayAction.LoadMoreFiles) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
