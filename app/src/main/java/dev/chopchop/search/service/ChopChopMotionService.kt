@@ -348,21 +348,23 @@ class ChopChopMotionService :
     ) = Unit
 
     private fun triggerHapticFeedback() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vibratorManager?.defaultVibrator?.vibrate(
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+        val vibrator =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vibratorManager?.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
-                vibrator?.vibrate(50L)
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+
+        val timings = longArrayOf(0L, 28L, 65L, 38L)
+        val effect =
+            if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(timings, intArrayOf(0, 220, 0, 255), -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
             }
-        }
+        vibrator.vibrate(effect)
     }
 
     private fun createNotificationChannel() {
