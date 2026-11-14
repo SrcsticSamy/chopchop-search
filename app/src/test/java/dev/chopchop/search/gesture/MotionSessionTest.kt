@@ -2,6 +2,10 @@ package dev.chopchop.search.gesture
 
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -484,4 +488,136 @@ class MotionSessionTest {
         assertFalse(adapter2.lastRequestedAccel)
         assertFalse(adapter2.lastRequestedGyro)
     }
+
+    @Test
+    fun pauseUntil_unregistersSensorsImmediately_andSuppressesGestureTriggers() =
+        runTest {
+            var currentWallMs = 1_000_000L
+            val adapter = FakeMotionHardwareAdapter()
+            val session =
+                MotionSession(
+                    hardware = adapter,
+                    currentTimeMillis = { currentWallMs },
+                    nowEpochMsProvider = { currentWallMs },
+                    coroutineScope = this,
+                )
+
+            assertTrue(session.state.value.sensorListenersActive)
+            assertTrue(adapter.lastRequestedAccel)
+            assertTrue(adapter.lastRequestedGyro)
+
+            // Pause for 1 hour (3_600_000 ms)
+            val pauseUntilMs = currentWallMs + 3_600_000L
+            session.pauseUntil(pauseUntilMs)
+
+            assertTrue(session.isPaused())
+            assertEquals(pauseUntilMs, session.pausedUntilEpochMs.value)
+            assertFalse("Sensors must unregister immediately upon pause", adapter.lastRequestedAccel)
+            assertFalse("Sensors must unregister immediately upon pause", adapter.lastRequestedGyro)
+            assertFalse("Sensor listeners must report inactive", session.state.value.sensorListenersActive)
+
+            // Gesture while paused must not trigger haptic or overlay
+            performValidDoubleChop(session)
+            assertEquals(0, adapter.hapticCount)
+            assertEquals(0, adapter.overlayLaunchCount)
+        }
+
+    @Test
+    fun resume_restoresSensorsAndEnablesGestures() =
+        runTest {
+            var currentWallMs = 1_000_000L
+            val adapter = FakeMotionHardwareAdapter()
+            val session =
+                MotionSession(
+                    hardware = adapter,
+                    currentTimeMillis = { currentWallMs },
+                    nowEpochMsProvider = { currentWallMs },
+                    coroutineScope = this,
+                )
+
+            session.pauseUntil(currentWallMs + 3_600_000L)
+            assertTrue(session.isPaused())
+            assertFalse(session.state.value.sensorListenersActive)
+
+            // Resume explicitly
+            session.resume()
+
+            assertFalse(session.isPaused())
+            assertEquals(0L, session.pausedUntilEpochMs.value)
+            assertTrue("Sensors must re-register on resume", adapter.lastRequestedAccel)
+            assertTrue("Sensors must re-register on resume", adapter.lastRequestedGyro)
+            assertTrue("Sensor listeners must report active", session.state.value.sensorListenersActive)
+
+            // Gesture after resume must succeed
+            performValidDoubleChop(session)
+            assertEquals(1, adapter.hapticCount)
+            assertEquals(1, adapter.overlayLaunchCount)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun autoResume_afterScheduledDelay_restoresSensorsAndEnablesGestures() =
+        runTest {
+            var currentWallMs = 1_000_000L
+            val adapter = FakeMotionHardwareAdapter()
+            val session =
+                MotionSession(
+                    hardware = adapter,
+                    currentTimeMillis = { currentWallMs },
+                    nowEpochMsProvider = { currentWallMs },
+                    coroutineScope = this,
+                )
+
+            val pauseDurationMs = 10_000L
+            session.pauseUntil(currentWallMs + pauseDurationMs)
+            assertTrue(session.isPaused())
+            assertFalse(session.state.value.sensorListenersActive)
+
+            // Advance virtual time by 5s (halfway) -> still paused
+            currentWallMs += 5_000L
+            advanceTimeBy(5_000L)
+            runCurrent()
+            assertTrue(session.isPaused())
+            assertFalse(session.state.value.sensorListenersActive)
+
+            // Advance virtual time past remaining 5s -> auto-resumes
+            currentWallMs += 5_000L
+            advanceTimeBy(5_000L)
+            runCurrent()
+
+            assertFalse(session.isPaused())
+            assertEquals(0L, session.pausedUntilEpochMs.value)
+            assertTrue("Sensors must auto-resume after delay", adapter.lastRequestedAccel)
+            assertTrue("Sensors must auto-resume after delay", adapter.lastRequestedGyro)
+            assertTrue(session.state.value.sensorListenersActive)
+
+            // Gesture after auto-resume must succeed
+            performValidDoubleChop(session)
+            assertEquals(1, adapter.hapticCount)
+            assertEquals(1, adapter.overlayLaunchCount)
+        }
+
+    @Test
+    fun pauseUntil_withPastOrCurrentTimestamp_resumesImmediately() =
+        runTest {
+            var currentWallMs = 1_000_000L
+            val adapter = FakeMotionHardwareAdapter()
+            val session =
+                MotionSession(
+                    hardware = adapter,
+                    currentTimeMillis = { currentWallMs },
+                    nowEpochMsProvider = { currentWallMs },
+                    coroutineScope = this,
+                )
+
+            // First pause
+            session.pauseUntil(currentWallMs + 5_000L)
+            assertTrue(session.isPaused())
+
+            // Pause with past timestamp -> immediately resumes
+            session.pauseUntil(currentWallMs - 1_000L)
+            assertFalse(session.isPaused())
+            assertEquals(0L, session.pausedUntilEpochMs.value)
+            assertTrue(session.state.value.sensorListenersActive)
+        }
 }

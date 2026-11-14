@@ -4,10 +4,16 @@ import android.os.SystemClock
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
 
@@ -69,9 +75,14 @@ class MotionSession(
     hardware: MotionHardwareAdapter? = null,
     private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
     private val currentTimeMillis: () -> Long = System::currentTimeMillis,
+    private val nowEpochMsProvider: () -> Long = currentTimeMillis,
+    private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val _state = MutableStateFlow(MotionSessionState())
     val state: StateFlow<MotionSessionState> = _state.asStateFlow()
+
+    private val _pausedUntilEpochMs = MutableStateFlow(0L)
+    val pausedUntilEpochMs: StateFlow<Long> = _pausedUntilEpochMs.asStateFlow()
 
     private val _livePracticeReading = MutableStateFlow(0f)
     val livePracticeReading: StateFlow<Float> = _livePracticeReading.asStateFlow()
@@ -87,6 +98,7 @@ class MotionSession(
     private var isKeyguardLocked: Boolean = false
     private var lastOverlayLaunchElapsedMs: Long = 0L
     private var practiceTriggerCounter: Int = 0
+    private var autoResumeJob: Job? = null
 
     init {
         if (hardware != null) {
@@ -97,12 +109,48 @@ class MotionSession(
                 _state.update { current ->
                     current.copy(
                         isServiceRunning = true,
-                        serviceStartTimeMs = currentTimeMillis(),
+                        serviceStartTimeMs = nowEpochMsProvider(),
                     )
                 }
             }
             syncSensorSubscriptions()
         }
+    }
+
+    fun isPaused(nowEpochMs: Long = nowEpochMsProvider()): Boolean {
+        val until = _pausedUntilEpochMs.value
+        return until > 0L && until > nowEpochMs
+    }
+
+    fun pauseUntil(untilEpochMs: Long) {
+        val remainingMs = untilEpochMs - nowEpochMsProvider()
+        if (remainingMs <= 0L) {
+            resume()
+            return
+        }
+        synchronized(lock) {
+            autoResumeJob?.cancel()
+            _pausedUntilEpochMs.value = untilEpochMs
+            autoResumeJob =
+                coroutineScope.launch {
+                    delay(remainingMs)
+                    synchronized(lock) {
+                        _pausedUntilEpochMs.value = 0L
+                        autoResumeJob = null
+                    }
+                    syncSensorSubscriptions()
+                }
+        }
+        syncSensorSubscriptions()
+    }
+
+    fun resume() {
+        synchronized(lock) {
+            autoResumeJob?.cancel()
+            autoResumeJob = null
+            _pausedUntilEpochMs.value = 0L
+        }
+        syncSensorSubscriptions()
     }
 
     fun attachHardware(
@@ -117,7 +165,7 @@ class MotionSession(
             _state.update { current ->
                 current.copy(
                     isServiceRunning = true,
-                    serviceStartTimeMs = currentTimeMillis(),
+                    serviceStartTimeMs = nowEpochMsProvider(),
                 )
             }
         }
@@ -128,7 +176,7 @@ class MotionSession(
         isInteractive: Boolean,
         isKeyguardLocked: Boolean,
     ) {
-        val nowMs = currentTimeMillis()
+        val nowMs = nowEpochMsProvider()
         synchronized(lock) {
             this.isInteractive = isInteractive
             this.isKeyguardLocked = isKeyguardLocked
@@ -218,7 +266,12 @@ class MotionSession(
             synchronized(lock) {
                 val currentState = _state.value
                 targetAdapter = hardwareAdapter
-                shouldListen = currentState.isServiceRunning && targetAdapter != null && isInteractive && !isKeyguardLocked
+                shouldListen =
+                    currentState.isServiceRunning &&
+                    targetAdapter != null &&
+                    isInteractive &&
+                    !isKeyguardLocked &&
+                    !isPaused()
                 if (!shouldListen) {
                     doubleChopDetector.reset()
                     wristTwistDetector.reset()
@@ -270,6 +323,9 @@ class MotionSession(
     ) {
         val triggeredGesture: GestureType? =
             synchronized(lock) {
+                if (isPaused()) {
+                    return@synchronized null
+                }
                 val currentState = _state.value
                 if (currentState.isRecordingCsv) {
                     traceRecorder.onAccelSample(x, y, z, timestampNs)
@@ -305,6 +361,9 @@ class MotionSession(
     ) {
         val triggeredGesture: GestureType? =
             synchronized(lock) {
+                if (isPaused()) {
+                    return@synchronized null
+                }
                 val currentState = _state.value
                 if (currentState.isRecordingCsv) {
                     traceRecorder.onGyroSample(x, y, z, timestampNs)
@@ -341,6 +400,12 @@ class MotionSession(
         val isPractice: Boolean
 
         synchronized(lock) {
+            if (isPaused()) {
+                DiagnosticsLogger.warn(TAG, "Gesture $gesture blocked: session paused")
+                doubleChopDetector.reset()
+                wristTwistDetector.reset()
+                return
+            }
             val inCooldown =
                 lastOverlayLaunchElapsedMs > 0L &&
                     (nowElapsedMs - lastOverlayLaunchElapsedMs < OVERLAY_LAUNCH_COOLDOWN_MS)
