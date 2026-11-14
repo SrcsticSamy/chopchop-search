@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 internal fun RequiredPermissionsSection(
     permissionStatus: PermissionStatus,
     onAttemptOverlay: () -> Unit,
-    onAttemptNotification: () -> Unit,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -63,7 +62,7 @@ internal fun RequiredPermissionsSection(
             color = MaterialTheme.colorScheme.surface,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Step 1: Overlay
+                // Overlay
                 PermissionRow(
                     title = "Show search over any app",
                     subline = "Display over other apps",
@@ -74,22 +73,6 @@ internal fun RequiredPermissionsSection(
                     onAction = {
                         onAttemptOverlay()
                         onAction(OnboardingAction.RequestOverlayPermission)
-                    },
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
-
-                // Step 2: Foreground Notification
-                PermissionRow(
-                    title = "Keep gesture listening",
-                    subline = "Foreground notification",
-                    description = "Keeps sensor active in background while device is unlocked.",
-                    isGranted = permissionStatus.hasNotificationPermission,
-                    isRequired = true,
-                    actionLabel = "Allow Notification",
-                    onAction = {
-                        onAttemptNotification()
-                        onAction(OnboardingAction.RequestNotificationPermission)
                     },
                 )
             }
@@ -130,7 +113,20 @@ internal fun OptionalPermissionsSection(
             color = MaterialTheme.colorScheme.surface,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Step 3: Unrestricted Battery & OEM Guide
+                // Foreground Notification
+                PermissionRow(
+                    title = "Keep gesture listening",
+                    subline = "Foreground notification",
+                    description = "Keeps sensor active in background while device is unlocked.",
+                    isGranted = permissionStatus.hasNotificationPermission,
+                    isRequired = false,
+                    actionLabel = "Allow Notification",
+                    onAction = { onAction(OnboardingAction.RequestNotificationPermission) },
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+
+                // Unrestricted Battery & OEM Guide
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),

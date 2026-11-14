@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -38,11 +39,33 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private val container by lazy { appContainer() }
 
+    private var requestedNotificationsOnce = false
+    private var requestedContactsOnce = false
+    private var pendingPermission: String? = null
+    private var pendingPermissionHadRationale = false
+    private var pendingPermissionLaunchElapsedMs = 0L
+
     private val permissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission(),
-        ) {
+        ) { granted ->
+            val perm = pendingPermission
+            val hadRationale = pendingPermissionHadRationale
+            val elapsedMs = SystemClock.elapsedRealtime() - pendingPermissionLaunchElapsedMs
+            pendingPermission = null
             viewModel.refreshReadiness()
+            if (!granted &&
+                perm != null &&
+                !hadRationale &&
+                !shouldShowRequestPermissionRationale(perm) &&
+                elapsedMs < 250L
+            ) {
+                if (perm == Manifest.permission.POST_NOTIFICATIONS) {
+                    openAppNotificationSettings()
+                } else {
+                    openAppDetailsSettings()
+                }
+            }
         }
 
     private val viewModel: SettingsViewModel by viewModels {
@@ -181,7 +204,18 @@ class MainActivity : ComponentActivity() {
             }
             ControlCenterEffect.RequestNotificationPermission -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (requestedNotificationsOnce &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                    ) {
+                        openAppNotificationSettings()
+                    } else {
+                        requestedNotificationsOnce = true
+                        pendingPermission = Manifest.permission.POST_NOTIFICATIONS
+                        pendingPermissionHadRationale =
+                            shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                        pendingPermissionLaunchElapsedMs = SystemClock.elapsedRealtime()
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             }
             ControlCenterEffect.RequestBatteryExemption -> {
@@ -192,19 +226,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
             ControlCenterEffect.OpenAppBatterySettings -> {
-                runCatching {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:$packageName"),
-                        ),
-                    )
-                }.onFailure { e ->
-                    DiagnosticsLogger.warn("MainActivity", "Failed to open app details settings: ${e.message}")
-                }
+                openAppDetailsSettings()
             }
             ControlCenterEffect.RequestContactsPermission -> {
-                permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                if (requestedContactsOnce &&
+                    !shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)
+                ) {
+                    openAppDetailsSettings()
+                } else {
+                    requestedContactsOnce = true
+                    pendingPermission = Manifest.permission.READ_CONTACTS
+                    pendingPermissionHadRationale =
+                        shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)
+                    pendingPermissionLaunchElapsedMs = SystemClock.elapsedRealtime()
+                    permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                }
             }
             ControlCenterEffect.RequestAllFilesPermission -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -240,6 +276,32 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        runCatching {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        }.onFailure { e ->
+            DiagnosticsLogger.warn("MainActivity", "Failed to open app details settings: ${e.message}")
+        }
+    }
+
+    private fun openAppNotificationSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                },
+            )
+        }.onFailure { e ->
+            DiagnosticsLogger.warn("MainActivity", "Failed to open notification settings: ${e.message}")
+            openAppDetailsSettings()
         }
     }
 

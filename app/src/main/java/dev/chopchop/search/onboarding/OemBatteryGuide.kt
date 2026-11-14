@@ -120,10 +120,15 @@ data class PermissionStatus(
     val hasUsageAccessPermission: Boolean = false,
 ) {
     val requiredGranted: Boolean
-        get() = hasOverlayPermission && hasNotificationPermission
+        get() = hasOverlayPermission
 
     val allGranted: Boolean
-        get() = requiredGranted && isIgnoringBatteryOptimizations && hasContactsPermission && hasAllFilesPermission
+        get() =
+            hasOverlayPermission &&
+                hasNotificationPermission &&
+                isIgnoringBatteryOptimizations &&
+                hasContactsPermission &&
+                hasAllFilesPermission
 
     val grantedCount: Int
         get() =

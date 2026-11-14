@@ -44,21 +44,39 @@ class OemBatteryGuideTest {
     }
 
     @Test
-    fun permissionStatus_requiredGrantedOnlyNeedsOverlayAndNotifications() {
+    fun permissionStatus_requiredGrantedOnlyNeedsOverlay() {
         val noneGranted = PermissionStatus()
         assertFalse(noneGranted.requiredGranted)
         assertFalse(noneGranted.allGranted)
         assertEquals(0, noneGranted.grantedCount)
         assertEquals(5, noneGranted.totalCount)
 
-        val onlyRequired =
+        val onlyOverlay =
+            PermissionStatus(
+                hasOverlayPermission = true,
+                hasNotificationPermission = false,
+            )
+        assertTrue(onlyOverlay.requiredGranted)
+        assertFalse(onlyOverlay.allGranted)
+        assertEquals(1, onlyOverlay.grantedCount)
+
+        val onlyNotification =
+            PermissionStatus(
+                hasOverlayPermission = false,
+                hasNotificationPermission = true,
+            )
+        assertFalse(onlyNotification.requiredGranted)
+        assertFalse(onlyNotification.allGranted)
+        assertEquals(1, onlyNotification.grantedCount)
+
+        val bothOverlayAndNotification =
             PermissionStatus(
                 hasOverlayPermission = true,
                 hasNotificationPermission = true,
             )
-        assertTrue(onlyRequired.requiredGranted)
-        assertFalse(onlyRequired.allGranted)
-        assertEquals(2, onlyRequired.grantedCount)
+        assertTrue(bothOverlayAndNotification.requiredGranted)
+        assertFalse(bothOverlayAndNotification.allGranted)
+        assertEquals(2, bothOverlayAndNotification.grantedCount)
 
         val fullyGranted =
             PermissionStatus(

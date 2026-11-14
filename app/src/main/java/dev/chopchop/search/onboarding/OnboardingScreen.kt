@@ -50,13 +50,10 @@ fun OnboardingScreen(
     val permissionStatus = uiState.permissionStatus
     val oemGuide = uiState.oemGuide
     var attemptedOverlay by remember { mutableStateOf(false) }
-    var attemptedNotification by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
-    val requiredTotal = 2
-    val requiredGrantedCount =
-        (if (permissionStatus.hasOverlayPermission) 1 else 0) +
-            (if (permissionStatus.hasNotificationPermission) 1 else 0)
+    val requiredTotal = 1
+    val requiredGrantedCount = if (permissionStatus.hasOverlayPermission) 1 else 0
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -82,14 +79,8 @@ fun OnboardingScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (!permissionStatus.requiredGranted) {
-                            val warningText =
-                                if (!permissionStatus.hasOverlayPermission) {
-                                    "Gesture won't open search until overlay is allowed."
-                                } else {
-                                    "Notification permission required to keep gesture listening."
-                                }
                             Text(
-                                text = warningText,
+                                text = "Gesture won't open search until overlay is allowed.",
                                 style =
                                     MaterialTheme.typography.bodySmall.copy(
                                         fontSize = 12.sp,
@@ -189,14 +180,6 @@ fun OnboardingScreen(
                                         else -> DotState.PENDING_REQUIRED
                                     },
                             )
-                            ProgressDot(
-                                status =
-                                    when {
-                                        permissionStatus.hasNotificationPermission -> DotState.GRANTED
-                                        attemptedNotification -> DotState.MISSING_REQUIRED
-                                        else -> DotState.PENDING_REQUIRED
-                                    },
-                            )
                         }
 
                         Box(
@@ -212,6 +195,7 @@ fun OnboardingScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             listOf(
+                                permissionStatus.hasNotificationPermission,
                                 permissionStatus.isIgnoringBatteryOptimizations,
                                 permissionStatus.hasContactsPermission,
                                 permissionStatus.hasAllFilesPermission,
@@ -261,7 +245,6 @@ fun OnboardingScreen(
                 RequiredPermissionsSection(
                     permissionStatus = permissionStatus,
                     onAttemptOverlay = { attemptedOverlay = true },
-                    onAttemptNotification = { attemptedNotification = true },
                     onAction = onAction,
                 )
 
