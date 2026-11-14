@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -32,6 +33,13 @@ import java.util.function.Consumer
  */
 class OverlayActivity : ComponentActivity() {
     private var blurListener: Consumer<Boolean>? = null
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private var audioModeListener: AudioManager.OnModeChangedListener? = null
+
+    private fun isCallActiveOrRinging(mode: Int? = audioManager?.mode): Boolean =
+        mode == AudioManager.MODE_IN_CALL ||
+            mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE
 
     private val screenOffReceiver =
         object : BroadcastReceiver() {
@@ -61,6 +69,22 @@ class OverlayActivity : ComponentActivity() {
         suppressEnterTransitions()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        if (isCallActiveOrRinging()) {
+            finish()
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val listener =
+                AudioManager.OnModeChangedListener { mode ->
+                    if (isCallActiveOrRinging(mode)) {
+                        finish()
+                    }
+                }
+            audioModeListener = listener
+            audioManager?.addOnModeChangedListener(mainExecutor, listener)
+        }
 
         ContextCompat.registerReceiver(
             this,
@@ -217,6 +241,10 @@ class OverlayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isCallActiveOrRinging()) {
+            finish()
+            return
+        }
         if (hasWindowFocus()) {
             WindowCompat
                 .getInsetsController(window, window.decorView)
@@ -244,6 +272,10 @@ class OverlayActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenOffReceiver) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioModeListener?.let { listener ->
+                audioManager?.removeOnModeChangedListener(listener)
+            }
+            audioModeListener = null
             blurListener?.let { listener ->
                 try {
                     windowManager.removeCrossWindowBlurEnabledListener(listener)
