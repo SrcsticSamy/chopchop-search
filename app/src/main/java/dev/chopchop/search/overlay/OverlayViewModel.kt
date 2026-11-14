@@ -372,6 +372,46 @@ class OverlayViewModel(
 
         val currentCount = snapshot.matchCountFor(validActive)
         val targetCategory = snapshot.autoJumpCategory
+        val targetCount = snapshot.matchCountFor(targetCategory)
+
+        if (validActive == targetCategory || targetCount == 0) {
+            val normalized =
+                CategorySelectionState(
+                    selectedCategory = validActive,
+                    userLockedCategory = null,
+                )
+            if (selection != normalized) {
+                categorySelectionFlow.compareAndSet(selection, normalized)
+            }
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = validActive,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
+        }
+
+        if (currentCount == 0 && targetCount > 0) {
+            categorySelectionFlow.compareAndSet(
+                selection,
+                CategorySelectionState(selectedCategory = targetCategory, userLockedCategory = null),
+            )
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = targetCategory,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
+        }
+
         val targetBestTier = snapshot.bestTierFor(targetCategory)
         val currentBestTier = snapshot.bestTierFor(validActive)
         val targetHasSuperiorExactOrPrefix =
@@ -379,13 +419,9 @@ class OverlayViewModel(
                 (currentBestTier == null || targetBestTier.baseScore > currentBestTier.baseScore)
 
         val shouldAutoJump =
-            validActive != targetCategory &&
-                (
-                    currentCount == 0 ||
-                        validActive == snapshot.defaultCategory ||
-                        targetCategory == SearchCategory.APPS ||
-                        targetHasSuperiorExactOrPrefix
-                )
+            validActive == snapshot.defaultCategory ||
+                targetCategory == SearchCategory.APPS ||
+                targetHasSuperiorExactOrPrefix
 
         if (!shouldAutoJump) {
             val normalized =
@@ -565,19 +601,18 @@ class OverlayViewModel(
         }
         val currentCount = snapshot.matchCountFor(active)
         val targetCategory = snapshot.autoJumpCategory
+        val targetCount = snapshot.matchCountFor(targetCategory)
+        if (active == targetCategory || targetCount == 0) return active
+        if (currentCount == 0 && targetCount > 0) return targetCategory
         val targetBestTier = snapshot.bestTierFor(targetCategory)
         val currentBestTier = snapshot.bestTierFor(active)
         val targetHasSuperiorExactOrPrefix =
             targetBestTier == MatchTier.EXACT_OR_PREFIX &&
                 (currentBestTier == null || targetBestTier.baseScore > currentBestTier.baseScore)
         val shouldAutoJump =
-            active != targetCategory &&
-                (
-                    currentCount == 0 ||
-                        active == snapshot.defaultCategory ||
-                        targetCategory == SearchCategory.APPS ||
-                        targetHasSuperiorExactOrPrefix
-                )
+            active == snapshot.defaultCategory ||
+                targetCategory == SearchCategory.APPS ||
+                targetHasSuperiorExactOrPrefix
         return if (shouldAutoJump) targetCategory else active
     }
 
@@ -637,7 +672,7 @@ class OverlayViewModel(
     }
 
     companion object {
-        const val DEFAULT_AUTO_JUMP_DELAY_MS = 150L
+        const val DEFAULT_AUTO_JUMP_DELAY_MS = 250L
 
         fun provideFactory(
             searchCatalog: SearchCatalog,

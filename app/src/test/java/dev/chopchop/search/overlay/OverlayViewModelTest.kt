@@ -1325,49 +1325,93 @@ class OverlayViewModelTest {
         }
 
     @Test
-    fun smartAutoJump_debounces150msWhileUpdatingResultsImmediately() =
+    fun smartAutoJump_debounces250msWhileUpdatingResultsImmediately() =
         runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.intermediate",
+                        title = "Intermediate",
+                        intentAction = "android.settings.INTERMEDIATE",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 20L,
+                        displayName = "Media Player",
+                        phoneNumber = "+15550003",
+                    ),
+                ),
+            )
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            viewModel.onAction(OverlayAction.QueryChanged("inter"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("media"))
             runCurrent()
-            advanceTimeBy(100)
+            advanceTimeBy(200)
             runCurrent()
 
             val intermediateState = viewModel.uiState.value
-            assertTrue(intermediateState.settingResults.any { it.title == "Wi-Fi" })
-            assertEquals(SearchCategory.APPS, intermediateState.selectedCategory)
-            assertEquals(0, intermediateState.selectedPageIndex)
+            assertTrue(intermediateState.contactResults.any { it.displayName == "Media Player" })
+            assertEquals(SearchCategory.SETTINGS, intermediateState.selectedCategory)
+            assertEquals(1, intermediateState.selectedPageIndex)
 
             advanceTimeBy(60)
             runCurrent()
 
             val settledState = viewModel.uiState.value
-            assertEquals(SearchCategory.SETTINGS, settledState.selectedCategory)
-            assertEquals(1, settledState.selectedPageIndex)
+            assertEquals(SearchCategory.CONTACTS, settledState.selectedCategory)
+            assertEquals(2, settledState.selectedPageIndex)
         }
 
     @Test
-    fun smartAutoJump_typingNewKeystrokesResets150msDebounceWindow() =
+    fun smartAutoJump_typingNewKeystrokesResets250msDebounceWindow() =
         runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.intermediate",
+                        title = "Intermediate",
+                        intentAction = "android.settings.INTERMEDIATE",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 20L,
+                        displayName = "Media Player",
+                        phoneNumber = "+15550003",
+                    ),
+                ),
+            )
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onAction(OverlayAction.QueryChanged("wi"))
-            advanceTimeBy(100)
-            runCurrent()
-            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+            viewModel.onAction(OverlayAction.QueryChanged("inter"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
 
-            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
-            advanceTimeBy(100)
+            viewModel.onAction(OverlayAction.QueryChanged("med"))
+            advanceTimeBy(200)
             runCurrent()
-            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("media"))
+            advanceTimeBy(200)
+            runCurrent()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
 
             advanceTimeBy(60)
             runCurrent()
-            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
-            assertEquals(1, viewModel.uiState.value.selectedPageIndex)
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+            assertEquals(2, viewModel.uiState.value.selectedPageIndex)
         }
 
     @Test
@@ -1777,19 +1821,41 @@ class OverlayViewModelTest {
     @Test
     fun onImeGoTriggered_beforeAutoJumpDebounceElapses_dispatchesTargetCategory() =
         runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.intermediate",
+                        title = "Intermediate",
+                        intentAction = "android.settings.INTERMEDIATE",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 20L,
+                        displayName = "Media Player",
+                        phoneNumber = "+15550003",
+                    ),
+                ),
+            )
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            viewModel.onAction(OverlayAction.QueryChanged("inter"))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.QueryChanged("media"))
             runCurrent()
 
-            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
 
             viewModel.onAction(OverlayAction.ImeGo())
             advanceUntilIdle()
 
-            assertEquals(1, searchCatalog.launchedSettings.size)
-            assertEquals("Wi-Fi", searchCatalog.launchedSettings.first().title)
+            assertEquals(1, searchCatalog.dialedContacts.size)
+            assertEquals("Media Player", searchCatalog.dialedContacts.first().displayName)
             assertEquals(1, dismissCount)
         }
 
@@ -1926,6 +1992,59 @@ class OverlayViewModelTest {
             runCurrent()
             assertEquals(1, viewModel.uiState.value.fileResults.size)
             assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+        }
+
+    @Test
+    fun autoJump_happensImmediatelyWhenActiveCategoryEmpty_andDebouncesWhenActiveCategoryHasMatches() =
+        runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.wifi",
+                        title = "Wi-Fi",
+                        intentAction = "android.settings.WIFI_SETTINGS",
+                    ),
+                    SettingItem(
+                        id = "settings.intermediate",
+                        title = "Intermediate",
+                        intentAction = "android.settings.INTERMEDIATE",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 20L,
+                        displayName = "Media Player",
+                        phoneNumber = "+15550003",
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // Part A: Active category (APPS) has 0 matches for "wifi" -> jumps to SETTINGS immediately (0ms)
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            runCurrent()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            // Part B: Active category SETTINGS has matches for "media" (Intermediate, substring tier 3).
+            // Target category CONTACTS has superior match (Media Player, prefix tier 1).
+            // Active category SETTINGS has 1 match (currentCount > 0), so it must wait 250ms!
+            viewModel.onAction(OverlayAction.QueryChanged("media"))
+            runCurrent()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+            assertEquals(1, viewModel.uiState.value.settingResults.size)
+
+            // Advance by 200ms -> still on SETTINGS
+            advanceTimeBy(200)
+            runCurrent()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            // Advance past 250ms (+60ms -> 260ms total) -> settles to CONTACTS
+            advanceTimeBy(60)
+            runCurrent()
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
         }
 
 }
