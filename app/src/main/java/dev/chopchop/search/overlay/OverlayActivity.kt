@@ -53,6 +53,7 @@ class OverlayActivity : ComponentActivity() {
         OverlayViewModel.provideFactory(
             searchCatalog = searchCatalog,
             settingsRepository = settingsRepository,
+            telemetryScope = container.applicationScope,
         )
     }
 

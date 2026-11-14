@@ -18,6 +18,7 @@ import dev.chopchop.search.search.SearchQueryRequest
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.search.SettingItem
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
@@ -200,7 +201,10 @@ class OverlayViewModel(
     private val searchEngine: SearchEngine = SearchEngine(),
     private val searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val autoJumpDelayMs: Long = DEFAULT_AUTO_JUMP_DELAY_MS,
+    private val telemetryScope: CoroutineScope? = null,
 ) : ViewModel() {
+    private val effectiveTelemetryScope: CoroutineScope get() = telemetryScope ?: viewModelScope
+
     private val queryFlow = MutableStateFlow("")
     private val deepFileSearchFlow = MutableStateFlow(DeepFileSearchState())
     private val categorySelectionFlow = MutableStateFlow(CategorySelectionState())
@@ -482,7 +486,7 @@ class OverlayViewModel(
     }
 
     private fun handleAppClicked(appItem: AppItem) {
-        viewModelScope.launch(searchDispatcher) {
+        effectiveTelemetryScope.launch(searchDispatcher) {
             settingsRepository.recordAppLaunch(appItem.packageName)
         }
         searchCatalog.launchApp(appItem)
@@ -490,7 +494,7 @@ class OverlayViewModel(
     }
 
     private fun handleContactDialClicked(contact: ContactItem) {
-        viewModelScope.launch(searchDispatcher) {
+        effectiveTelemetryScope.launch(searchDispatcher) {
             settingsRepository.recordContactUse(contact.id)
         }
         searchCatalog.dialContact(contact)
@@ -498,7 +502,7 @@ class OverlayViewModel(
     }
 
     private fun handleContactMessageClicked(contact: ContactItem) {
-        viewModelScope.launch(searchDispatcher) {
+        effectiveTelemetryScope.launch(searchDispatcher) {
             settingsRepository.recordContactUse(contact.id)
         }
         searchCatalog.messageContact(contact)
@@ -511,7 +515,7 @@ class OverlayViewModel(
     }
 
     private fun handleSettingClicked(settingItem: SettingItem) {
-        viewModelScope.launch(searchDispatcher) {
+        effectiveTelemetryScope.launch(searchDispatcher) {
             settingsRepository.recordSettingLaunch(settingItem.id)
         }
         searchCatalog.launchSetting(settingItem)
@@ -556,7 +560,7 @@ class OverlayViewModel(
             SearchCategory.APPS -> {
                 val app = currentState.topApp
                 if (app != null) {
-                    viewModelScope.launch(searchDispatcher) {
+                    effectiveTelemetryScope.launch(searchDispatcher) {
                         settingsRepository.recordAppLaunch(app.packageName)
                     }
                     if (searchCatalog.launchApp(app)) {
@@ -567,7 +571,7 @@ class OverlayViewModel(
             SearchCategory.SETTINGS -> {
                 val setting = currentState.topSetting
                 if (setting != null) {
-                    viewModelScope.launch(searchDispatcher) {
+                    effectiveTelemetryScope.launch(searchDispatcher) {
                         settingsRepository.recordSettingLaunch(setting.id)
                     }
                     if (searchCatalog.launchSetting(setting)) {
@@ -578,7 +582,7 @@ class OverlayViewModel(
             SearchCategory.CONTACTS -> {
                 val contact = currentState.topContact
                 if (contact != null) {
-                    viewModelScope.launch(searchDispatcher) {
+                    effectiveTelemetryScope.launch(searchDispatcher) {
                         settingsRepository.recordContactUse(contact.id)
                     }
                     if (searchCatalog.dialContact(contact)) {
@@ -613,6 +617,7 @@ class OverlayViewModel(
             searchEngine: SearchEngine = SearchEngine(),
             searchDispatcher: CoroutineDispatcher = Dispatchers.Default,
             autoJumpDelayMs: Long = DEFAULT_AUTO_JUMP_DELAY_MS,
+            telemetryScope: CoroutineScope? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -623,6 +628,7 @@ class OverlayViewModel(
                         searchEngine = searchEngine,
                         searchDispatcher = searchDispatcher,
                         autoJumpDelayMs = autoJumpDelayMs,
+                        telemetryScope = telemetryScope,
                     ) as T
             }
     }

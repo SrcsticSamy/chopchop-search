@@ -1,5 +1,6 @@
 package dev.chopchop.search.overlay
 
+import androidx.lifecycle.ViewModelStore
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.SearchCategory
@@ -15,8 +16,12 @@ import dev.chopchop.search.search.FileType
 import dev.chopchop.search.search.SearchCatalog
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SettingItem
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1828,5 +1833,45 @@ class OverlayViewModelTest {
             assertEquals(0, clearedState.selectedPageIndex)
             assertFalse(clearedState.hasSearchedMoreFiles)
             assertFalse(clearedState.isSearchingMoreFiles)
+        }
+
+    @Test
+    fun usageTelemetry_withInjectedTelemetryScope_persistsEvenWhenViewModelScopeCancelled() =
+        runTest(testDispatcher) {
+            val telemetryScope = CoroutineScope(SupervisorJob() + testDispatcher)
+            val gate = CompletableDeferred<Unit>()
+            var recordAppLaunchCalled = false
+            val slowSettings =
+                object : SettingsRepository by settingsRepository {
+                    override suspend fun recordAppLaunch(
+                        packageName: String,
+                        timestamp: Long,
+                    ) {
+                        gate.await()
+                        settingsRepository.recordAppLaunch(packageName, timestamp)
+                        recordAppLaunchCalled = true
+                    }
+                }
+
+            val store = ViewModelStore()
+            val testVm =
+                OverlayViewModel(
+                    searchCatalog = searchCatalog,
+                    settingsRepository = slowSettings,
+                    searchDispatcher = testDispatcher,
+                    telemetryScope = telemetryScope,
+                )
+            store.put("testVm", testVm)
+
+            testVm.onAction(OverlayAction.AppClicked(sampleApps.first()))
+            runCurrent()
+            assertFalse(recordAppLaunchCalled)
+
+            store.clear()
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertTrue(recordAppLaunchCalled)
+            telemetryScope.cancel()
         }
 }
