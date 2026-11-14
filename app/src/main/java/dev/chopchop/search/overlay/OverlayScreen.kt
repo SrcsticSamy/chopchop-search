@@ -222,7 +222,9 @@ fun OverlayScreen(
                     },
                     onClearQuery = {
                         localQuery = ""
-                        onAction(OverlayAction.QueryChanged(""))
+                        onAction(OverlayAction.ClearQuery)
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
                     },
                     onGo = {
                         val visibleCategory =
