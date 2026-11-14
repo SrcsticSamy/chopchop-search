@@ -3,4 +3,11 @@
     <string name="qs_tile_search_label">ChopChop Search</string>
     <string name="shortcut_search_short">Search</string>
     <string name="shortcut_search_long">Open ChopChop Search</string>
+    <string name="notification_title_active">ChopChop Search active</string>
+    <string name="notification_text_active">Trigger your gesture to search apps, contacts, and files</string>
+    <string name="notification_title_paused">ChopChop Search paused</string>
+    <string name="notification_text_paused">Gesture listening is paused for 1 hour</string>
+    <string name="notification_action_search">Search</string>
+    <string name="notification_action_pause_1h">Pause 1h</string>
+    <string name="notification_action_resume">Resume</string>
 </resources>

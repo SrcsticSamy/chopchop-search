@@ -28,7 +28,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import dev.chopchop.search.MainActivity
 import dev.chopchop.search.R
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
@@ -222,6 +221,7 @@ class ChopChopMotionService :
         )
 
         observeSettings()
+        observePauseState()
         warmSearchRepositories()
 
         motionSession.attachHardware(
@@ -236,6 +236,15 @@ class ChopChopMotionService :
         flags: Int,
         startId: Int,
     ): Int {
+        when (intent?.action) {
+            ACTION_PAUSE_1H -> {
+                motionSession.pauseUntil(System.currentTimeMillis() + 3_600_000L)
+            }
+            ACTION_RESUME -> {
+                motionSession.resume()
+            }
+        }
+
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -249,7 +258,7 @@ class ChopChopMotionService :
 
         DiagnosticsLogger.info(
             TAG,
-            "Service onStartCommand: flags=$flags, startId=$startId, foreground service notification posted",
+            "Service onStartCommand: action=${intent?.action}, flags=$flags, startId=$startId, foreground service notification posted",
         )
 
         motionSession.onHostStartCommand(
@@ -283,6 +292,19 @@ class ChopChopMotionService :
                     motionSession.configure(settings.selectedGesture, settings.sensitivity)
                 }
         }
+    }
+
+    private fun observePauseState() {
+        serviceScope.launch {
+            motionSession.pausedUntilEpochMs.collectLatest {
+                refreshNotification()
+            }
+        }
+    }
+
+    private fun refreshNotification() {
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        notificationManager?.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun warmSearchRepositories() {
@@ -360,30 +382,94 @@ class ChopChopMotionService :
     }
 
     private fun buildNotification(): Notification {
-        val pendingIntent =
-            PendingIntent.getActivity(
-                this,
-                0,
-                Intent(this, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
+        val overlayPendingIntent = getOrCreateOverlayPendingIntent(this)
+        val isPaused = motionSession.isPaused()
 
-        return NotificationCompat
-            .Builder(this, CHANNEL_ID)
-            .setContentTitle("ChopChop Search active")
-            .setContentText("Trigger your gesture to search apps, contacts, and files")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setOngoing(true)
-            .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+        val builder =
+            NotificationCompat
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setOngoing(true)
+                .setContentIntent(overlayPendingIntent)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .addAction(
+                    0,
+                    getString(R.string.notification_action_search),
+                    overlayPendingIntent,
+                )
+
+        if (isPaused) {
+            val resumeIntent =
+                Intent(this, ChopChopMotionService::class.java).apply {
+                    action = ACTION_RESUME
+                }
+            val resumePendingIntent =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PendingIntent.getForegroundService(
+                        this,
+                        RESUME_REQUEST_CODE,
+                        resumeIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                } else {
+                    PendingIntent.getService(
+                        this,
+                        RESUME_REQUEST_CODE,
+                        resumeIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                }
+            builder
+                .setContentTitle(getString(R.string.notification_title_paused))
+                .setContentText(getString(R.string.notification_text_paused))
+                .addAction(
+                    0,
+                    getString(R.string.notification_action_resume),
+                    resumePendingIntent,
+                )
+        } else {
+            val pauseIntent =
+                Intent(this, ChopChopMotionService::class.java).apply {
+                    action = ACTION_PAUSE_1H
+                }
+            val pausePendingIntent =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PendingIntent.getForegroundService(
+                        this,
+                        PAUSE_REQUEST_CODE,
+                        pauseIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                } else {
+                    PendingIntent.getService(
+                        this,
+                        PAUSE_REQUEST_CODE,
+                        pauseIntent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                }
+            builder
+                .setContentTitle(getString(R.string.notification_title_active))
+                .setContentText(getString(R.string.notification_text_active))
+                .addAction(
+                    0,
+                    getString(R.string.notification_action_pause_1h),
+                    pausePendingIntent,
+                )
+        }
+
+        return builder.build()
     }
 
     companion object {
         const val TAG = "ChopChopMotionService"
         const val CHANNEL_ID = "chopchop_motion_channel"
         const val NOTIFICATION_ID = 1001
+        const val ACTION_PAUSE_1H = "dev.chopchop.search.action.PAUSE_1H"
+        const val ACTION_RESUME = "dev.chopchop.search.action.RESUME"
         private const val OVERLAY_REQUEST_CODE = 2001
+        private const val PAUSE_REQUEST_CODE = 2002
+        private const val RESUME_REQUEST_CODE = 2003
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
