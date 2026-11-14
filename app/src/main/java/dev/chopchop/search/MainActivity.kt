@@ -87,9 +87,21 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshReadiness()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (handleOpenSearchIntent(intent)) {
+            finish()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (handleOpenSearchIntent(intent)) {
+            finish()
+            return
+        }
+        enableEdgeToEdge()
         DiagnosticsLogger.init(applicationContext)
         viewModel.refreshReadiness()
 
@@ -328,5 +340,25 @@ class MainActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         startActivity(Intent.createChooser(shareIntent, chooserTitle))
+    }
+
+    private fun handleOpenSearchIntent(intent: Intent?): Boolean {
+        if (intent?.action == ACTION_OPEN_SEARCH) {
+            val overlayIntent =
+                Intent(this, OverlayActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                    )
+                }
+            startActivity(overlayIntent)
+            return true
+        }
+        return false
+    }
+
+    companion object {
+        const val ACTION_OPEN_SEARCH = "dev.chopchop.search.action.OPEN_SEARCH"
     }
 }

@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">ChopChop</string>
+    <string name="qs_tile_search_label">ChopChop Search</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Open ChopChop Search</string>
 </resources>
