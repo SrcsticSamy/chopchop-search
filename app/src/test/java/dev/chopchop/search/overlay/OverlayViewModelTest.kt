@@ -1768,4 +1768,23 @@ class OverlayViewModelTest {
                 state.zeroStateApps.map { it.label },
             )
         }
+
+    @Test
+    fun onImeGoTriggered_beforeAutoJumpDebounceElapses_dispatchesTargetCategory() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("wifi"))
+            runCurrent()
+
+            assertEquals(SearchCategory.APPS, viewModel.uiState.value.selectedCategory)
+
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            assertEquals(1, searchCatalog.launchedSettings.size)
+            assertEquals("Wi-Fi", searchCatalog.launchedSettings.first().title)
+            assertEquals(1, dismissCount)
+        }
 }

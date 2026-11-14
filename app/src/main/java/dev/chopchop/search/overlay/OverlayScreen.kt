@@ -196,7 +196,11 @@ fun OverlayScreen(
                     },
                     onGo = {
                         val visibleCategory =
-                            categories.getOrNull(pagerState.currentPage) ?: SearchCategory.APPS
+                            if (userDragInitiatedScroll) {
+                                categories.getOrNull(pagerState.targetPage)
+                            } else {
+                                null
+                            }
                         onAction(OverlayAction.ImeGo(visibleCategory))
                     },
                     focusRequester = focusRequester,

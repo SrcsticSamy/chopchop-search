@@ -518,9 +518,40 @@ class OverlayViewModel(
         _dismissEvent.tryEmit(Unit)
     }
 
+    private fun resolveImeGoCategory(
+        currentState: OverlayUiState,
+        visibleCategory: SearchCategory?,
+    ): SearchCategory {
+        if (visibleCategory != null) return visibleCategory
+        val active = currentState.selectedCategory
+        val selection = categorySelectionFlow.value
+        val snapshot = currentState.snapshot
+        if (selection.isUserLocked) {
+            val currentCount = snapshot.matchCountFor(active)
+            val jump = snapshot.autoJumpCategory
+            return if (currentCount == 0 && snapshot.matchCountFor(jump) > 0) jump else active
+        }
+        val currentCount = snapshot.matchCountFor(active)
+        val targetCategory = snapshot.autoJumpCategory
+        val targetBestTier = snapshot.bestTierFor(targetCategory)
+        val currentBestTier = snapshot.bestTierFor(active)
+        val targetHasSuperiorExactOrPrefix =
+            targetBestTier == MatchTier.EXACT_OR_PREFIX &&
+                (currentBestTier == null || targetBestTier.baseScore > currentBestTier.baseScore)
+        val shouldAutoJump =
+            active != targetCategory &&
+                (
+                    currentCount == 0 ||
+                        active == snapshot.defaultCategory ||
+                        targetCategory == SearchCategory.APPS ||
+                        targetHasSuperiorExactOrPrefix
+                )
+        return if (shouldAutoJump) targetCategory else active
+    }
+
     private fun handleImeGo(visibleCategory: SearchCategory?) {
         val currentState = uiState.value
-        val target = visibleCategory ?: currentState.selectedCategory
+        val target = resolveImeGoCategory(currentState, visibleCategory)
         when (target) {
             SearchCategory.APPS -> {
                 val app = currentState.topApp
