@@ -41,7 +41,7 @@ internal fun BentoCategoryTabBar(
     categories: List<SearchCategory>,
     currentPage: () -> Int,
     matchCounts: Map<SearchCategory, Int>,
-    isQueryEmpty: Boolean,
+    query: String,
     isScrollInProgress: () -> Boolean = { false },
     onCategorySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -72,9 +72,10 @@ internal fun BentoCategoryTabBar(
             val isSelected = index == current
             val count = matchCounts[category] ?: 0
             val hasResults = count > 0
+            val isTabEnabled = query.isBlank() || hasResults || isSelected
 
             val pillAlpha =
-                if (!isQueryEmpty && !hasResults && !isSelected) {
+                if (!isTabEnabled) {
                     0.38f
                 } else {
                     1f
@@ -95,6 +96,7 @@ internal fun BentoCategoryTabBar(
 
             Surface(
                 onClick = { onCategorySelected(index) },
+                enabled = isTabEnabled,
                 modifier =
                     Modifier
                         .wrapContentWidth()
@@ -140,7 +142,7 @@ internal fun BentoCategoryTabBar(
                         modifier =
                             Modifier
                                 .size(4.dp)
-                                .alpha(if (!isQueryEmpty && hasResults) 1f else 0f)
+                                .alpha(if (query.isNotBlank() && hasResults) 1f else 0f)
                                 .background(
                                     color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
                                     shape = CircleShape,

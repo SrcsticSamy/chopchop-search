@@ -305,7 +305,7 @@ fun OverlayScreen(
                     categories = categories,
                     currentPage = { pagerState.currentPage },
                     matchCounts = uiState.categoryCounts,
-                    isQueryEmpty = localQuery.isBlank(),
+                    query = uiState.query,
                     isScrollInProgress = { pagerState.isScrollInProgress },
                     onCategorySelected = { index ->
                         coroutineScope.launch { pagerState.animateScrollToPage(index) }
