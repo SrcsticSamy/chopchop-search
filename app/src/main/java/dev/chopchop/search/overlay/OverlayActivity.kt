@@ -199,6 +199,12 @@ class OverlayActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.onAction(OverlayAction.ClearQuery)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -210,6 +216,11 @@ class OverlayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (hasWindowFocus()) {
+            WindowCompat
+                .getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.ime())
+        }
         container.motionSession.setOverlayVisible(true)
         searchCatalog.refreshIfNeeded()
     }
@@ -217,6 +228,11 @@ class OverlayActivity : ComponentActivity() {
     override fun onPause() {
         container.motionSession.setOverlayVisible(false)
         super.onPause()
+    }
+
+    override fun onStop() {
+        viewModel.onAction(OverlayAction.ClearQuery)
+        super.onStop()
     }
 
     override fun finish() {

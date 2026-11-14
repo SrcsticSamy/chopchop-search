@@ -1787,4 +1787,46 @@ class OverlayViewModelTest {
             assertEquals("Wi-Fi", searchCatalog.launchedSettings.first().title)
             assertEquals(1, dismissCount)
         }
+
+    @Test
+    fun onClearQuery_resetsQueryCategoryLockAndDeepFileSearchState() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val deepPdf =
+                FileItem(
+                    id = 99L,
+                    displayName = "DeepArchivedResume.pdf",
+                    path = "/sdcard/Archive/DeepArchivedResume.pdf",
+                    mimeType = "application/pdf",
+                    sizeBytes = 120_000L,
+                    parentDirectory = "Archive",
+                    fileType = FileType.PDF,
+                )
+            searchCatalog.deepFiles.add(deepPdf)
+
+            viewModel.onAction(OverlayAction.QueryChanged("Resume"))
+            advanceUntilIdle()
+            viewModel.onAction(OverlayAction.LoadMoreFiles)
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.FILES))
+            advanceUntilIdle()
+
+            val searchState = viewModel.uiState.value
+            assertTrue(searchState.hasSearchedMoreFiles)
+            assertEquals(SearchCategory.FILES, searchState.selectedCategory)
+            assertEquals(3, searchState.selectedPageIndex)
+
+            viewModel.onAction(OverlayAction.ClearQuery)
+            advanceUntilIdle()
+
+            val clearedState = viewModel.uiState.value
+            assertTrue(clearedState.query.isEmpty())
+            assertEquals(SearchCategory.APPS, clearedState.selectedCategory)
+            assertEquals(0, clearedState.selectedPageIndex)
+            assertFalse(clearedState.hasSearchedMoreFiles)
+            assertFalse(clearedState.isSearchingMoreFiles)
+        }
 }

@@ -29,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +47,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
@@ -78,6 +83,33 @@ fun OverlayScreen(
     var userDragInitiatedScroll by remember { mutableStateOf(false) }
     var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
 
+    var isDismissing by remember { mutableStateOf(false) }
+    var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentQuery by rememberUpdatedState(uiState.query)
+
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    isDismissing = false
+                    if (currentQuery.isEmpty()) {
+                        localQuery = ""
+                        if (pagerState.currentPage != 0) {
+                            coroutineScope.launch { pagerState.scrollToPage(0) }
+                        }
+                    }
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     LaunchedEffect(categories, uiState.selectedPageIndex) {
         val maxPage = (categories.size - 1).coerceAtLeast(0)
         val targetPage = uiState.selectedPageIndex.coerceIn(0, maxPage)
@@ -88,7 +120,6 @@ fun OverlayScreen(
         }
     }
 
-    var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
     LaunchedEffect(uiState.query) {
         if (uiState.query.isEmpty() && localQuery.isNotEmpty()) localQuery = ""
     }
@@ -130,7 +161,6 @@ fun OverlayScreen(
     val cardSpacing = if (isLandscape) 6.dp else 12.dp
     val searchBarMinHeight = if (isLandscape) 44.dp else 56.dp
 
-    var isDismissing by remember { mutableStateOf(false) }
     val dismissAlpha by animateFloatAsState(
         targetValue = if (isDismissing) 0f else 1f,
         animationSpec = tween(durationMillis = 100),
