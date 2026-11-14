@@ -175,10 +175,12 @@ private data class DeepFileSearchState(
 )
 
 private data class CategorySelectionState(
-    val activeCategory: SearchCategory = SearchCategory.APPS,
-    val isUserLocked: Boolean = false,
+    val selectedCategory: SearchCategory = SearchCategory.APPS,
+    val userLockedCategory: SearchCategory? = null,
     val lockedAtQuery: String? = null,
-)
+) {
+    val isUserLocked: Boolean get() = userLockedCategory != null
+}
 
 private data class SearchInputs(
     val query: String,
@@ -287,19 +289,16 @@ class OverlayViewModel(
 
         val enabledSet = inputs.settings.enabledCategories
         val selection = inputs.selectionState
-        val validActive = selection.activeCategory.takeIf { enabledSet.contains(it) }
 
         if (trimmed.isEmpty()) {
             val effectiveCategory =
-                if (selection.isUserLocked && validActive != null) {
-                    validActive
-                } else {
-                    snapshot.defaultCategory
-                }
+                selection.selectedCategory.takeIf { enabledSet.contains(it) }
+                    ?: snapshot.defaultCategory
             val normalizedSelection =
                 CategorySelectionState(
-                    activeCategory = effectiveCategory,
-                    isUserLocked = selection.isUserLocked && validActive != null,
+                    selectedCategory = effectiveCategory,
+                    userLockedCategory = selection.userLockedCategory?.takeIf { enabledSet.contains(it) },
+                    lockedAtQuery = selection.lockedAtQuery,
                 )
             if (selection != normalizedSelection) {
                 categorySelectionFlow.compareAndSet(selection, normalizedSelection)
@@ -316,29 +315,48 @@ class OverlayViewModel(
             return
         }
 
-        if (selection.isUserLocked && validActive != null) {
+        val lockedCategory = selection.userLockedCategory?.takeIf { enabledSet.contains(it) }
+        if (lockedCategory != null) {
             val isCurrentQueryLocked = selection.lockedAtQuery == inputs.query
-            val currentCount = snapshot.matchCountFor(validActive)
+            val lockedMatchCount = snapshot.matchCountFor(lockedCategory)
             val targetCategory = snapshot.autoJumpCategory
-            if (isCurrentQueryLocked || currentCount > 0 || snapshot.matchCountFor(targetCategory) == 0 || validActive == targetCategory) {
-                emit(
-                    OverlayUiState(
-                        snapshot = snapshot,
-                        selectedCategory = validActive,
-                        enabledCategoriesSet = enabledSet,
-                        isSearchingMoreFiles = isSearchingMoreFiles,
-                        hasSearchedMoreFiles = hasDeepMatch,
-                    ),
+            val targetMatchCount = snapshot.matchCountFor(targetCategory)
+
+            val targetSelected =
+                when {
+                    isCurrentQueryLocked -> lockedCategory
+                    lockedMatchCount > 0 -> lockedCategory
+                    targetMatchCount > 0 -> targetCategory
+                    else -> selection.selectedCategory.takeIf { enabledSet.contains(it) } ?: lockedCategory
+                }
+
+            val updatedSelection =
+                CategorySelectionState(
+                    selectedCategory = targetSelected,
+                    userLockedCategory = lockedCategory,
+                    lockedAtQuery = selection.lockedAtQuery,
                 )
-                return
+            if (selection != updatedSelection) {
+                categorySelectionFlow.compareAndSet(selection, updatedSelection)
             }
+            emit(
+                OverlayUiState(
+                    snapshot = snapshot,
+                    selectedCategory = targetSelected,
+                    enabledCategoriesSet = enabledSet,
+                    isSearchingMoreFiles = isSearchingMoreFiles,
+                    hasSearchedMoreFiles = hasDeepMatch,
+                ),
+            )
+            return
         }
 
+        val validActive = selection.selectedCategory.takeIf { enabledSet.contains(it) }
         if (validActive == null) {
             val fallback = snapshot.autoJumpCategory
             categorySelectionFlow.compareAndSet(
                 selection,
-                CategorySelectionState(activeCategory = fallback, isUserLocked = false),
+                CategorySelectionState(selectedCategory = fallback, userLockedCategory = null),
             )
             emit(
                 OverlayUiState(
@@ -370,6 +388,14 @@ class OverlayViewModel(
                 )
 
         if (!shouldAutoJump) {
+            val normalized =
+                CategorySelectionState(
+                    selectedCategory = validActive,
+                    userLockedCategory = null,
+                )
+            if (selection != normalized) {
+                categorySelectionFlow.compareAndSet(selection, normalized)
+            }
             emit(
                 OverlayUiState(
                     snapshot = snapshot,
@@ -385,7 +411,7 @@ class OverlayViewModel(
         if (autoJumpDelayMs <= 0L) {
             categorySelectionFlow.compareAndSet(
                 selection,
-                CategorySelectionState(activeCategory = targetCategory, isUserLocked = false),
+                CategorySelectionState(selectedCategory = targetCategory, userLockedCategory = null),
             )
             emit(
                 OverlayUiState(
@@ -411,8 +437,8 @@ class OverlayViewModel(
         delay(autoJumpDelayMs)
         val jumped =
             CategorySelectionState(
-                activeCategory = targetCategory,
-                isUserLocked = false,
+                selectedCategory = targetCategory,
+                userLockedCategory = null,
             )
         if (categorySelectionFlow.compareAndSet(selection, jumped)) {
             emit(
@@ -449,8 +475,8 @@ class OverlayViewModel(
     private fun handleCategorySelected(category: SearchCategory) {
         categorySelectionFlow.value =
             CategorySelectionState(
-                activeCategory = category,
-                isUserLocked = true,
+                selectedCategory = category,
+                userLockedCategory = category,
                 lockedAtQuery = queryFlow.value,
             )
     }
@@ -530,10 +556,12 @@ class OverlayViewModel(
         val active = currentState.selectedCategory
         val selection = categorySelectionFlow.value
         val snapshot = currentState.snapshot
-        if (selection.isUserLocked) {
-            val currentCount = snapshot.matchCountFor(active)
+        val locked = selection.userLockedCategory?.takeIf { currentState.enabledCategoriesSet.contains(it) }
+        if (locked != null) {
+            val isCurrentQueryLocked = selection.lockedAtQuery == currentState.query
+            val lockedCount = snapshot.matchCountFor(locked)
             val jump = snapshot.autoJumpCategory
-            return if (currentCount == 0 && snapshot.matchCountFor(jump) > 0) jump else active
+            return if (!isCurrentQueryLocked && lockedCount == 0 && snapshot.matchCountFor(jump) > 0) jump else locked
         }
         val currentCount = snapshot.matchCountFor(active)
         val targetCategory = snapshot.autoJumpCategory

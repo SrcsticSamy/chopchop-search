@@ -1874,4 +1874,58 @@ class OverlayViewModelTest {
             assertTrue(recordAppLaunchCalled)
             telemetryScope.cancel()
         }
+
+    @Test
+    fun categoryLock_temporarilyJumpsAwayWhenEmpty_andRestoresWhenResultsReturn() =
+        runTest(testDispatcher) {
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 1L,
+                        displayName = "Alice Smith",
+                        phoneNumber = "+15551234567",
+                    ),
+                ),
+            )
+            searchCatalog.setFiles(
+                listOf(
+                    FileItem(
+                        id = 1L,
+                        displayName = "Notes.txt",
+                        path = "/sdcard/Notes.txt",
+                        mimeType = "text/plain",
+                        sizeBytes = 100L,
+                        parentDirectory = "sdcard",
+                        fileType = FileType.DOCUMENT,
+                    ),
+                ),
+            )
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // 1. Manually lock FILES tab
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.FILES))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            // 2. Query "Notes" matches FILES -> stays on FILES
+            viewModel.onAction(OverlayAction.QueryChanged("Notes"))
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+
+            // 3. User types "Alice": FILES has 0 matches, CONTACTS has 1 match -> temporarily jumps to CONTACTS (0ms)
+            viewModel.onAction(OverlayAction.QueryChanged("Alice"))
+            runCurrent()
+            assertEquals(0, viewModel.uiState.value.fileResults.size)
+            assertEquals(1, viewModel.uiState.value.contactResults.size)
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+
+            // 4. Backspace/restore to "Notes": locked FILES category restored immediately (0ms delay)
+            viewModel.onAction(OverlayAction.QueryChanged("Notes"))
+            runCurrent()
+            assertEquals(1, viewModel.uiState.value.fileResults.size)
+            assertEquals(SearchCategory.FILES, viewModel.uiState.value.selectedCategory)
+        }
+
 }
