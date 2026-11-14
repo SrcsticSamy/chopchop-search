@@ -621,7 +621,12 @@ class OverlayViewModel(
         val target = resolveImeGoCategory(currentState, visibleCategory)
         when (target) {
             SearchCategory.APPS -> {
-                val app = currentState.topApp
+                val app =
+                    if (currentState.query.isBlank()) {
+                        currentState.zeroStateApps.firstOrNull()
+                    } else {
+                        currentState.topApp
+                    }
                 if (app != null) {
                     effectiveTelemetryScope.launch(searchDispatcher) {
                         settingsRepository.recordAppLaunch(app.packageName)
@@ -643,6 +648,7 @@ class OverlayViewModel(
                 }
             }
             SearchCategory.CONTACTS -> {
+                if (currentState.query.isBlank()) return
                 val contact = currentState.topContact
                 if (contact != null) {
                     effectiveTelemetryScope.launch(searchDispatcher) {

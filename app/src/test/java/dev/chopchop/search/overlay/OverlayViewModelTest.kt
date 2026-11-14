@@ -2047,4 +2047,39 @@ class OverlayViewModelTest {
             assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
         }
 
+    @Test
+    fun imeGo_withBlankQuery_launchesZeroStateAppAndRecordsTelemetry_andDoesNotDialContacts() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state.query.isBlank())
+            val firstZeroApp = state.zeroStateApps.first()
+
+            // 1. ImeGo on APPS tab launches first zero-state app and records telemetry
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            assertEquals(1, searchCatalog.launchedApps.size)
+            assertEquals(firstZeroApp, searchCatalog.launchedApps.first())
+            val appUsage = settingsRepository.appUsage.first()
+            assertEquals(1, appUsage[firstZeroApp.packageName]?.launchCount)
+            assertEquals(1, dismissCount)
+
+            // 2. Select CONTACTS tab in zero-state; ImeGo does nothing (does not auto-dial)
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.CONTACTS))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.CONTACTS, viewModel.uiState.value.selectedCategory)
+
+            val initialDialCount = searchCatalog.dialedContacts.size
+            val initialDismissCount = dismissCount
+
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            assertEquals(initialDialCount, searchCatalog.dialedContacts.size)
+            assertEquals(initialDismissCount, dismissCount)
+        }
+
 }
