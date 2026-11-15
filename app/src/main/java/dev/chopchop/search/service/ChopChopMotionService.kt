@@ -390,7 +390,7 @@ class ChopChopMotionService :
         val builder =
             NotificationCompat
                 .Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_search)
                 .setOngoing(true)
                 .setContentIntent(overlayPendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
