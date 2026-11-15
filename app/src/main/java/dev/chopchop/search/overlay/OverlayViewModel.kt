@@ -638,7 +638,6 @@ class OverlayViewModel(
                 (currentBestTier == null || targetBestTier.baseScore > currentBestTier.baseScore)
         val shouldAutoJump =
             active == snapshot.defaultCategory ||
-                targetCategory == SearchCategory.APPS ||
                 targetHasSuperiorExactOrPrefix
         return if (shouldAutoJump) targetCategory else active
     }

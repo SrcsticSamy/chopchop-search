@@ -2137,4 +2137,116 @@ class OverlayViewModelTest {
             assertTrue(state.hasSearchedMoreFiles)
             assertEquals(0, state.deepFileMatchCount)
         }
+
+    @Test
+    fun onImeGoTriggered_whenQueryMatchesAppsAndSettings_andSettingsSelected_launchesSettingsMatchNotApp() =
+        runTest(testDispatcher) {
+            val dnsApp =
+                AppItem(
+                    label = "DNS Changer",
+                    packageName = "com.example.dns",
+                    className = "MainActivity",
+                )
+            val dnsSetting =
+                SettingItem(
+                    id = "settings.dns",
+                    title = "Private DNS",
+                    intentAction = "android.settings.PRIVATE_DNS",
+                )
+            searchCatalog.setApps(sampleApps + dnsApp)
+            searchCatalog.setSettings(sampleSettings + dnsSetting)
+
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("dns"))
+            advanceUntilIdle()
+
+            val stateBeforeScroll = viewModel.uiState.value
+            assertTrue(stateBeforeScroll.searchResults.any { it.label == "DNS Changer" })
+            assertTrue(stateBeforeScroll.settingResults.any { it.title == "Private DNS" })
+            assertEquals(SearchCategory.APPS, stateBeforeScroll.selectedCategory)
+
+            // User scrolls / selects Settings category
+            viewModel.onAction(OverlayAction.CategorySelected(SearchCategory.SETTINGS))
+            advanceUntilIdle()
+            assertEquals(SearchCategory.SETTINGS, viewModel.uiState.value.selectedCategory)
+
+            // User presses Enter (ImeGo)
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            assertEquals(0, searchCatalog.launchedApps.size)
+            assertEquals(1, searchCatalog.launchedSettings.size)
+            assertEquals("Private DNS", searchCatalog.launchedSettings.first().title)
+            assertEquals(1, dismissCount)
+        }
+
+    @Test
+    fun onImeGoTriggered_whenQueryMatchesAppsAndSettings_andVisibleCategoryIsSettings_launchesSettingsMatchNotApp() =
+        runTest(testDispatcher) {
+            val dnsApp =
+                AppItem(
+                    label = "DNS Changer",
+                    packageName = "com.example.dns",
+                    className = "MainActivity",
+                )
+            val dnsSetting =
+                SettingItem(
+                    id = "settings.dns",
+                    title = "Private DNS",
+                    intentAction = "android.settings.PRIVATE_DNS",
+                )
+            searchCatalog.setApps(sampleApps + dnsApp)
+            searchCatalog.setSettings(sampleSettings + dnsSetting)
+
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("dns"))
+            advanceUntilIdle()
+
+            // Pass settled / visible category from pager to ImeGo
+            viewModel.onAction(OverlayAction.ImeGo(visibleCategory = SearchCategory.SETTINGS))
+            advanceUntilIdle()
+
+            assertEquals(0, searchCatalog.launchedApps.size)
+            assertEquals(1, searchCatalog.launchedSettings.size)
+            assertEquals("Private DNS", searchCatalog.launchedSettings.first().title)
+            assertEquals(1, dismissCount)
+        }
+
+    @Test
+    fun onImeGoTriggered_whenQueryMatchesAppsAndSettings_andOnDefaultAppsTab_launchesAppMatch() =
+        runTest(testDispatcher) {
+            val dnsApp =
+                AppItem(
+                    label = "DNS Changer",
+                    packageName = "com.example.dns",
+                    className = "MainActivity",
+                )
+            val dnsSetting =
+                SettingItem(
+                    id = "settings.dns",
+                    title = "Private DNS",
+                    intentAction = "android.settings.PRIVATE_DNS",
+                )
+            searchCatalog.setApps(sampleApps + dnsApp)
+            searchCatalog.setSettings(sampleSettings + dnsSetting)
+
+            subscribeUiState()
+            advanceUntilIdle()
+
+            viewModel.onAction(OverlayAction.QueryChanged("dns"))
+            advanceUntilIdle()
+
+            // User presses Enter on default APPS tab
+            viewModel.onAction(OverlayAction.ImeGo())
+            advanceUntilIdle()
+
+            assertEquals(1, searchCatalog.launchedApps.size)
+            assertEquals("DNS Changer", searchCatalog.launchedApps.first().label)
+            assertEquals(0, searchCatalog.launchedSettings.size)
+            assertEquals(1, dismissCount)
+        }
 }

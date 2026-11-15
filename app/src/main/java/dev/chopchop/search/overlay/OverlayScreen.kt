@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,9 +79,6 @@ fun OverlayScreen(
     val initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
     val pagerState = rememberPagerState(initialPage = initialPage) { categories.size }
 
-    var userDragInitiatedScroll by remember { mutableStateOf(false) }
-    var dragStartPage by remember { mutableStateOf(pagerState.settledPage) }
-
     var isDismissing by remember { mutableStateOf(false) }
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
 
@@ -115,7 +111,7 @@ fun OverlayScreen(
         val targetPage = uiState.selectedPageIndex.coerceIn(0, maxPage)
         if (pagerState.currentPage > maxPage) {
             pagerState.scrollToPage(maxPage)
-        } else if (!userDragInitiatedScroll && pagerState.targetPage != targetPage) {
+        } else if (!pagerState.isScrollInProgress && pagerState.targetPage != targetPage) {
             pagerState.animateScrollToPage(targetPage)
         }
     }
@@ -129,27 +125,10 @@ fun OverlayScreen(
         keyboardController?.show()
     }
 
-    LaunchedEffect(pagerState.interactionSource) {
-        pagerState.interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is DragInteraction.Start -> {
-                    userDragInitiatedScroll = true
-                    dragStartPage = pagerState.settledPage
-                }
-                is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    if (!pagerState.isScrollInProgress && pagerState.settledPage == dragStartPage) userDragInitiatedScroll = false
-                }
-            }
-        }
-    }
-
-    // Sync settled swipe to ViewModel only when user drag scrolls to a different page
+    // Sync settled swipe to ViewModel only when user scrolls to a different page
     LaunchedEffect(categories, pagerState.settledPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress && userDragInitiatedScroll) {
-            userDragInitiatedScroll = false
-            if (pagerState.settledPage != dragStartPage) {
-                categories.getOrNull(pagerState.settledPage)?.let { onAction(OverlayAction.CategorySelected(it)) }
-            }
+        if (!pagerState.isScrollInProgress && pagerState.settledPage != uiState.selectedPageIndex) {
+            categories.getOrNull(pagerState.settledPage)?.let { onAction(OverlayAction.CategorySelected(it)) }
         }
     }
 
@@ -227,9 +206,16 @@ fun OverlayScreen(
                         keyboardController?.show()
                     },
                     onGo = {
+                        val defaultCategory = categories.firstOrNull() ?: SearchCategory.APPS
+                        val activeCategory =
+                            categories.getOrNull(
+                                if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage,
+                            )
                         val visibleCategory =
-                            if (userDragInitiatedScroll) {
-                                categories.getOrNull(pagerState.targetPage)
+                            if (activeCategory != null &&
+                                (activeCategory != defaultCategory || uiState.selectedCategory != defaultCategory)
+                            ) {
+                                activeCategory
                             } else {
                                 null
                             }
