@@ -57,9 +57,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Root Spotlight overlay composable styled as an authentic Nothing OS 5.0 Essential Search Sheet:
+ * Root Spotlight overlay composable styled as a dot-matrix monochrome + Signal Red search sheet:
  * - Floating squircle Bento command sheet (28.dp corner geometry)
- * - Signature Nothing Signal Red (0xFFD71921) focal indicators
+ * - Signal Red (0xFFD71921) focal indicators
  * - Integrated 20.dp pill search bar with clean geometric typography
  * - 4-up squircle launcher dock and 2-column bento app pill grid
  */
@@ -289,7 +289,7 @@ fun OverlayScreen(
                     }
                 }
 
-                // Bottom: Nothing OS Bento Category Pill Tab Bar
+                // Bottom: Bento Category Pill Tab Bar
                 BentoCategoryTabBar(
                     categories = categories,
                     currentPage = { pagerState.currentPage },

@@ -73,8 +73,8 @@ internal fun OverlaySearchBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Signature Nothing Red Focal Indicator
-            Box(modifier = Modifier.size(10.dp).background(NothingSignalRed, CircleShape))
+            // Signal Red Focal Indicator
+            Box(modifier = Modifier.size(10.dp).background(SignalRed, CircleShape))
 
             // Input Field with Placeholder
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -102,7 +102,7 @@ internal fun OverlaySearchBar(
                             fontFamily = FontFamily.SansSerif,
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
-                    cursorBrush = SolidColor(NothingSignalRed),
+                    cursorBrush = SolidColor(SignalRed),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onGo() }),

@@ -273,7 +273,7 @@ internal fun SettingRow(
                 modifier =
                     Modifier
                         .size(6.dp)
-                        .background(NothingSignalRed.copy(alpha = 0.8f), CircleShape),
+                        .background(SignalRed.copy(alpha = 0.8f), CircleShape),
             )
         }
     }

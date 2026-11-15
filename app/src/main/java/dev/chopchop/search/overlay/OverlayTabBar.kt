@@ -116,13 +116,13 @@ internal fun BentoCategoryTabBar(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Constant-width Nothing red dot with alpha transition (eliminates mid-swipe pill resize jank)
+                    // Constant-width Signal Red dot with alpha transition (eliminates mid-swipe pill resize jank)
                     Box(
                         modifier =
                             Modifier
                                 .size(5.dp)
                                 .alpha(if (isSelected) 1f else 0f)
-                                .background(NothingSignalRed, CircleShape),
+                                .background(SignalRed, CircleShape),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -144,7 +144,7 @@ internal fun BentoCategoryTabBar(
                                 .size(4.dp)
                                 .alpha(if (query.isNotBlank() && hasResults) 1f else 0f)
                                 .background(
-                                    color = if (isSelected) contentColor.copy(alpha = 0.85f) else NothingSignalRed,
+                                    color = if (isSelected) contentColor.copy(alpha = 0.85f) else SignalRed,
                                     shape = CircleShape,
                                 ).semantics {
                                     contentDescription =

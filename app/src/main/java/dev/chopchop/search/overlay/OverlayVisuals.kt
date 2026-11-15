@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.search.SettingItem
 
-internal val NothingSignalRed = Color(0xFFD71921)
+internal val SignalRed = Color(0xFFD71921)
 
 @Composable
 internal fun DotMatrixGlyph(
