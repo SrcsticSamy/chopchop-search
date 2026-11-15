@@ -81,12 +81,6 @@ data class SettingsUiState(
             OnboardingUiState(
                 permissionStatus = permissionStatus,
                 oemGuide = oemGuide,
-                selectedGesture = userSettings.selectedGesture,
-                sensitivity = userSettings.sensitivity,
-                isServiceRunning = isServiceRunning,
-                isSensorListening = isSensorListening,
-                isPracticeMode = isPracticeMode,
-                lastPracticeTrigger = lastPracticeTrigger,
             )
 }
 
@@ -123,8 +117,6 @@ sealed interface SettingsAction {
     data class TogglePracticeMode(
         val enabled: Boolean,
     ) : SettingsAction
-
-    data object SimulatePracticeTrigger : SettingsAction
 
     data object StartCsvRecording : SettingsAction
 
@@ -182,10 +174,6 @@ sealed interface ControlCenterEffect {
     data object RequestAllFilesPermission : ControlCenterEffect
 
     data object RequestUsageAccessPermission : ControlCenterEffect
-
-    data class OpenUrl(
-        val url: String,
-    ) : ControlCenterEffect
 }
 
 class SettingsViewModel(
@@ -299,9 +287,6 @@ class SettingsViewModel(
             is SettingsAction.TogglePracticeMode -> {
                 motionSession.setPracticeMode(action.enabled)
             }
-            SettingsAction.SimulatePracticeTrigger -> {
-                simulatePracticeTrigger()
-            }
             SettingsAction.StartCsvRecording -> {
                 motionSession.startCsvRecording()
             }
@@ -365,21 +350,6 @@ class SettingsViewModel(
             OnboardingAction.RequestAllFilesPermission -> {
                 _effects.tryEmit(ControlCenterEffect.RequestAllFilesPermission)
             }
-            is OnboardingAction.TogglePracticeMode -> {
-                if (action.enabled &&
-                    !motionSession.state.value.isServiceRunning &&
-                    permissionStatusFlow.value.hasOverlayPermission
-                ) {
-                    _effects.tryEmit(ControlCenterEffect.SetMotionServiceEnabled(true))
-                }
-                motionSession.setPracticeMode(action.enabled)
-            }
-            OnboardingAction.SimulatePracticeTrigger -> {
-                simulatePracticeTrigger()
-            }
-            is OnboardingAction.OpenDontKillMyApp -> {
-                _effects.tryEmit(ControlCenterEffect.OpenUrl(action.url))
-            }
             OnboardingAction.FinishOnboarding -> {
                 manualOnboardingOpenFlow.value = false
                 motionSession.setPracticeMode(false)
@@ -387,17 +357,8 @@ class SettingsViewModel(
                     repository.updateOnboardingCompleted(true)
                 }
                 _effects.tryEmit(ControlCenterEffect.SetMotionServiceEnabled(true))
-                _effects.tryEmit(ControlCenterEffect.OpenOverlay)
             }
         }
-    }
-
-    private fun simulatePracticeTrigger() {
-        val settings = uiState.value.userSettings
-        motionSession.simulatePracticeTrigger(
-            gesture = settings.selectedGesture,
-            sensitivity = settings.sensitivity,
-        )
     }
 
     fun refreshReadiness() {

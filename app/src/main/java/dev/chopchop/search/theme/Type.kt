@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Nothing OS 5.0 Typography:
+ * ChopChop Typography:
  * - Geometric Sans-Serif for editorial headlines, scannable titles, buttons, and body copy.
  * - Monospace reserved strictly for technical labels, category tags, and telemetry readouts.
  * - Restrained 6-tier typographic scale (24sp, 20sp, 16sp, 14sp, 12sp, 11sp).

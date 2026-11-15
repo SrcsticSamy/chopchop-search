@@ -10,9 +10,6 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import dev.chopchop.search.data.GestureSensitivity
-import dev.chopchop.search.data.GestureType
-import dev.chopchop.search.gesture.PracticeTriggerEvent
 
 enum class OemBrand(
     val displayName: String,
@@ -30,7 +27,6 @@ data class OemBatteryGuide(
     val title: String,
     val summary: String,
     val steps: List<String>,
-    val dontKillMyAppUrl: String,
 )
 
 object OemBatteryGuideResolver {
@@ -47,7 +43,6 @@ object OemBatteryGuideResolver {
                             "Select 'Unrestricted' background usage.",
                             "Disable 'Manage app if unused'.",
                         ),
-                    dontKillMyAppUrl = "https://dontkillmyapp.com/nothing",
                 )
             "samsung" ->
                 OemBatteryGuide(
@@ -60,7 +55,6 @@ object OemBatteryGuideResolver {
                             "Go to Settings -> Battery -> Background usage limits.",
                             "Add ChopChop Search to 'Never auto sleeping apps'.",
                         ),
-                    dontKillMyAppUrl = "https://dontkillmyapp.com/samsung",
                 )
             "xiaomi", "redmi", "poco" ->
                 OemBatteryGuide(
@@ -73,7 +67,6 @@ object OemBatteryGuideResolver {
                             "Set Battery Saver to 'No restrictions'.",
                             "Lock ChopChop in Recent Apps if needed.",
                         ),
-                    dontKillMyAppUrl = "https://dontkillmyapp.com/xiaomi",
                 )
             "oneplus", "oppo", "realme" ->
                 OemBatteryGuide(
@@ -85,7 +78,6 @@ object OemBatteryGuideResolver {
                             "Open App Info -> Battery usage.",
                             "Enable 'Allow background activity' and 'Allow auto-launch'.",
                         ),
-                    dontKillMyAppUrl = "https://dontkillmyapp.com/oneplus",
                 )
             "google" ->
                 OemBatteryGuide(
@@ -97,7 +89,6 @@ object OemBatteryGuideResolver {
                             "Open App Info -> App battery usage.",
                             "Tap 'Allow background usage' and select 'Unrestricted'.",
                         ),
-                    dontKillMyAppUrl = "https://dontkillmyapp.com/google",
                 )
             else ->
                 OemBatteryGuide(
@@ -109,7 +100,6 @@ object OemBatteryGuideResolver {
                             "Tap 'Allow Unrestricted Battery' above.",
                             "In System Settings -> Apps -> ChopChop Search -> Battery, select 'Unrestricted'.",
                         ),
-                    dontKillMyAppUrl = "https://dontkillmyapp.com",
                 )
         }
 }
@@ -166,12 +156,6 @@ data class PermissionStatus(
 data class OnboardingUiState(
     val permissionStatus: PermissionStatus = PermissionStatus(),
     val oemGuide: OemBatteryGuide = OemBatteryGuideResolver.forManufacturer("generic"),
-    val selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
-    val sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
-    val isServiceRunning: Boolean = false,
-    val isSensorListening: Boolean = false,
-    val isPracticeMode: Boolean = false,
-    val lastPracticeTrigger: PracticeTriggerEvent? = null,
 )
 
 sealed interface OnboardingAction {
@@ -186,16 +170,6 @@ sealed interface OnboardingAction {
     data object RequestContactsPermission : OnboardingAction
 
     data object RequestAllFilesPermission : OnboardingAction
-
-    data class TogglePracticeMode(
-        val enabled: Boolean,
-    ) : OnboardingAction
-
-    data object SimulatePracticeTrigger : OnboardingAction
-
-    data class OpenDontKillMyApp(
-        val url: String,
-    ) : OnboardingAction
 
     data object FinishOnboarding : OnboardingAction
 }

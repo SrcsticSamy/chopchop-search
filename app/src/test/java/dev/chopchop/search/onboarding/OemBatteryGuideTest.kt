@@ -11,36 +11,30 @@ class OemBatteryGuideTest {
         val nothingGuide = OemBatteryGuideResolver.forManufacturer("Nothing")
         assertEquals(OemBrand.NOTHING, nothingGuide.brand)
         assertTrue(nothingGuide.steps.any { it.contains("Unrestricted") })
-        assertEquals("https://dontkillmyapp.com/nothing", nothingGuide.dontKillMyAppUrl)
 
         val samsungGuide = OemBatteryGuideResolver.forManufacturer("  SAMSUNG  ")
         assertEquals(OemBrand.SAMSUNG, samsungGuide.brand)
         assertTrue(samsungGuide.steps.any { it.contains("Never auto sleeping apps") })
-        assertEquals("https://dontkillmyapp.com/samsung", samsungGuide.dontKillMyAppUrl)
 
         listOf("Xiaomi", "Redmi", "poco").forEach { oem ->
             val xiaomiGuide = OemBatteryGuideResolver.forManufacturer(oem)
             assertEquals(OemBrand.XIAOMI, xiaomiGuide.brand)
             assertTrue(xiaomiGuide.steps.any { it.contains("Autostart") })
-            assertEquals("https://dontkillmyapp.com/xiaomi", xiaomiGuide.dontKillMyAppUrl)
         }
 
         listOf("OnePlus", "oppo", "Realme").forEach { oem ->
             val onePlusGuide = OemBatteryGuideResolver.forManufacturer(oem)
             assertEquals(OemBrand.ONEPLUS_OPPO, onePlusGuide.brand)
             assertTrue(onePlusGuide.steps.any { it.contains("Allow background activity") })
-            assertEquals("https://dontkillmyapp.com/oneplus", onePlusGuide.dontKillMyAppUrl)
         }
 
         val googleGuide = OemBatteryGuideResolver.forManufacturer("Google")
         assertEquals(OemBrand.GOOGLE, googleGuide.brand)
         assertTrue(googleGuide.steps.any { it.contains("App battery usage") })
-        assertEquals("https://dontkillmyapp.com/google", googleGuide.dontKillMyAppUrl)
 
         val genericGuide = OemBatteryGuideResolver.forManufacturer("Motorola")
         assertEquals(OemBrand.GENERIC, genericGuide.brand)
         assertTrue(genericGuide.steps.any { it.contains("Allow Unrestricted Battery") })
-        assertEquals("https://dontkillmyapp.com", genericGuide.dontKillMyAppUrl)
     }
 
     @Test

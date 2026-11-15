@@ -160,7 +160,6 @@ class MainActivity : ComponentActivity() {
                         OnboardingScreen(
                             uiState = uiState.onboardingUiState,
                             onAction = viewModel::onOnboardingAction,
-                            livePracticeReading = { liveReading.value },
                         )
                     } else {
                         SettingsScreen(
@@ -297,13 +296,6 @@ class MainActivity : ComponentActivity() {
                     }.onFailure { e ->
                         DiagnosticsLogger.warn("MainActivity", "Failed to open usage access settings: ${e.message}")
                     }
-                }
-            }
-            is ControlCenterEffect.OpenUrl -> {
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(effect.url)))
-                }.onFailure { e ->
-                    DiagnosticsLogger.warn("MainActivity", "Failed to open URL ${effect.url}: ${e.message}")
                 }
             }
         }

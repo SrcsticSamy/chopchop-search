@@ -268,7 +268,7 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun finishOnboarding_updatesFlagDisablesPracticeAndEmitsServiceAndOverlayEffects() =
+    fun finishOnboarding_updatesFlagDisablesPracticeAndEmitsServiceEffect() =
         runTest {
             val effects = mutableListOf<ControlCenterEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -286,7 +286,6 @@ class SettingsViewModelTest {
             assertEquals(
                 listOf(
                     ControlCenterEffect.SetMotionServiceEnabled(true),
-                    ControlCenterEffect.OpenOverlay,
                 ),
                 effects,
             )
@@ -335,19 +334,10 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun practiceModeAndHostStop_coordinatesMotionSessionAndUsesSelectedSettings() =
+    fun practiceModeAndHostStop_coordinatesMotionSession() =
         runTest {
-            viewModel.onAction(SettingsAction.SelectGesture(GestureType.DOUBLE_WRIST_TWIST))
-            viewModel.onAction(SettingsAction.ChangeSensitivity(GestureSensitivity.HIGH))
-
             viewModel.onAction(SettingsAction.TogglePracticeMode(true))
             assertTrue(viewModel.uiState.value.isPracticeMode)
-
-            viewModel.onAction(SettingsAction.SimulatePracticeTrigger)
-            val trigger = viewModel.uiState.value.lastPracticeTrigger
-            assertNotNull(trigger)
-            assertEquals(GestureType.DOUBLE_WRIST_TWIST, trigger?.gesture)
-            assertEquals("rad/s", trigger?.unit)
 
             viewModel.onHostStopped()
             assertFalse(viewModel.uiState.value.isPracticeMode)
@@ -482,42 +472,6 @@ class SettingsViewModelTest {
             assertFalse(
                 viewModel.uiState.value.userSettings.hiddenApps
                     .contains("com.example.hidden"),
-            )
-        }
-
-    @Test
-    fun onboardingPracticeAndDontKillMyAppActions_coordinateMotionSessionAndEmitEffects() =
-        runTest {
-            val effects = mutableListOf<ControlCenterEffect>()
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                viewModel.effects.collect { effects.add(it) }
-            }
-
-            fakeReadiness.status = PermissionStatus(hasOverlayPermission = true)
-            viewModel.refreshReadiness()
-
-            viewModel.onAction(SettingsAction.SelectGesture(GestureType.DOUBLE_WRIST_TWIST))
-            viewModel.onAction(SettingsAction.ChangeSensitivity(GestureSensitivity.HIGH))
-
-            viewModel.onOnboardingAction(OnboardingAction.TogglePracticeMode(true))
-            assertTrue(viewModel.uiState.value.isPracticeMode)
-            assertTrue(viewModel.uiState.value.onboardingUiState.isPracticeMode)
-            assertEquals(GestureType.DOUBLE_WRIST_TWIST, viewModel.uiState.value.onboardingUiState.selectedGesture)
-            assertEquals(GestureSensitivity.HIGH, viewModel.uiState.value.onboardingUiState.sensitivity)
-            assertEquals(
-                listOf(ControlCenterEffect.SetMotionServiceEnabled(true)),
-                effects,
-            )
-
-            viewModel.onOnboardingAction(OnboardingAction.SimulatePracticeTrigger)
-            val trigger = viewModel.uiState.value.onboardingUiState.lastPracticeTrigger
-            assertNotNull(trigger)
-            assertEquals(GestureType.DOUBLE_WRIST_TWIST, trigger?.gesture)
-
-            viewModel.onOnboardingAction(OnboardingAction.OpenDontKillMyApp("https://dontkillmyapp.com/nothing"))
-            assertEquals(
-                ControlCenterEffect.OpenUrl("https://dontkillmyapp.com/nothing"),
-                effects.last(),
             )
         }
 

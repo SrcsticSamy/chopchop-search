@@ -73,14 +73,14 @@ val IndustrialShapes =
     )
 
 /**
- * Nothing OS 5.0 Minimalist Theme (ChopChop Search).
+ * Minimalist Theme (ChopChop Search).
  *
  * Features OLED black / matte graphite surfaces in dark mode, pure white / warm stone surfaces
- * in light mode, and surgical Nothing Signal Red accents.
+ * in light mode, and surgical Signal Red accents.
  *
  * @param themeMode Theme selection mode ([ThemeMode.SYSTEM], [ThemeMode.LIGHT], [ThemeMode.DARK]).
  * @param dynamicColor Kept for Material 3 API compatibility, but intentionally ignored
- *                     to preserve the signature Nothing OS 5.0 monochrome & redline aesthetic
+ *                     to preserve the signature monochrome & redline aesthetic
  *                     instead of dynamic wallpaper-derived palettes.
  * @param content Composable hierarchy to be styled.
  */
