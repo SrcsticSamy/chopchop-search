@@ -74,7 +74,8 @@ internal fun BentoCategoryTabBar(
             val count = matchCounts[category] ?: 0
             val hasMatches = count > 0
             val isTabEnabled = query.isBlank() || hasMatches || isSelected
-            val showMatchDot = !isSelected && query.isNotBlank() && hasMatches
+            val hasQueryMatches = query.isNotBlank() && hasMatches
+            val showLedDot = isSelected || hasQueryMatches
 
             val pillAlpha = if (!isTabEnabled) 0.38f else 1f
             val pillBackground =
@@ -106,7 +107,7 @@ internal fun BentoCategoryTabBar(
                 color = pillBackground,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -121,16 +122,22 @@ internal fun BentoCategoryTabBar(
                             ),
                         maxLines = 1,
                     )
-                    if (showMatchDot) {
+                    if (showLedDot) {
                         Spacer(modifier = Modifier.width(5.dp))
                         Box(
                             modifier =
                                 Modifier
                                     .size(5.dp)
                                     .background(color = SignalRed, shape = CircleShape)
-                                    .semantics {
-                                        contentDescription = "${category.label} has results"
-                                    },
+                                    .then(
+                                        if (hasQueryMatches) {
+                                            Modifier.semantics {
+                                                contentDescription = "${category.label} has results"
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                         )
                     }
                 }

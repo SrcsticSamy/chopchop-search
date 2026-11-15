@@ -162,8 +162,8 @@ internal fun TopContactHeroCard(
     Surface(
         onClick = onClick,
         modifier = modifier.testTag("top_contact_card").fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
@@ -174,16 +174,7 @@ internal fun TopContactHeroCard(
                 ContactMonogramBadge(contact.monogram, 48.dp, 18.sp)
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Top match",
-                        style =
-                            TextStyle(
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.SansSerif,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                    )
+                    TopMatchLabel()
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = contact.displayName,
@@ -248,7 +239,8 @@ internal fun ContactHeroActionButton(
         onClick = onClick,
         modifier = modifier.testTag(testTag).height(38.dp).minimumInteractiveComponentSize(),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -287,8 +279,8 @@ internal fun ContactRow(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),

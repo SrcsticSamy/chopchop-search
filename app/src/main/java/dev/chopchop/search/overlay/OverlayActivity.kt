@@ -197,7 +197,7 @@ class OverlayActivity : ComponentActivity() {
             removeBlurEffects()
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setDimAmount(0.24f)
+        window.setDimAmount(0.30f)
     }
 
     /**

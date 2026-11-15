@@ -169,7 +169,7 @@ fun OverlayScreen(
             modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = dismissAlpha }
-                .background(Color.Black.copy(alpha = 0.28f))
+                .background(Color.Transparent)
                 .testTag("overlay_scrim")
                 .clickable(interactionSource = scrimInteractionSource, indication = null, onClick = triggerDismiss),
     ) {
