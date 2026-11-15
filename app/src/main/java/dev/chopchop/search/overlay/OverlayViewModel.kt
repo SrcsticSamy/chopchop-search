@@ -279,7 +279,7 @@ class OverlayViewModel(
             searchEngine.search(
                 SearchQueryRequest(
                     query = inputs.query,
-                    apps = inputs.catalog.apps,
+                    apps = inputs.catalog.apps.filterNot { it.packageName in inputs.settings.hiddenApps },
                     recentPackages = inputs.catalog.recentPackages,
                     contacts = inputs.catalog.contacts,
                     files = inputs.catalog.files,

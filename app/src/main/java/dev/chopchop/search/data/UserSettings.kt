@@ -12,9 +12,9 @@ enum class GestureSensitivity(
     val label: String,
     val threshold: Float,
 ) {
-    LOW("Low (Firm)", 16.0f),
-    MEDIUM("Medium (Balanced)", 11.5f),
-    HIGH("High (Light)", 8.0f),
+    LOW("Firm", 16.0f),
+    MEDIUM("Standard", 11.5f),
+    HIGH("Gentle", 8.0f),
     ;
 
     val thresholdMS2: Float
@@ -64,4 +64,5 @@ data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,
+    val hiddenApps: Set<String> = emptySet(),
 )

@@ -69,6 +69,15 @@ interface SettingsRepository {
         timestamp: Long = System.currentTimeMillis(),
     ) {}
 
+    suspend fun clearUsageHistory() {}
+
+    suspend fun setAppHidden(
+        packageName: String,
+        hidden: Boolean,
+    ) {}
+
+    suspend fun updateHiddenApps(hiddenApps: Set<String>) {}
+
     object Keys {
         val GESTURE_TYPE = stringPreferencesKey("gesture_type")
         val GESTURE_SENSITIVITY = stringPreferencesKey("gesture_sensitivity")
@@ -79,6 +88,7 @@ interface SettingsRepository {
         val APP_USAGE = stringSetPreferencesKey("app_usage")
         val SETTING_USAGE = stringSetPreferencesKey("setting_usage")
         val CONTACT_USAGE = stringSetPreferencesKey("contact_usage")
+        val HIDDEN_APPS = stringSetPreferencesKey("hidden_apps")
     }
 
     companion object {
@@ -283,6 +293,36 @@ class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun clearUsageHistory() {
+        dataStore.edit { preferences ->
+            preferences.remove(SettingsRepository.Keys.APP_USAGE)
+            preferences.remove(SettingsRepository.Keys.SETTING_USAGE)
+            preferences.remove(SettingsRepository.Keys.CONTACT_USAGE)
+        }
+    }
+
+    override suspend fun setAppHidden(
+        packageName: String,
+        hidden: Boolean,
+    ) {
+        dataStore.edit { preferences ->
+            val current = preferences[SettingsRepository.Keys.HIDDEN_APPS].orEmpty()
+            val updated =
+                if (hidden) {
+                    current + packageName
+                } else {
+                    current - packageName
+                }
+            preferences[SettingsRepository.Keys.HIDDEN_APPS] = updated
+        }
+    }
+
+    override suspend fun updateHiddenApps(hiddenApps: Set<String>) {
+        dataStore.edit { preferences ->
+            preferences[SettingsRepository.Keys.HIDDEN_APPS] = hiddenApps
+        }
+    }
+
     private fun mapPreferencesToUserSettings(preferences: Preferences): UserSettings {
         val gesture =
             preferences[SettingsRepository.Keys.GESTURE_TYPE]?.let { name ->
@@ -309,6 +349,7 @@ class DataStoreSettingsRepository(
 
         val dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true
         val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
+        val hiddenApps = preferences[SettingsRepository.Keys.HIDDEN_APPS].orEmpty()
 
         val settings =
             UserSettings(
@@ -318,6 +359,7 @@ class DataStoreSettingsRepository(
                 themeMode = themeMode,
                 dynamicColor = dynamicColor,
                 hasCompletedOnboarding = hasCompletedOnboarding,
+                hiddenApps = hiddenApps,
             )
         currentSettings = settings
         return settings

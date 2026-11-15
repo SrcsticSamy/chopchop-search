@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -146,5 +147,39 @@ class SettingsRepositoryTest {
             for (i in 6..105) {
                 assertNotNull(contactUsage[i.toLong()])
             }
+        }
+
+    @Test
+    fun clearUsageHistory_clearsSettingsAndContactsUsage() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.recordSettingLaunch("wifi_settings", timestamp = 1000L)
+            repository.recordContactUse(contactId = 42L, timestamp = 2000L)
+
+            assertEquals(1, repository.settingUsage.first().size)
+            assertEquals(1, repository.contactUsage.first().size)
+
+            repository.clearUsageHistory()
+
+            assertTrue(repository.settingUsage.first().isEmpty())
+            assertTrue(repository.contactUsage.first().isEmpty())
+        }
+
+    @Test
+    fun setAppHidden_persistsInRepository() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.setAppHidden("com.hidden.test", true)
+            assertEquals(setOf("com.hidden.test"), repository.userSettings.first().hiddenApps)
+
+            repository.setAppHidden("com.hidden.test", false)
+            assertTrue(
+                repository.userSettings
+                    .first()
+                    .hiddenApps
+                    .isEmpty(),
+            )
         }
 }

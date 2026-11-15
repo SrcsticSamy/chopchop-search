@@ -190,4 +190,63 @@ class DataStoreSettingsRepositoryTest {
 
             job.cancel()
         }
+
+    @Test
+    fun gestureSensitivity_plainLabelsMatchRequirements() {
+        assertEquals("Firm", GestureSensitivity.LOW.label)
+        assertEquals("Standard", GestureSensitivity.MEDIUM.label)
+        assertEquals("Gentle", GestureSensitivity.HIGH.label)
+    }
+
+    @Test
+    fun setAppHidden_addsAndRemovesAppFromUserSettings() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.setAppHidden("com.example.app1", true)
+            var settings = repository.userSettings.first()
+            assertEquals(setOf("com.example.app1"), settings.hiddenApps)
+
+            repository.setAppHidden("com.example.app2", true)
+            settings = repository.userSettings.first()
+            assertEquals(setOf("com.example.app1", "com.example.app2"), settings.hiddenApps)
+
+            repository.setAppHidden("com.example.app1", false)
+            settings = repository.userSettings.first()
+            assertEquals(setOf("com.example.app2"), settings.hiddenApps)
+        }
+
+    @Test
+    fun updateHiddenApps_replacesEntireSetInUserSettings() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.updateHiddenApps(setOf("com.example.alpha", "com.example.beta"))
+            var settings = repository.userSettings.first()
+            assertEquals(setOf("com.example.alpha", "com.example.beta"), settings.hiddenApps)
+
+            repository.updateHiddenApps(emptySet())
+            settings = repository.userSettings.first()
+            assertTrue(settings.hiddenApps.isEmpty())
+        }
+
+    @Test
+    fun clearUsageHistory_emptiesAppSettingAndContactUsage() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+
+            repository.recordAppLaunch("com.example.app", timestamp = 1000L)
+            repository.recordSettingLaunch("setting_1", timestamp = 2000L)
+            repository.recordContactUse(42L, timestamp = 3000L)
+
+            assertTrue(repository.appUsage.first().isNotEmpty())
+            assertTrue(repository.settingUsage.first().isNotEmpty())
+            assertTrue(repository.contactUsage.first().isNotEmpty())
+
+            repository.clearUsageHistory()
+
+            assertTrue(repository.appUsage.first().isEmpty())
+            assertTrue(repository.settingUsage.first().isEmpty())
+            assertTrue(repository.contactUsage.first().isEmpty())
+        }
 }

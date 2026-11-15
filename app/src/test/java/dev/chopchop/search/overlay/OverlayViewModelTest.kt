@@ -254,6 +254,33 @@ class FakeOverlaySettingsRepository(
             current + (contactId to updated)
         }
     }
+
+    override suspend fun clearUsageHistory() {
+        _appUsage.value = emptyMap()
+        _settingUsage.value = emptyMap()
+        _contactUsage.value = emptyMap()
+    }
+
+    override suspend fun setAppHidden(
+        packageName: String,
+        hidden: Boolean,
+    ) {
+        _userSettings.update { current ->
+            val updated =
+                if (hidden) {
+                    current.hiddenApps + packageName
+                } else {
+                    current.hiddenApps - packageName
+                }
+            current.copy(hiddenApps = updated)
+        }
+    }
+
+    override suspend fun updateHiddenApps(hiddenApps: Set<String>) {
+        _userSettings.update { current ->
+            current.copy(hiddenApps = hiddenApps)
+        }
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -2248,5 +2275,42 @@ class OverlayViewModelTest {
             assertEquals("DNS Changer", searchCatalog.launchedApps.first().label)
             assertEquals(0, searchCatalog.launchedSettings.size)
             assertEquals(1, dismissCount)
+        }
+
+    @Test
+    fun searchQuery_hidesAppsInHiddenApps_andSurfacesWhenUnhidden() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            // Verify Chrome is in zero-state apps before hiding
+            val initialZeroState = viewModel.uiState.value
+            assertTrue(initialZeroState.zeroStateApps.any { it.label == "Chrome" })
+
+            // Hide Chrome
+            settingsRepository.setAppHidden("com.android.chrome", true)
+            advanceUntilIdle()
+
+            val zeroStateAfterHide = viewModel.uiState.value
+            assertFalse(zeroStateAfterHide.zeroStateApps.any { it.label == "Chrome" })
+
+            // Query "Chrome" should not return Chrome
+            viewModel.onAction(OverlayAction.QueryChanged("Chrome"))
+            advanceUntilIdle()
+            val stateAfterHide = viewModel.uiState.value
+            assertFalse(stateAfterHide.searchResults.any { it.label == "Chrome" })
+
+            // Unhide Chrome
+            settingsRepository.setAppHidden("com.android.chrome", false)
+            advanceUntilIdle()
+
+            val stateAfterUnhide = viewModel.uiState.value
+            assertTrue(stateAfterUnhide.searchResults.any { it.label == "Chrome" })
+
+            // Clear query and verify Chrome is back in zero-state
+            viewModel.onAction(OverlayAction.QueryChanged(""))
+            advanceUntilIdle()
+            val finalZeroState = viewModel.uiState.value
+            assertTrue(finalZeroState.zeroStateApps.any { it.label == "Chrome" })
         }
 }
