@@ -260,6 +260,7 @@ class OverlayActivity : ComponentActivity() {
 
     private fun beginDismissUiCleanup() {
         isDismissing = true
+        clearWindowBlur()
         hideIme()
     }
 
