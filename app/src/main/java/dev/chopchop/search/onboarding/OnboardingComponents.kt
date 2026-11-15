@@ -1,12 +1,15 @@
 package dev.chopchop.search.onboarding
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,61 +21,105 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-internal enum class DotState {
-    GRANTED,
-    PENDING_REQUIRED,
-    MISSING_REQUIRED,
-    OPTIONAL_PENDING,
-}
+import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.SignalRedTextDark
 
 @Composable
-internal fun ProgressDot(
-    status: DotState,
+internal fun OnboardingProgressSummary(
+    hasOverlayPermission: Boolean,
+    optionalStates: List<Boolean>,
     modifier: Modifier = Modifier,
 ) {
-    val dotModifier = modifier.size(8.dp)
-    when (status) {
-        DotState.GRANTED -> {
-            Box(
-                modifier =
-                    dotModifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface),
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val requiredTextColor =
+        if (hasOverlayPermission) {
+            MaterialTheme.colorScheme.onSurface
+        } else if (isDark) {
+            SignalRedTextDark
+        } else {
+            SignalRed
+        }
+    val requiredDotColor =
+        if (hasOverlayPermission) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            SignalRed
+        }
+    val optionalGrantedCount = optionalStates.count { it }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(requiredDotColor),
+                )
+                Text(
+                    text = if (hasOverlayPermission) "Required ready" else "Required step",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = requiredTextColor,
+                )
+            }
+
+            Text(
+                text = "$optionalGrantedCount of ${optionalStates.size} optional enabled",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        DotState.MISSING_REQUIRED -> {
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Box(
                 modifier =
-                    dotModifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                    Modifier
+                        .weight(1.4f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (hasOverlayPermission) MaterialTheme.colorScheme.primary else SignalRed),
             )
-        }
-        DotState.PENDING_REQUIRED -> {
-            Box(
-                modifier =
-                    dotModifier
-                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
-            )
-        }
-        DotState.OPTIONAL_PENDING -> {
-            Box(
-                modifier =
-                    dotModifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline),
-            )
+            optionalStates.forEach { granted ->
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (granted) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                            ),
+                )
+            }
         }
     }
 }
@@ -85,16 +132,17 @@ internal fun StatusPill(
     isRequired: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val pillColor =
         when {
             isGranted -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-            isRequired -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-            else -> MaterialTheme.colorScheme.surfaceVariant
+            isRequired -> SignalRed.copy(alpha = 0.14f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
         }
     val contentColor =
         when {
             isGranted -> MaterialTheme.colorScheme.onSurface
-            isRequired -> MaterialTheme.colorScheme.primary
+            isRequired -> if (isDark) SignalRedTextDark else SignalRed
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
 
@@ -104,16 +152,16 @@ internal fun StatusPill(
         modifier = modifier.heightIn(min = 24.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (isGranted) {
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(11.dp),
+                    modifier = Modifier.size(12.dp),
                 )
             } else if (isRequired) {
                 Box(
@@ -121,13 +169,13 @@ internal fun StatusPill(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(contentColor),
+                            .background(SignalRed),
                 )
             }
             Text(
                 text = if (isGranted) grantedLabel else pendingLabel,
                 style =
-                    MaterialTheme.typography.labelSmall.copy(
+                    MaterialTheme.typography.labelLarge.copy(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -140,87 +188,127 @@ internal fun StatusPill(
 @Composable
 internal fun PermissionRow(
     title: String,
-    subline: String,
     description: String,
     isGranted: Boolean,
     isRequired: Boolean,
     actionLabel: String,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
+    grantedLabel: String = "Granted",
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+    if (isRequired) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = title,
-                    style =
-                        MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                StatusPill(
+                    isGranted = isGranted,
+                    grantedLabel = grantedLabel,
+                    pendingLabel = "Required",
+                    isRequired = true,
+                )
+            }
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (!isGranted) {
+                Button(
+                    onClick = onAction,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(50),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = subline,
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            StatusPill(
-                isGranted = isGranted,
-                grantedLabel = "Granted",
-                pendingLabel = if (isRequired) "Required" else "Optional",
-                isRequired = isRequired,
-            )
-        }
 
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        if (!isGranted) {
-            Button(
-                onClick = onAction,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(50),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = if (isRequired) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        contentColor = if (isRequired) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface,
-                    ),
-            ) {
-                Text(
-                    text = actionLabel,
-                    style =
-                        MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                        ),
+            if (isGranted) {
+                StatusPill(
+                    isGranted = true,
+                    grantedLabel = grantedLabel,
+                    pendingLabel = "",
+                    isRequired = false,
+                )
+            } else {
+                CompactActionPill(
+                    label = actionLabel,
+                    onClick = onAction,
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun CompactActionPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        modifier = modifier.defaultMinSize(minHeight = 36.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }

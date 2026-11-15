@@ -1,5 +1,6 @@
 package dev.chopchop.search.diagnostics
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,10 +29,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.SignalRedTextDark
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val WarnBadgeBgLight = Color(0xFFFFFBEB)
+private val WarnBadgeTextLight = Color(0xFF92400E)
+private val WarnBadgeBgDark = Color(0xFF292110)
+private val WarnBadgeTextDark = Color(0xFFFBBF24)
 
 @Composable
 internal fun EventLogHeader(
@@ -37,21 +46,45 @@ internal fun EventLogHeader(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().testTag("event_log_header"),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("event_log_header"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "EVENT LOG ($count)",
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    letterSpacing = 0.5.sp,
-                ),
+            text = "Event Log",
+            style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+internal fun LogEntriesCard(
+    entries: List<DiagnosticsEntry>,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("log_entries_card"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            entries.forEachIndexed { index, entry ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        thickness = 0.5.dp,
+                    )
+                }
+                LogEntryRow(entry = entry)
+            }
+        }
     }
 }
 
@@ -61,97 +94,96 @@ internal fun LogEntryRow(
     modifier: Modifier = Modifier,
 ) {
     val formattedTime = remember(entry.timestampMs) { formatLogTime(entry.timestampMs) }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-    Surface(
-        modifier = modifier.fillMaxWidth().testTag("log_entry_row"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .testTag("log_entry_row")
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val (badgeBg, badgeText, badgeLabel) =
-                        when (entry.level) {
-                            LogLevel.INFO ->
-                                Triple(
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f),
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                    "INFO",
-                                )
-                            LogLevel.WARN ->
-                                Triple(
-                                    Color(0xFFFF9800).copy(alpha = 0.15f),
-                                    Color(0xFFFF9800),
-                                    "WARN",
-                                )
-                            LogLevel.ERROR ->
-                                Triple(
-                                    SignalRed.copy(alpha = 0.15f),
-                                    SignalRed,
-                                    "ERR",
-                                )
-                        }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = badgeBg,
-                    ) {
-                        Text(
-                            text = badgeLabel,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style =
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                    color = badgeText,
-                                ),
-                        )
+                val (badgeBg, badgeText, badgeLabel) =
+                    when (entry.level) {
+                        LogLevel.INFO ->
+                            Triple(
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                "INFO",
+                            )
+                        LogLevel.WARN ->
+                            Triple(
+                                if (isDark) WarnBadgeBgDark else WarnBadgeBgLight,
+                                if (isDark) WarnBadgeTextDark else WarnBadgeTextLight,
+                                "WARN",
+                            )
+                        LogLevel.ERROR ->
+                            Triple(
+                                SignalRed.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                if (isDark) SignalRedTextDark else SignalRed,
+                                "ERROR",
+                            )
                     }
-
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeBg,
+                ) {
                     Text(
-                        text = entry.tag,
+                        text = badgeLabel,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style =
                             MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
+                                color = badgeText,
                             ),
-                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
 
                 Text(
-                    text = formattedTime,
+                    text = entry.tag,
                     style =
-                        MaterialTheme.typography.labelSmall.copy(
+                        MaterialTheme.typography.labelMedium.copy(
                             fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
                         ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
 
             Text(
-                text = entry.message,
+                text = formattedTime,
                 style =
-                    MaterialTheme.typography.bodySmall.copy(
+                    MaterialTheme.typography.labelMedium.copy(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
+                        fontSize = 11.sp,
                     ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        Text(
+            text = entry.message,
+            style =
+                MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                ),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -160,7 +192,8 @@ internal fun EmptyLogState(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("empty_log_state"),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 24.dp),
@@ -173,18 +206,13 @@ internal fun EmptyLogState(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "NO EVENTS RECORDED",
-                    style =
-                        MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "No events recorded",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "Diagnostics events appear here as motion gestures and system states change.",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -208,7 +236,7 @@ internal val SEARCH_GLYPH_PATTERN =
 internal fun DotMatrixSearchGlyph(
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    inactiveColor: Color = MaterialTheme.colorScheme.surface,
+    inactiveColor: Color = MaterialTheme.colorScheme.outlineVariant,
 ) {
     Canvas(
         modifier =
@@ -226,7 +254,7 @@ internal fun DotMatrixSearchGlyph(
         for (r in 0 until rows) {
             for (c in 0 until cols) {
                 val isActive = SEARCH_GLYPH_PATTERN[r][c] == 1
-                val color = if (isActive) activeColor else inactiveColor.copy(alpha = 0.35f)
+                val color = if (isActive) activeColor else inactiveColor.copy(alpha = 0.5f)
                 drawCircle(
                     color = color,
                     radius = dotRadius,

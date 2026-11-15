@@ -6,14 +6,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -28,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.DiagnosticsHealthy
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.SignalRedTextDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -61,30 +69,26 @@ internal fun LiveStatusCards(
 ) {
     Column(
         modifier = modifier.fillMaxWidth().testTag("live_status_cards"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ServiceStatusCard(
                 isServiceRunning = isServiceRunning,
                 serviceStartTimeMs = serviceStartTimeMs,
-                isSensorListening = isSensorListening,
-                modifier = Modifier.weight(1f),
+                isInteractive = isInteractive,
+                isKeyguardLocked = isKeyguardLocked,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             SensorStatusCard(
                 isSensorListening = isSensorListening,
                 hasAccelerometer = hasAccelerometer,
                 hasGyroscope = hasGyroscope,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
-        ScreenLockCard(
-            isInteractive = isInteractive,
-            isKeyguardLocked = isKeyguardLocked,
-            modifier = Modifier.fillMaxWidth(),
-        )
         PermissionsCard(
             canDrawOverlays = canDrawOverlays,
             isBatteryOptimizedBypassed = isBatteryOptimizedBypassed,
@@ -103,7 +107,8 @@ internal fun LiveStatusCards(
 internal fun ServiceStatusCard(
     isServiceRunning: Boolean,
     serviceStartTimeMs: Long,
-    isSensorListening: Boolean = false,
+    isInteractive: Boolean = true,
+    isKeyguardLocked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     fun currentUptime(): Long = if (isServiceRunning && serviceStartTimeMs > 0L) System.currentTimeMillis() - serviceStartTimeMs else 0L
@@ -117,13 +122,18 @@ internal fun ServiceStatusCard(
         }
     }
 
-    StatusCard(tag = "service_status_card", title = "SERVICE", modifier = modifier) {
+    StatusCard(tag = "service_status_card", title = "Service", modifier = modifier) {
         StatusBadgeRow(
             dotColor = if (isServiceRunning) DiagnosticsHealthy else SignalRed,
             label = if (isServiceRunning) "Active" else "Stopped",
         )
-        CardMetaText("Uptime: ${formatUptime(uptimeMillis)}")
-        CardMetaText("Sensor: ${if (isSensorListening) "Listening" else "Idle"}")
+        CardTelemetryText("Uptime: ${formatUptime(uptimeMillis)}")
+        Text(
+            text = "Screen ${if (isInteractive) "On" else "Off"} · ${if (isKeyguardLocked) "Locked" else "Unlocked"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
@@ -134,36 +144,13 @@ internal fun SensorStatusCard(
     hasGyroscope: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    StatusCard(tag = "sensor_status_card", title = "SENSORS", modifier = modifier) {
+    StatusCard(tag = "sensor_status_card", title = "Sensors", modifier = modifier) {
         StatusBadgeRow(
             dotColor = if (isSensorListening) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
             label = if (isSensorListening) "Listening" else "Idle",
         )
-        CardMetaText("Accel: ${if (hasAccelerometer) "OK" else "N/A"}")
-        CardMetaText("Gyro: ${if (hasGyroscope) "OK" else "N/A"}")
-    }
-}
-
-@Composable
-internal fun ScreenLockCard(
-    isInteractive: Boolean,
-    isKeyguardLocked: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    StatusCard(tag = "screen_lock_card", title = "SCREEN & LOCK", modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Screen: ${if (isInteractive) "On" else "Off"}",
-                style = cardTitleStyle(FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            CardMetaText("Lock: ${if (isKeyguardLocked) "Locked" else "Unlocked"}")
-        }
+        CardTelemetryText("Accel: ${if (hasAccelerometer) "OK" else "N/A"}")
+        CardTelemetryText("Gyro: ${if (hasGyroscope) "OK" else "N/A"}")
     }
 }
 
@@ -179,41 +166,64 @@ internal fun PermissionsCard(
     onFixUsageAccessPermission: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val missingOverlayColor = if (isDark) SignalRedTextDark else SignalRed
+
     StatusCard(
         tag = "permissions_card",
-        title = "PERMISSIONS & BACKGROUND LAUNCH",
-        spacing = 10.dp,
+        title = "Permissions & Background Launch",
+        spacing = 0.dp,
         modifier = modifier,
     ) {
         PermissionStatusRow(
             label = "Overlay",
-            statusText = if (canDrawOverlays) "Granted" else "Missing",
+            statusText = if (canDrawOverlays) "Granted" else "Missing (Required)",
             isGranted = canDrawOverlays,
-            statusColor = if (canDrawOverlays) DiagnosticsHealthy else SignalRed,
+            isRequired = true,
+            dotColor = if (canDrawOverlays) DiagnosticsHealthy else SignalRed,
+            statusTextColor = if (canDrawOverlays) MaterialTheme.colorScheme.onSurfaceVariant else missingOverlayColor,
             onFix = onFixOverlayPermission,
         )
+        RowDivider()
         PermissionStatusRow(
             label = "Battery",
             statusText = if (isBatteryOptimizedBypassed) "Unrestricted" else "Restricted",
             isGranted = isBatteryOptimizedBypassed,
-            statusColor = if (isBatteryOptimizedBypassed) DiagnosticsHealthy else MaterialTheme.colorScheme.onSurfaceVariant,
+            isRequired = false,
+            dotColor = if (isBatteryOptimizedBypassed) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
+            statusTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             onFix = onFixBatteryExemption,
         )
+        RowDivider()
         PermissionStatusRow(
             label = "Notifications",
             statusText = if (hasNotificationPermission) "Granted" else "Missing",
             isGranted = hasNotificationPermission,
-            statusColor = if (hasNotificationPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.onSurfaceVariant,
+            isRequired = false,
+            dotColor = if (hasNotificationPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
+            statusTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             onFix = onFixNotificationPermission,
         )
+        RowDivider()
         PermissionStatusRow(
             label = "Usage Access",
             statusText = if (hasUsageAccessPermission) "Granted" else "Missing",
             isGranted = hasUsageAccessPermission,
-            statusColor = if (hasUsageAccessPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.onSurfaceVariant,
+            isRequired = false,
+            dotColor = if (hasUsageAccessPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
+            statusTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             onFix = onFixUsageAccessPermission,
         )
     }
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant,
+        thickness = 0.5.dp,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
 }
 
 @Composable
@@ -221,54 +231,70 @@ private fun PermissionStatusRow(
     label: String,
     statusText: String,
     isGranted: Boolean,
-    statusColor: Color,
+    isRequired: Boolean,
+    dotColor: Color,
+    statusTextColor: Color,
     onFix: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusColor))
-            Column {
+            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = label,
-                    style = cardTitleStyle(FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
                     text = statusText,
-                    style = cardMetaStyle(),
-                    color = if (isGranted) MaterialTheme.colorScheme.onSurfaceVariant else statusColor,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = statusTextColor,
                     maxLines = 1,
                 )
             }
         }
         if (!isGranted) {
-            OutlinedButton(
-                onClick = onFix,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, SignalRed.copy(alpha = 0.6f)),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
-            ) {
-                Text(
-                    text = "Fix",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+            if (isRequired) {
+                Button(
+                    onClick = onFix,
+                    shape = RoundedCornerShape(50),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = SignalRed,
+                            contentColor = Color.White,
                         ),
-                    color = SignalRed,
-                )
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
+                ) {
+                    Text(
+                        text = "Fix",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onFix,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
+                ) {
+                    Text(
+                        text = "Fix",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }
@@ -285,13 +311,19 @@ private fun StatusCard(
     Surface(
         modifier = modifier.testTag(tag),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.fillMaxHeight().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            CardHeader(title)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = if (spacing == 0.dp) 10.dp else 2.dp),
+            )
             content()
         }
     }
@@ -309,51 +341,25 @@ private fun StatusBadgeRow(
         Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
         Text(
             text = label,
-            style = cardTitleStyle(FontWeight.Bold),
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
 
 @Composable
-private fun CardMetaText(text: String) {
+private fun CardTelemetryText(text: String) {
     Text(
         text = text,
-        style = cardMetaStyle(),
+        style =
+            MaterialTheme.typography.labelMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+            ),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
     )
 }
-
-@Composable
-private fun CardHeader(text: String) {
-    Text(
-        text = text,
-        style =
-            MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 0.5.sp,
-            ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun cardTitleStyle(weight: FontWeight) =
-    MaterialTheme.typography.labelSmall.copy(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = weight,
-        fontSize = 12.sp,
-    )
-
-@Composable
-private fun cardMetaStyle() =
-    MaterialTheme.typography.bodySmall.copy(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-    )
 
 internal fun formatUptime(uptimeMillis: Long): String {
     if (uptimeMillis <= 0L) return "0s"

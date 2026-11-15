@@ -1,9 +1,11 @@
 package dev.chopchop.search.diagnostics
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -19,13 +21,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.SignalRedTextDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -36,11 +38,13 @@ internal fun TestBackgroundLaunchCard(
 ) {
     val scope = rememberCoroutineScope()
     var countdownSeconds by remember { mutableIntStateOf(0) }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     Surface(
         modifier = modifier.fillMaxWidth().testTag("test_background_launch_card"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -52,18 +56,15 @@ internal fun TestBackgroundLaunchCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "TEST BACKGROUND LAUNCH",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp,
-                        ),
+                    text = "Background Launch Test",
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (countdownSeconds > 0) {
-                    Surface(shape = RoundedCornerShape(50), color = SignalRed.copy(alpha = 0.15f)) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = SignalRed.copy(alpha = 0.15f),
+                    ) {
                         Text(
                             text = "${countdownSeconds}s",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -71,7 +72,7 @@ internal fun TestBackgroundLaunchCard(
                                 MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    color = SignalRed,
+                                    color = if (isDark) SignalRedTextDark else SignalRed,
                                 ),
                         )
                     }
@@ -80,7 +81,7 @@ internal fun TestBackgroundLaunchCard(
 
             Text(
                 text = "Tap, then immediately press Home. Tests if Android or OEM ROM blocks background activity launches.",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
@@ -96,14 +97,18 @@ internal fun TestBackgroundLaunchCard(
                     }
                 },
                 enabled = countdownSeconds == 0,
-                modifier = Modifier.fillMaxWidth().testTag("test_background_launch_button"),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("test_background_launch_button"),
                 shape = RoundedCornerShape(50),
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = SignalRed,
-                        contentColor = Color.White,
-                        disabledContainerColor = SignalRed.copy(alpha = 0.5f),
-                        disabledContentColor = Color.White.copy(alpha = 0.8f),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
             ) {
                 Text(
@@ -113,7 +118,7 @@ internal fun TestBackgroundLaunchCard(
                         } else {
                             "Test Background Launch (3s)"
                         },
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
