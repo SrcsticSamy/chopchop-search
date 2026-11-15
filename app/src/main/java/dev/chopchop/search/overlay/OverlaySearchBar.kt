@@ -62,6 +62,7 @@ internal fun OverlaySearchBar(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
     minHeight: Dp = 56.dp,
+    enabled: Boolean = true,
     placeholder: String = remember { SEARCH_PLACEHOLDERS.random() },
 ) {
     Surface(
@@ -100,6 +101,7 @@ internal fun OverlaySearchBar(
                     value = query,
                     onValueChange = onQueryChange,
                     modifier = Modifier.fillMaxWidth().testTag("search_input").focusRequester(focusRequester),
+                    enabled = enabled,
                     textStyle =
                         TextStyle(
                             fontSize = 18.sp,
@@ -124,6 +126,7 @@ internal fun OverlaySearchBar(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
+                                enabled = enabled,
                                 role = Role.Button,
                                 onClick = onClearQuery,
                             ),

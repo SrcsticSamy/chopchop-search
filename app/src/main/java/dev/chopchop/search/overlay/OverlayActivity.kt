@@ -17,7 +17,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -35,6 +37,8 @@ class OverlayActivity : ComponentActivity() {
     private var blurListener: Consumer<Boolean>? = null
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private var audioModeListener: AudioManager.OnModeChangedListener? = null
+    private var isDismissing by mutableStateOf(false)
+    private var isCrossWindowBlurActive by mutableStateOf(false)
 
     private fun isCallActiveOrRinging(mode: Int? = audioManager?.mode): Boolean =
         mode == AudioManager.MODE_IN_CALL ||
@@ -121,6 +125,8 @@ class OverlayActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 viewModel.dismissEvent.collect {
+                    beginDismissUiCleanup()
+                    clearWindowBlur()
                     finish()
                 }
             }
@@ -132,20 +138,26 @@ class OverlayActivity : ComponentActivity() {
                 OverlayScreen(
                     uiState = uiState,
                     onAction = viewModel::onAction,
+                    isBlurEnabled = isCrossWindowBlurActive,
+                    isDismissing = isDismissing,
+                    onBeginDismiss = ::beginDismissUiCleanup,
+                    onExitFadeComplete = ::clearWindowBlur,
                 )
             }
         }
     }
 
     /**
-     * Configures real-time window blur on Android 12+ (API 31+) with graceful fallback
-     * to a dimmed scrim on Android 10-11 or when cross-window blur is disabled.
+     * Configures real-time window blur on Android 12+ (API 31+) while clearing static window dim
+     * so Compose animates the backdrop scrim smoothly without a dim-to-blur flash.
      */
     private fun setupWindowAppearance() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setDimAmount(0f)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             setupWindowBlur()
         } else {
-            setupDimFallback()
+            isCrossWindowBlurActive = false
         }
     }
 
@@ -153,10 +165,11 @@ class OverlayActivity : ComponentActivity() {
     private fun setupWindowBlur() {
         val listener =
             Consumer<Boolean> { enabled ->
+                if (isDismissing || isFinishing || isDestroyed) return@Consumer
                 if (enabled) {
                     applyBlurEffects()
                 } else {
-                    setupDimFallback()
+                    removeBlurEffects()
                 }
             }
         blurListener = listener
@@ -164,40 +177,68 @@ class OverlayActivity : ComponentActivity() {
         try {
             windowManager.addCrossWindowBlurEnabledListener(listener)
         } catch (_: Exception) {
-            setupDimFallback()
+            isCrossWindowBlurActive = false
             return
         }
 
         if (windowManager.isCrossWindowBlurEnabled) {
             applyBlurEffects()
         } else {
-            setupDimFallback()
+            removeBlurEffects()
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun applyBlurEffects() {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         val params = window.attributes
-        params.blurBehindRadius = 32
-        window.attributes = params
+        val needsFlag = (params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0
+        if (needsFlag || params.blurBehindRadius != BLUR_BEHIND_RADIUS_PX) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            window.attributes =
+                window.attributes.apply {
+                    blurBehindRadius = BLUR_BEHIND_RADIUS_PX
+                }
+        }
+        isCrossWindowBlurActive = true
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun removeBlurEffects() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
         val params = window.attributes
-        params.blurBehindRadius = 0
-        window.attributes = params
+        if (params.blurBehindRadius != 0) {
+            params.blurBehindRadius = 0
+            window.attributes = params
+        }
+        if (!isDismissing) {
+            isCrossWindowBlurActive = false
+        }
     }
 
-    private fun setupDimFallback() {
+    private fun clearWindowBlur() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             removeBlurEffects()
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setDimAmount(0.30f)
+    }
+
+    private fun beginDismissUiCleanup() {
+        isDismissing = true
+        window.decorView.clearFocus()
+        hideIme()
+    }
+
+    private fun showImeIfActive() {
+        if (!isFinishing && !isDestroyed && !isDismissing) {
+            WindowCompat
+                .getInsetsController(window, window.decorView)
+                .show(WindowInsetsCompat.Type.ime())
+        }
+    }
+
+    private fun hideIme() {
+        WindowCompat
+            .getInsetsController(window, window.decorView)
+            .hide(WindowInsetsCompat.Type.ime())
     }
 
     /**
@@ -227,15 +268,18 @@ class OverlayActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        viewModel.onAction(OverlayAction.ClearQuery)
+        if (!isFinishing && !isDestroyed && !isDismissing) {
+            viewModel.onAction(OverlayAction.ClearQuery)
+            if (hasWindowFocus()) {
+                showImeIfActive()
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            WindowCompat
-                .getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.ime())
+            showImeIfActive()
         }
     }
 
@@ -246,9 +290,7 @@ class OverlayActivity : ComponentActivity() {
             return
         }
         if (hasWindowFocus()) {
-            WindowCompat
-                .getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.ime())
+            showImeIfActive()
         }
         container.motionSession.setOverlayVisible(true)
         searchCatalog.refreshIfNeeded()
@@ -265,6 +307,13 @@ class OverlayActivity : ComponentActivity() {
     }
 
     override fun finish() {
+        isDismissing = true
+        if (!isDestroyed) {
+            runCatching {
+                window.decorView.clearFocus()
+                hideIme()
+            }
+        }
         super.finish()
         suppressExitTransitions()
     }
@@ -286,5 +335,9 @@ class OverlayActivity : ComponentActivity() {
             blurListener = null
         }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val BLUR_BEHIND_RADIUS_PX = 32
     }
 }

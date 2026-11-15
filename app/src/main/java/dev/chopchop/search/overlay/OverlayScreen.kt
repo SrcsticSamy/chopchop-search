@@ -2,10 +2,10 @@ package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -38,12 +39,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,8 +61,13 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.theme.ChopChopTheme
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+private val rememberedImeBottomPx = intArrayOf(0, 0)
 
 /**
  * Root Spotlight overlay composable styled as a dot-matrix monochrome + Signal Red search sheet:
@@ -70,42 +81,47 @@ fun OverlayScreen(
     uiState: OverlayUiState,
     onAction: (OverlayAction) -> Unit = {},
     modifier: Modifier = Modifier,
+    isBlurEnabled: Boolean = false,
+    isDismissing: Boolean = false,
+    onBeginDismiss: () -> Unit = {},
+    onExitFadeComplete: () -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val scrimInteractionSource = remember { MutableInteractionSource() }
-    val cardInteractionSource = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+    val isInspectionMode = LocalInspectionMode.current
 
     val categories = uiState.enabledCategories
     val initialPage = uiState.selectedPageIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
     val pagerState = rememberPagerState(initialPage = initialPage) { categories.size }
 
-    var isDismissing by remember { mutableStateOf(false) }
+    var isVisible by remember { mutableStateOf(isInspectionMode) }
+    var isClosingWithoutLaunch by remember { mutableStateOf(false) }
+    val effectiveDismissing = isDismissing || isClosingWithoutLaunch
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentQuery by rememberUpdatedState(uiState.query)
+    val currentIsDismissing by rememberUpdatedState(effectiveDismissing)
+    val currentOnExitFadeComplete by rememberUpdatedState(onExitFadeComplete)
+    val currentOnAction by rememberUpdatedState(onAction)
 
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    isDismissing = false
+                if (event == Lifecycle.Event.ON_RESUME && !currentIsDismissing) {
                     if (currentQuery.isEmpty()) {
                         localQuery = ""
-                        if (pagerState.currentPage != 0) {
-                            coroutineScope.launch { pagerState.scrollToPage(0) }
-                        }
+                        if (pagerState.currentPage != 0) coroutineScope.launch { pagerState.scrollToPage(0) }
                     }
                     focusRequester.requestFocus()
                     keyboardController?.show()
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(categories, uiState.selectedPageIndex) {
@@ -118,13 +134,16 @@ fun OverlayScreen(
         }
     }
 
-    LaunchedEffect(uiState.query) {
-        if (uiState.query.isEmpty() && localQuery.isNotEmpty()) localQuery = ""
-    }
+    LaunchedEffect(uiState.query) { if (uiState.query.isEmpty() && localQuery.isNotEmpty()) localQuery = "" }
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboardController?.show()
+    LaunchedEffect(effectiveDismissing) {
+        if (effectiveDismissing) {
+            focusManager.clearFocus(force = true)
+        } else {
+            isVisible = true
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
     }
 
     // Sync settled swipe to ViewModel only when user scrolls to a different page
@@ -134,44 +153,74 @@ fun OverlayScreen(
         }
     }
 
-    val isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val outerTopPadding = if (isLandscape) 8.dp else 24.dp
-    val outerBottomPadding = if (isLandscape) 8.dp else 12.dp
-    val cardPadding = if (isLandscape) 10.dp else 12.dp
-    val cardSpacing = if (isLandscape) 6.dp else 12.dp
-    val searchBarMinHeight = if (isLandscape) 44.dp else 56.dp
-
-    val dismissAlpha by animateFloatAsState(
-        targetValue = if (isDismissing) 0f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "dismissAlpha",
-    )
-    LaunchedEffect(isDismissing) {
-        if (isDismissing) {
-            delay(100)
-            onAction(OverlayAction.DismissRequested)
+    val currentImeBottomPx = WindowInsets.ime.getBottom(density)
+    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val orientationIndex = if (isLandscape) 1 else 0
+    val initialRememberedImePx = remember(orientationIndex) { rememberedImeBottomPx[orientationIndex] }
+    var useRememberedImeFloor by remember(orientationIndex) { mutableStateOf(initialRememberedImePx > 0) }
+    LaunchedEffect(initialRememberedImePx) {
+        if (initialRememberedImePx > 0) {
+            delay(350)
+            useRememberedImeFloor = false
         }
     }
-    val triggerDismiss: () -> Unit =
-        remember(keyboardController) {
-            {
-                if (!isDismissing) {
-                    isDismissing = true
-                    keyboardController?.hide()
-                }
-            }
+    LaunchedEffect(currentImeBottomPx, effectiveDismissing) {
+        if (!effectiveDismissing && currentImeBottomPx > 0) {
+            if (currentImeBottomPx >= initialRememberedImePx) useRememberedImeFloor = false
+            delay(80)
+            rememberedImeBottomPx[orientationIndex] = currentImeBottomPx
+            useRememberedImeFloor = false
         }
-    BackHandler(enabled = !isDismissing) { triggerDismiss() }
+    }
+    val activeImeBottomPx =
+        if (!effectiveDismissing && useRememberedImeFloor) maxOf(currentImeBottomPx, initialRememberedImePx) else currentImeBottomPx
+    val frozenImeBottomPx = remember { intArrayOf(activeImeBottomPx) }
+    if (!effectiveDismissing) frozenImeBottomPx[0] = activeImeBottomPx
+    val bottomInsetDp = with(density) { maxOf(if (effectiveDismissing) frozenImeBottomPx[0] else activeImeBottomPx, navBarBottomPx).toDp() }
+
+    val motionProgress = remember { Animatable(if (isInspectionMode) 1f else 0f) }
+    val latestImeBottomPx by rememberUpdatedState(currentImeBottomPx)
+    LaunchedEffect(isVisible, isClosingWithoutLaunch) {
+        if (isClosingWithoutLaunch) {
+            coroutineScope {
+                val fadeJob = launch { motionProgress.animateTo(0f, tween(160, easing = FastOutSlowInEasing)) }
+                val imeJob = launch { withTimeoutOrNull(260) { snapshotFlow { latestImeBottomPx }.first { it <= 0 } } }
+                fadeJob.join()
+                currentOnExitFadeComplete()
+                imeJob.join()
+            }
+            currentOnAction(OverlayAction.DismissRequested)
+        } else if (isVisible) {
+            motionProgress.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+        }
+    }
+
+    fun clearFocusAndHideIme() {
+        onBeginDismiss()
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
+    val triggerDismiss = {
+        if (!currentIsDismissing) {
+            isClosingWithoutLaunch = true
+            clearFocusAndHideIme()
+        }
+    }
+    val dispatchLaunchAction: (OverlayAction) -> Unit = { action ->
+        if (!currentIsDismissing) {
+            clearFocusAndHideIme()
+            currentOnAction(action)
+        }
+    }
+    BackHandler(enabled = !effectiveDismissing) { triggerDismiss() }
 
     Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = dismissAlpha }
-                .background(Color.Transparent)
-                .testTag("overlay_scrim")
-                .clickable(interactionSource = scrimInteractionSource, indication = null, onClick = triggerDismiss),
+        modifier
+            .fillMaxSize()
+            .drawBehind { drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * motionProgress.value) }
+            .testTag("overlay_scrim")
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = triggerDismiss),
     ) {
         Surface(
             modifier =
@@ -179,56 +228,58 @@ fun OverlayScreen(
                     .testTag("overlay_card")
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .imePadding()
-                    .padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
+                    .padding(16.dp, if (isLandscape) 8.dp else 24.dp, 16.dp, (if (isLandscape) 8.dp else 12.dp) + bottomInsetDp)
                     .heightIn(max = 500.dp)
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .clickable(interactionSource = cardInteractionSource, indication = null, onClick = {}),
+                    .graphicsLayer {
+                        val t = motionProgress.value
+                        val minScale = if (isClosingWithoutLaunch) 0.97f else 0.96f
+                        val scale = minScale + (1f - minScale) * t
+                        alpha = t
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = ((if (isClosingWithoutLaunch) 10.dp else 16.dp) * (1f - t)).toPx()
+                    }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(cardPadding),
-                verticalArrangement = Arrangement.spacedBy(cardSpacing),
+                modifier = Modifier.fillMaxSize().padding(if (isLandscape) 10.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp),
             ) {
-                // Integrated Pill Search Bar
                 OverlaySearchBar(
                     query = localQuery,
                     onQueryChange = { newText ->
-                        localQuery = newText
-                        onAction(OverlayAction.QueryChanged(newText))
+                        if (!effectiveDismissing) {
+                            localQuery = newText
+                            onAction(OverlayAction.QueryChanged(newText))
+                        }
                     },
                     onClearQuery = {
-                        localQuery = ""
-                        onAction(OverlayAction.ClearQuery)
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
+                        if (!effectiveDismissing) {
+                            localQuery = ""
+                            onAction(OverlayAction.ClearQuery)
+                            focusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                     },
                     onGo = {
-                        val defaultCategory = categories.firstOrNull() ?: SearchCategory.APPS
-                        val activeCategory =
-                            categories.getOrNull(
-                                if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage,
-                            )
-                        val visibleCategory =
-                            if (activeCategory != null &&
-                                (activeCategory != defaultCategory || uiState.selectedCategory != defaultCategory)
-                            ) {
-                                activeCategory
-                            } else {
-                                null
-                            }
-                        onAction(OverlayAction.ImeGo(visibleCategory))
+                        if (!effectiveDismissing) {
+                            val defaultCat = categories.firstOrNull() ?: SearchCategory.APPS
+                            val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage
+                            val active = categories.getOrNull(page)
+                            onAction(OverlayAction.ImeGo(active?.takeIf { it != defaultCat || uiState.selectedCategory != defaultCat }))
+                        }
                     },
                     focusRequester = focusRequester,
-                    minHeight = searchBarMinHeight,
+                    minHeight = if (isLandscape) 44.dp else 56.dp,
+                    enabled = !effectiveDismissing,
                 )
 
-                // Center: Paged Category Content via HorizontalPager
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -246,8 +297,8 @@ fun OverlayScreen(
                                 zeroStateApps = uiState.zeroStateApps,
                                 recentSwitcherApps = uiState.recentSwitcherApps,
                                 isAppsCategoryEnabled = uiState.isAppsCategoryEnabled,
-                                isNarrowScreen = isNarrowScreen,
-                                onAppClick = { onAction(OverlayAction.AppClicked(it)) },
+                                isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380,
+                                onAppClick = { dispatchLaunchAction(OverlayAction.AppClicked(it)) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.SETTINGS ->
@@ -258,7 +309,7 @@ fun OverlayScreen(
                                 remainingSettings = uiState.remainingSettings,
                                 zeroStateSettings = uiState.zeroStateSettings,
                                 isSettingsCategoryEnabled = uiState.isSettingsCategoryEnabled,
-                                onSettingClick = { onAction(OverlayAction.SettingClicked(it)) },
+                                onSettingClick = { dispatchLaunchAction(OverlayAction.SettingClicked(it)) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.CONTACTS ->
@@ -269,8 +320,8 @@ fun OverlayScreen(
                                 remainingContacts = uiState.remainingContacts,
                                 zeroStateContacts = uiState.zeroStateContacts,
                                 isContactsCategoryEnabled = uiState.isContactsCategoryEnabled,
-                                onContactCall = { onAction(OverlayAction.ContactDialClicked(it)) },
-                                onContactSms = { onAction(OverlayAction.ContactMessageClicked(it)) },
+                                onContactCall = { dispatchLaunchAction(OverlayAction.ContactDialClicked(it)) },
+                                onContactSms = { dispatchLaunchAction(OverlayAction.ContactMessageClicked(it)) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
                         SearchCategory.FILES ->
@@ -284,7 +335,7 @@ fun OverlayScreen(
                                 hasSearchedMoreFiles = uiState.hasSearchedMoreFiles,
                                 isSearchingMoreFiles = uiState.isSearchingMoreFiles,
                                 deepFileMatchCount = uiState.deepFileMatchCount,
-                                onFileClick = { onAction(OverlayAction.FileClicked(it)) },
+                                onFileClick = { dispatchLaunchAction(OverlayAction.FileClicked(it)) },
                                 onLoadMoreFilesClicked = { onAction(OverlayAction.LoadMoreFiles) },
                                 isCurrentPage = { pagerState.currentPage == pageIndex },
                             )
@@ -292,7 +343,6 @@ fun OverlayScreen(
                     }
                 }
 
-                // Bottom: Bento Category Pill Tab Bar
                 BentoCategoryTabBar(
                     categories = categories,
                     currentPage = { pagerState.currentPage },
@@ -312,25 +362,13 @@ fun OverlayScreen(
 @Preview(name = "Zero-State Light", showBackground = true)
 @Composable
 private fun OverlayScreenZeroStatePreviewLight() {
-    val sampleApps =
-        listOf(
-            AppItem("Camera", "com.android.camera", "CameraActivity"),
-            AppItem("Chrome", "com.android.chrome", "Main"),
-            AppItem("Maps", "com.google.android.apps.maps", "MapsActivity"),
-            AppItem("Spotify", "com.spotify.music", "MainActivity"),
-        )
-    ChopChopTheme {
-        OverlayScreen(uiState = OverlayUiState(snapshot = SearchSnapshot(query = "", isZeroState = true, zeroStateApps = sampleApps)))
-    }
+    val apps = listOf(AppItem("Camera", "com.android.camera", "CameraActivity"), AppItem("Chrome", "com.android.chrome", "Main"))
+    ChopChopTheme { OverlayScreen(OverlayUiState(SearchSnapshot(query = "", isZeroState = true, zeroStateApps = apps))) }
 }
 
 @Preview(name = "Expanded State Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun OverlayScreenExpandedPreviewDark() {
-    val sampleTopHit = AppItem("Chrome", "com.android.chrome", "Main")
-    val sampleApps = listOf(sampleTopHit, AppItem("Chromium", "org.chromium.chrome", "Main"))
-    val snapshot = SearchSnapshot(query = "chr", isZeroState = false, appResults = sampleApps, topAppHit = sampleTopHit)
-    ChopChopTheme {
-        OverlayScreen(uiState = OverlayUiState(snapshot = snapshot))
-    }
+    val top = AppItem("Chrome", "com.android.chrome", "Main")
+    ChopChopTheme { OverlayScreen(OverlayUiState(SearchSnapshot("chr", false, listOf(top), topAppHit = top))) }
 }
