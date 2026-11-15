@@ -2,9 +2,11 @@ package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -136,7 +138,7 @@ fun OverlayScreen(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val outerTopPadding = if (isLandscape) 8.dp else 24.dp
     val outerBottomPadding = if (isLandscape) 8.dp else 16.dp
-    val cardPadding = if (isLandscape) 10.dp else 16.dp
+    val cardPadding = if (isLandscape) 10.dp else 12.dp
     val cardSpacing = if (isLandscape) 6.dp else 12.dp
     val searchBarMinHeight = if (isLandscape) 44.dp else 56.dp
 
@@ -167,6 +169,7 @@ fun OverlayScreen(
             modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = dismissAlpha }
+                .background(Color.Black.copy(alpha = 0.28f))
                 .testTag("overlay_scrim")
                 .clickable(interactionSource = scrimInteractionSource, indication = null, onClick = triggerDismiss),
     ) {
@@ -177,19 +180,18 @@ fun OverlayScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(top = outerTopPadding, bottom = outerBottomPadding, start = 16.dp, end = 16.dp)
                     .imePadding()
-                    .heightIn(max = 500.dp)
-                    .fillMaxHeight()
+                    .heightIn(min = 120.dp, max = 500.dp)
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .align(Alignment.TopCenter)
                     .clickable(interactionSource = cardInteractionSource, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(cardPadding),
+                modifier = Modifier.fillMaxWidth().padding(cardPadding),
                 verticalArrangement = Arrangement.spacedBy(cardSpacing),
             ) {
                 // Integrated Pill Search Bar
@@ -228,7 +230,12 @@ fun OverlayScreen(
                 // Center: Paged Category Content via HorizontalPager
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(max = 360.dp)
+                            .animateContentSize(animationSpec = tween(durationMillis = 140)),
                     verticalAlignment = Alignment.Top,
                     beyondViewportPageCount = 0,
                     key = { categories.getOrNull(it) ?: it },

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.SearchCategory
+import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun BentoCategoryTabBar(
@@ -65,31 +66,26 @@ internal fun BentoCategoryTabBar(
                 .testTag("bento_category_tab_bar")
                 .horizontalScroll(scrollState)
                 .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         categories.forEachIndexed { index, category ->
             val isSelected = index == current
             val count = matchCounts[category] ?: 0
-            val hasResults = count > 0
-            val isTabEnabled = query.isBlank() || hasResults || isSelected
+            val hasMatches = count > 0
+            val isTabEnabled = query.isBlank() || hasMatches || isSelected
+            val showMatchDot = !isSelected && query.isNotBlank() && hasMatches
 
-            val pillAlpha =
-                if (!isTabEnabled) {
-                    0.38f
-                } else {
-                    1f
-                }
-
+            val pillAlpha = if (!isTabEnabled) 0.38f else 1f
             val pillBackground =
                 if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    MaterialTheme.colorScheme.surfaceContainerHigh
                 }
             val contentColor =
                 if (isSelected) {
-                    MaterialTheme.colorScheme.surface
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
@@ -100,31 +96,20 @@ internal fun BentoCategoryTabBar(
                 modifier =
                     Modifier
                         .wrapContentWidth()
-                        .height(38.dp)
+                        .height(34.dp)
                         .alpha(pillAlpha)
                         .semantics {
                             role = Role.Tab
                             selected = isSelected
                         }.testTag("category_pill_${category.name.lowercase()}"),
-                shape = RoundedCornerShape(19.dp),
+                shape = RoundedCornerShape(17.dp),
                 color = pillBackground,
             ) {
                 Row(
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Constant-width Signal Red dot with alpha transition (eliminates mid-swipe pill resize jank)
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(5.dp)
-                                .alpha(if (isSelected) 1f else 0f)
-                                .background(SignalRed, CircleShape),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = category.label,
                         style =
@@ -136,21 +121,18 @@ internal fun BentoCategoryTabBar(
                             ),
                         maxLines = 1,
                     )
-                    // Visual indicator for whether category has results when searching
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(4.dp)
-                                .alpha(if (query.isNotBlank() && hasResults) 1f else 0f)
-                                .background(
-                                    color = if (isSelected) contentColor.copy(alpha = 0.85f) else SignalRed,
-                                    shape = CircleShape,
-                                ).semantics {
-                                    contentDescription =
-                                        if (hasResults) "${category.label} has results" else "${category.label} no results"
-                                },
-                    )
+                    if (showMatchDot) {
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(5.dp)
+                                    .background(color = SignalRed, shape = CircleShape)
+                                    .semantics {
+                                        contentDescription = "${category.label} has results"
+                                    },
+                        )
+                    }
                 }
             }
         }

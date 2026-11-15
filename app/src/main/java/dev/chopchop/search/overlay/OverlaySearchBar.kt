@@ -1,5 +1,6 @@
 package dev.chopchop.search.overlay
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.theme.SignalRed
 
 internal val SEARCH_PLACEHOLDERS =
     listOf(
@@ -65,11 +66,15 @@ internal fun OverlaySearchBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().heightIn(min = minHeight),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = if (query.isNotEmpty()) 6.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -109,16 +114,19 @@ internal fun OverlaySearchBar(
                 )
             }
 
-            // Circular Pill Clear Button
+            // Trailing Clear Button aligned with HeroEnterBadge right edge axis (14.dp from card edge)
             if (query.isNotEmpty()) {
                 Box(
                     modifier =
-                        Modifier.testTag("clear_query_button").minimumInteractiveComponentSize().clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onClearQuery,
-                        ),
+                        Modifier
+                            .size(44.dp)
+                            .testTag("clear_query_button")
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onClearQuery,
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

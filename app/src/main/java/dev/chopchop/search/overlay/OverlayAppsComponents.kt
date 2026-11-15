@@ -1,14 +1,13 @@
 package dev.chopchop.search.overlay
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -176,8 +176,9 @@ internal fun TopAppHeroCard(
     Surface(
         onClick = onClick,
         modifier = modifier.testTag("top_hit_card").fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -192,12 +193,12 @@ internal fun TopAppHeroCard(
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "TOP APP",
+                    text = "Top match",
                     style =
                         TextStyle(
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.SansSerif,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                 )
@@ -215,6 +216,7 @@ internal fun TopAppHeroCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(modifier = Modifier.width(12.dp))
             HeroEnterBadge()
         }
     }
@@ -230,30 +232,20 @@ internal fun ZeroStateAppItem(
         modifier =
             modifier
                 .widthIn(min = 64.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = ripple(),
                     onClick = onClick,
-                ),
+                ).padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            modifier = Modifier.size(54.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(9.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                AppIcon(
-                    icon = app.icon,
-                    contentDescription = app.label,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
+        AppIcon(
+            icon = app.icon,
+            contentDescription = app.label,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.size(46.dp),
+        )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = app.label,
