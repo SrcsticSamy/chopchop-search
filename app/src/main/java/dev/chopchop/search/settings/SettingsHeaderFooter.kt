@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.StatusWarning
 
 @Composable
 internal fun TopEditorialHeader(
@@ -76,11 +78,11 @@ internal fun TopEditorialHeader(
             color = MaterialTheme.colorScheme.surface,
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Setup",
+                    text = "Run setup wizard",
                     style =
                         MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
@@ -88,6 +90,7 @@ internal fun TopEditorialHeader(
                         ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -104,6 +107,7 @@ internal fun DegradationPillBanner(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, StatusWarning.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier =
@@ -123,7 +127,7 @@ internal fun DegradationPillBanner(
                         Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(NothingRed),
+                            .background(StatusWarning),
                 )
                 Text(
                     text = warnings.joinToString(" · "),
@@ -138,7 +142,7 @@ internal fun DegradationPillBanner(
                 onClick = onFixClicked,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp, minWidth = 48.dp),
                 shape = RoundedCornerShape(50),
-                color = NothingRed,
+                color = StatusWarning,
             ) {
                 Box(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -149,7 +153,7 @@ internal fun DegradationPillBanner(
                         style =
                             MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = Color(0xFF111214),
                             ),
                     )
                 }

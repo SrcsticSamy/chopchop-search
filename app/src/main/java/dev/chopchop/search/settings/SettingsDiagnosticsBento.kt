@@ -25,7 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.StatusHealthy
+import dev.chopchop.search.theme.StatusWarning
 
 @Composable
 internal fun SystemDiagnosticsBento(
@@ -34,12 +35,14 @@ internal fun SystemDiagnosticsBento(
     onOpenDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isHealthy = isServiceRunning && isSensorListening
     val statusSummary =
         when {
-            isServiceRunning && isSensorListening -> "ACTIVE · LISTENING"
+            isHealthy -> "ACTIVE · LISTENING"
             isServiceRunning -> "ACTIVE · IDLE"
             else -> "STANDBY"
         }
+    val indicatorColor = if (isHealthy) StatusHealthy else StatusWarning
 
     Surface(
         onClick = onOpenDiagnostics,
@@ -68,7 +71,7 @@ internal fun SystemDiagnosticsBento(
                             Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (isServiceRunning) NothingRed else MaterialTheme.colorScheme.outlineVariant),
+                                .background(indicatorColor),
                     )
                     Text(
                         text = "System Diagnostics",
@@ -108,12 +111,7 @@ internal fun SystemDiagnosticsBento(
                                 fontSize = 11.sp,
                                 letterSpacing = 0.5.sp,
                             ),
-                        color =
-                            if (isServiceRunning) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                        color = indicatorColor,
                         maxLines = 1,
                     )
                     Text(
