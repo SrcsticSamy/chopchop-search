@@ -25,8 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.StatusHealthy
-import dev.chopchop.search.theme.StatusWarning
+import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun SystemDiagnosticsBento(
@@ -42,7 +41,8 @@ internal fun SystemDiagnosticsBento(
             isServiceRunning -> "ACTIVE · IDLE"
             else -> "STANDBY"
         }
-    val indicatorColor = if (isHealthy) StatusHealthy else StatusWarning
+    val indicatorColor = if (isHealthy) MaterialTheme.colorScheme.onSurface else SignalRed
+    val statusTextColor = if (isHealthy) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
 
     Surface(
         onClick = onOpenDiagnostics,
@@ -111,7 +111,7 @@ internal fun SystemDiagnosticsBento(
                                 fontSize = 11.sp,
                                 letterSpacing = 0.5.sp,
                             ),
-                        color = indicatorColor,
+                        color = statusTextColor,
                         maxLines = 1,
                     )
                     Text(

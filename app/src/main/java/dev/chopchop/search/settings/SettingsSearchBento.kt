@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
-import dev.chopchop.search.theme.StatusHealthy
 
 @Composable
 internal fun SearchIndexBentoRow(
@@ -107,7 +106,7 @@ internal fun SearchIndexBentoRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(StatusHealthy))
+            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
             Text(
                 text = "100% on-device, no internet permission",
                 fontSize = 12.sp,
@@ -197,7 +196,12 @@ private fun UsageAccessCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val dotColor = if (hasUsageAccessPermission) StatusHealthy else MaterialTheme.colorScheme.outlineVariant
+            val dotColor =
+                if (hasUsageAccessPermission) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                }
             Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -295,7 +299,7 @@ private fun SearchPrivacyControlsCard(
                         text = "Usage history cleared",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = StatusHealthy,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("usage_history_cleared_label"),
                         maxLines = 1,
                     )

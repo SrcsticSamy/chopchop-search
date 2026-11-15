@@ -37,8 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.NothingRed
-import dev.chopchop.search.theme.StatusWarning
+import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun TopEditorialHeader(
@@ -107,7 +106,7 @@ internal fun DegradationPillBanner(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, StatusWarning.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, SignalRed.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier =
@@ -127,7 +126,7 @@ internal fun DegradationPillBanner(
                         Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(StatusWarning),
+                            .background(SignalRed),
                 )
                 Text(
                     text = warnings.joinToString(" · "),
@@ -142,7 +141,7 @@ internal fun DegradationPillBanner(
                 onClick = onFixClicked,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp, minWidth = 48.dp),
                 shape = RoundedCornerShape(50),
-                color = StatusWarning,
+                color = SignalRed,
             ) {
                 Box(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -153,7 +152,7 @@ internal fun DegradationPillBanner(
                         style =
                             MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF111214),
+                                color = MaterialTheme.colorScheme.onPrimary,
                             ),
                     )
                 }
@@ -163,7 +162,7 @@ internal fun DegradationPillBanner(
 }
 
 @Composable
-internal fun NothingFooter(
+internal fun BrandFooter(
     isDeveloperUnlocked: Boolean,
     feedbackText: String?,
     onFooterTapped: () -> Unit,
@@ -196,7 +195,7 @@ internal fun NothingFooter(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                    color = if (isDeveloperUnlocked) NothingRed else MaterialTheme.colorScheme.onSurface,
+                    color = if (isDeveloperUnlocked) SignalRed else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -212,7 +211,7 @@ internal fun NothingFooter(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(NothingRed),
+                            .background(SignalRed),
                 )
                 Text(
                     text = "DEV LAB ACTIVE",
@@ -223,13 +222,13 @@ internal fun NothingFooter(
                             fontSize = 11.sp,
                             letterSpacing = 0.5.sp,
                         ),
-                    color = NothingRed,
+                    color = SignalRed,
                 )
             }
         }
 
         Text(
-            text = "ChopChop · Nothing OS Edition",
+            text = "ChopChop · Gesture Search",
             style =
                 MaterialTheme.typography.labelSmall.copy(
                     fontSize = 12.sp,

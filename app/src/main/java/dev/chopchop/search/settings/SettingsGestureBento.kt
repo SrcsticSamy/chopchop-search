@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,6 @@ internal fun GestureAndSensitivityBento(
     onGestureSelected: (GestureType) -> Unit,
     onSensitivityChanged: (GestureSensitivity) -> Unit,
     onTogglePracticeMode: (Boolean) -> Unit,
-    onSimulateTrigger: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
@@ -60,8 +60,21 @@ internal fun GestureAndSensitivityBento(
             modifier
                 .testTag("gesture_and_sensitivity_bento")
                 .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Text(
+            text = "GESTURE & SENSITIVITY",
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.5.sp,
+                ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
@@ -210,7 +223,7 @@ internal fun GestureAndSensitivityBento(
                                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                                         color =
                                             if (isCurrent) {
-                                                Color.White
+                                                MaterialTheme.colorScheme.onPrimary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
@@ -223,6 +236,19 @@ internal fun GestureAndSensitivityBento(
             }
         }
 
+        Text(
+            text = "LIVE PRACTICE",
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.5.sp,
+                ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+        )
+
         GesturePracticePanel(
             gestureType = selectedGesture,
             sensitivity = selectedSensitivity,
@@ -231,7 +257,6 @@ internal fun GestureAndSensitivityBento(
             livePracticeReading = livePracticeReading,
             lastPracticeTrigger = lastPracticeTrigger,
             onTogglePracticeMode = onTogglePracticeMode,
-            onSimulateTrigger = onSimulateTrigger,
         )
     }
 }

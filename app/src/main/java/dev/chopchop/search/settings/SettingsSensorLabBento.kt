@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun DeveloperLabHeader(modifier: Modifier = Modifier) {
@@ -49,7 +49,7 @@ internal fun DeveloperLabHeader(modifier: Modifier = Modifier) {
             for (r in 0 until rows) {
                 for (c in 0 until cols) {
                     val isCenter = r in 1..3 && c in 1..3
-                    val color = if (isCenter) NothingRed else Color(0xFF8A8D93).copy(alpha = 0.35f)
+                    val color = if (isCenter) SignalRed else Color(0xFF8A8D93).copy(alpha = 0.35f)
                     drawCircle(
                         color = color,
                         radius = dotRadius,
@@ -123,7 +123,7 @@ internal fun SensorLabBento(
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
             ) {
                 Text(

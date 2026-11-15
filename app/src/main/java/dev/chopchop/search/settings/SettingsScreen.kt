@@ -93,14 +93,16 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Bento Hero Row (Status/Readiness + Search Launcher)
+                // 3. Bento Hero Row (Status/Readiness + Search Launcher + Theme Mode)
                 item {
                     BentoHeroRow(
                         readiness = uiState.readiness,
                         isServiceRunning = uiState.isServiceRunning,
+                        themeMode = uiState.userSettings.themeMode,
                         onToggleService = { onAction(SettingsAction.ToggleService(it)) },
                         onOpenOverlay = { onAction(SettingsAction.OpenOverlay) },
                         onFixOverlayPermission = { onAction(SettingsAction.RequestOverlayPermission) },
+                        onSelectThemeMode = { onAction(SettingsAction.SelectThemeMode(it)) },
                     )
                 }
 
@@ -116,7 +118,6 @@ fun SettingsScreen(
                         onGestureSelected = { onAction(SettingsAction.SelectGesture(it)) },
                         onSensitivityChanged = { onAction(SettingsAction.ChangeSensitivity(it)) },
                         onTogglePracticeMode = { onAction(SettingsAction.TogglePracticeMode(it)) },
-                        onSimulateTrigger = { onAction(SettingsAction.SimulatePracticeTrigger) },
                     )
                 }
 
@@ -139,24 +140,7 @@ fun SettingsScreen(
                     )
                 }
 
-                // 6. Appearance Bento
-                item {
-                    AppearanceBento(
-                        themeMode = uiState.userSettings.themeMode,
-                        onThemeModeSelected = { onAction(SettingsAction.SelectThemeMode(it)) },
-                    )
-                }
-
-                // 7. System Diagnostics Bento (always visible)
-                item {
-                    SystemDiagnosticsBento(
-                        isServiceRunning = uiState.isServiceRunning,
-                        isSensorListening = uiState.isSensorListening,
-                        onOpenDiagnostics = { showDiagnosticsSheet = true },
-                    )
-                }
-
-                // 8. Developer Lab (CSV recording only) behind 7-tap unlock
+                // 6. Developer Lab (CSV recording & System Diagnostics) behind 7-tap unlock
                 item {
                     AnimatedVisibility(
                         visible = isDeveloperUnlocked,
@@ -174,13 +158,19 @@ fun SettingsScreen(
                                 onStartCsvRecording = { onAction(SettingsAction.StartCsvRecording) },
                                 onStopAndShareCsv = { onAction(SettingsAction.StopAndShareCsv) },
                             )
+
+                            SystemDiagnosticsBento(
+                                isServiceRunning = uiState.isServiceRunning,
+                                isSensorListening = uiState.isSensorListening,
+                                onOpenDiagnostics = { showDiagnosticsSheet = true },
+                            )
                         }
                     }
                 }
 
-                // 9. Minimalist Footer with Dev Unlock Feedback
+                // 7. Minimalist Footer with Dev Unlock Feedback
                 item {
-                    NothingFooter(
+                    BrandFooter(
                         isDeveloperUnlocked = isDeveloperUnlocked,
                         feedbackText = devFeedbackText,
                         onFooterTapped = {
