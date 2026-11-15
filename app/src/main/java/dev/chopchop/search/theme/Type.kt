@@ -75,10 +75,10 @@ val Typography =
         labelLarge =
             TextStyle(
                 fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                letterSpacing = 0.1.sp,
             ),
         labelMedium =
             TextStyle(
@@ -86,7 +86,7 @@ val Typography =
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
-                letterSpacing = 0.4.sp,
+                letterSpacing = 0.6.sp,
                 fontFeatureSettings = "tnum",
             ),
         labelSmall =
@@ -95,7 +95,7 @@ val Typography =
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
-                letterSpacing = 0.5.sp,
+                letterSpacing = 0.8.sp,
                 fontFeatureSettings = "tnum",
             ),
     )

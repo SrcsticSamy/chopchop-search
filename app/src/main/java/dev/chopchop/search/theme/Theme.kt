@@ -29,11 +29,16 @@ private val DarkColorScheme =
         onBackground = OnBackgroundDark,
         surface = SurfaceDark,
         onSurface = OnSurfaceDark,
+        surfaceContainerLow = SurfaceContainerLowDark,
+        surfaceContainer = SurfaceContainerDark,
         surfaceContainerHigh = SurfaceContainerHighDark,
+        surfaceContainerHighest = SurfaceContainerHighestDark,
         surfaceVariant = SurfaceVariantDark,
         onSurfaceVariant = OnSurfaceVariantDark,
         outline = OutlineDark,
         outlineVariant = OutlineVariantDark,
+        error = ErrorDark,
+        onError = OnErrorDark,
         surfaceTint = Color.Transparent,
     )
 
@@ -55,11 +60,16 @@ private val LightColorScheme =
         onBackground = OnBackgroundLight,
         surface = SurfaceLight,
         onSurface = OnSurfaceLight,
+        surfaceContainerLow = SurfaceContainerLowLight,
+        surfaceContainer = SurfaceContainerLight,
         surfaceContainerHigh = SurfaceContainerHighLight,
+        surfaceContainerHighest = SurfaceContainerHighestLight,
         surfaceVariant = SurfaceVariantLight,
         onSurfaceVariant = OnSurfaceVariantLight,
         outline = OutlineLight,
         outlineVariant = OutlineVariantLight,
+        error = ErrorLight,
+        onError = OnErrorLight,
         surfaceTint = Color.Transparent,
     )
 
@@ -68,7 +78,7 @@ val IndustrialShapes =
         extraSmall = RoundedCornerShape(4.dp),
         small = RoundedCornerShape(12.dp),
         medium = RoundedCornerShape(20.dp),
-        large = RoundedCornerShape(28.dp),
+        large = RoundedCornerShape(24.dp),
         extraLarge = RoundedCornerShape(28.dp),
     )
 
