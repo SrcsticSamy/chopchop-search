@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -62,7 +61,6 @@ import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.theme.ChopChopTheme
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -83,12 +81,13 @@ fun OverlayScreen(
     modifier: Modifier = Modifier,
     isBlurEnabled: Boolean = false,
     isDismissing: Boolean = false,
+    imeTargetBottomPx: Int = 0,
+    isImeAnimating: Boolean = false,
     onBeginDismiss: () -> Unit = {},
     onExitFadeComplete: () -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
     val isInspectionMode = LocalInspectionMode.current
@@ -137,9 +136,7 @@ fun OverlayScreen(
     LaunchedEffect(uiState.query) { if (uiState.query.isEmpty() && localQuery.isNotEmpty()) localQuery = "" }
 
     LaunchedEffect(effectiveDismissing) {
-        if (effectiveDismissing) {
-            focusManager.clearFocus(force = true)
-        } else {
+        if (!effectiveDismissing) {
             isVisible = true
             focusRequester.requestFocus()
             keyboardController?.show()
@@ -153,67 +150,69 @@ fun OverlayScreen(
         }
     }
 
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val currentImeBottomPx = WindowInsets.ime.getBottom(density)
     val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
     val orientationIndex = if (isLandscape) 1 else 0
-    val initialRememberedImePx = remember(orientationIndex) { rememberedImeBottomPx[orientationIndex] }
-    var useRememberedImeFloor by remember(orientationIndex) { mutableStateOf(initialRememberedImePx > 0) }
-    LaunchedEffect(initialRememberedImePx) {
-        if (initialRememberedImePx > 0) {
-            delay(350)
-            useRememberedImeFloor = false
+    LaunchedEffect(imeTargetBottomPx, orientationIndex, effectiveDismissing) {
+        if (!effectiveDismissing && imeTargetBottomPx > 0) {
+            rememberedImeBottomPx[orientationIndex] = imeTargetBottomPx
         }
     }
-    LaunchedEffect(currentImeBottomPx, effectiveDismissing) {
-        if (!effectiveDismissing && currentImeBottomPx > 0) {
-            if (currentImeBottomPx >= initialRememberedImePx) useRememberedImeFloor = false
-            delay(80)
-            rememberedImeBottomPx[orientationIndex] = currentImeBottomPx
-            useRememberedImeFloor = false
-        }
-    }
-    val activeImeBottomPx =
-        if (!effectiveDismissing && useRememberedImeFloor) maxOf(currentImeBottomPx, initialRememberedImePx) else currentImeBottomPx
-    val frozenImeBottomPx = remember { intArrayOf(activeImeBottomPx) }
-    if (!effectiveDismissing) frozenImeBottomPx[0] = activeImeBottomPx
-    val bottomInsetDp = with(density) { maxOf(if (effectiveDismissing) frozenImeBottomPx[0] else activeImeBottomPx, navBarBottomPx).toDp() }
+    val effectiveOpenImePx = maxOf(currentImeBottomPx, imeTargetBottomPx, rememberedImeBottomPx[orientationIndex])
+    val frozenImeBottomPx = remember { intArrayOf(effectiveOpenImePx) }
+    if (!effectiveDismissing) frozenImeBottomPx[0] = effectiveOpenImePx
+    val insetImePx = if (effectiveDismissing) frozenImeBottomPx[0] else effectiveOpenImePx
+    val bottomInsetDp = with(density) { maxOf(insetImePx, navBarBottomPx).toDp() }
 
     val motionProgress = remember { Animatable(if (isInspectionMode) 1f else 0f) }
     val latestImeBottomPx by rememberUpdatedState(currentImeBottomPx)
+    val currentIsImeAnimating by rememberUpdatedState(isImeAnimating)
     LaunchedEffect(isVisible, isClosingWithoutLaunch) {
         if (isClosingWithoutLaunch) {
             coroutineScope {
-                val fadeJob = launch { motionProgress.animateTo(0f, tween(160, easing = FastOutSlowInEasing)) }
-                val imeJob = launch { withTimeoutOrNull(260) { snapshotFlow { latestImeBottomPx }.first { it <= 0 } } }
+                val fadeJob = launch { motionProgress.animateTo(0f, tween(200, easing = FastOutSlowInEasing)) }
+                val imeJob =
+                    launch {
+                        withTimeoutOrNull(400) {
+                            snapshotFlow { latestImeBottomPx <= 0 && !currentIsImeAnimating }.first { it }
+                        }
+                    }
                 fadeJob.join()
-                currentOnExitFadeComplete()
                 imeJob.join()
             }
+            currentOnExitFadeComplete()
             currentOnAction(OverlayAction.DismissRequested)
         } else if (isVisible) {
             motionProgress.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
         }
     }
 
-    fun clearFocusAndHideIme() {
+    fun hideImeAndBeginDismiss() {
         onBeginDismiss()
-        focusManager.clearFocus(force = true)
         keyboardController?.hide()
     }
     val triggerDismiss = {
         if (!currentIsDismissing) {
             isClosingWithoutLaunch = true
-            clearFocusAndHideIme()
+            hideImeAndBeginDismiss()
         }
     }
     val dispatchLaunchAction: (OverlayAction) -> Unit = { action ->
         if (!currentIsDismissing) {
-            clearFocusAndHideIme()
+            hideImeAndBeginDismiss()
             currentOnAction(action)
         }
     }
     BackHandler(enabled = !effectiveDismissing) { triggerDismiss() }
+
+    val maxCardHeight =
+        if (isLandscape || effectiveOpenImePx > 0) {
+            500.dp
+        } else {
+            minOf(500.dp, (configuration.screenHeightDp * 0.50f).dp)
+        }
 
     Box(
         modifier
@@ -229,18 +228,17 @@ fun OverlayScreen(
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(16.dp, if (isLandscape) 8.dp else 24.dp, 16.dp, (if (isLandscape) 8.dp else 12.dp) + bottomInsetDp)
-                    .heightIn(max = 500.dp)
+                    .heightIn(max = maxCardHeight)
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .graphicsLayer {
                         val t = motionProgress.value
-                        val minScale = if (isClosingWithoutLaunch) 0.97f else 0.96f
-                        val scale = minScale + (1f - minScale) * t
+                        val scale = if (isClosingWithoutLaunch) 0.97f + 0.03f * t else 1f
                         alpha = t
                         scaleX = scale
                         scaleY = scale
-                        translationY = ((if (isClosingWithoutLaunch) 10.dp else 16.dp) * (1f - t)).toPx()
+                        translationY = ((if (isClosingWithoutLaunch) 10.dp else 12.dp) * (1f - t)).toPx()
                     }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -277,7 +275,7 @@ fun OverlayScreen(
                     },
                     focusRequester = focusRequester,
                     minHeight = if (isLandscape) 44.dp else 56.dp,
-                    enabled = !effectiveDismissing,
+                    enabled = true,
                 )
 
                 HorizontalPager(

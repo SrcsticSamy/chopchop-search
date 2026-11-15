@@ -17,11 +17,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.appContainer
@@ -39,6 +42,8 @@ class OverlayActivity : ComponentActivity() {
     private var audioModeListener: AudioManager.OnModeChangedListener? = null
     private var isDismissing by mutableStateOf(false)
     private var isCrossWindowBlurActive by mutableStateOf(false)
+    private var imeTargetBottomPx by mutableIntStateOf(0)
+    private var isImeAnimating by mutableStateOf(false)
 
     private fun isCallActiveOrRinging(mode: Int? = audioManager?.mode): Boolean =
         mode == AudioManager.MODE_IN_CALL ||
@@ -140,6 +145,8 @@ class OverlayActivity : ComponentActivity() {
                     onAction = viewModel::onAction,
                     isBlurEnabled = isCrossWindowBlurActive,
                     isDismissing = isDismissing,
+                    imeTargetBottomPx = imeTargetBottomPx,
+                    isImeAnimating = isImeAnimating,
                     onBeginDismiss = ::beginDismissUiCleanup,
                     onExitFadeComplete = ::clearWindowBlur,
                 )
@@ -154,6 +161,39 @@ class OverlayActivity : ComponentActivity() {
     private fun setupWindowAppearance() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0f)
+        ViewCompat.setWindowInsetsAnimationCallback(
+            window.decorView,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                override fun onStart(
+                    animation: WindowInsetsAnimationCompat,
+                    bounds: WindowInsetsAnimationCompat.BoundsCompat,
+                ): WindowInsetsAnimationCompat.BoundsCompat {
+                    if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
+                        isImeAnimating = true
+                        if (!isDismissing && bounds.upperBound.bottom > 0) {
+                            imeTargetBottomPx = bounds.upperBound.bottom
+                        }
+                    }
+                    return super.onStart(animation, bounds)
+                }
+
+                override fun onProgress(
+                    insets: WindowInsetsCompat,
+                    runningAnimations: MutableList<WindowInsetsAnimationCompat>,
+                ): WindowInsetsCompat = insets
+
+                override fun onEnd(animation: WindowInsetsAnimationCompat) {
+                    if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
+                        isImeAnimating = false
+                        if (!isDismissing) {
+                            val settled =
+                                ViewCompat.getRootWindowInsets(window.decorView)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+                            if (settled > 0) imeTargetBottomPx = settled
+                        }
+                    }
+                }
+            },
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             setupWindowBlur()
         } else {
@@ -194,10 +234,7 @@ class OverlayActivity : ComponentActivity() {
         val needsFlag = (params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0
         if (needsFlag || params.blurBehindRadius != BLUR_BEHIND_RADIUS_PX) {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes =
-                window.attributes.apply {
-                    blurBehindRadius = BLUR_BEHIND_RADIUS_PX
-                }
+            window.attributes = window.attributes.apply { blurBehindRadius = BLUR_BEHIND_RADIUS_PX }
         }
         isCrossWindowBlurActive = true
     }
@@ -223,22 +260,17 @@ class OverlayActivity : ComponentActivity() {
 
     private fun beginDismissUiCleanup() {
         isDismissing = true
-        window.decorView.clearFocus()
         hideIme()
     }
 
     private fun showImeIfActive() {
         if (!isFinishing && !isDestroyed && !isDismissing) {
-            WindowCompat
-                .getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.ime())
+            WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.ime())
         }
     }
 
     private fun hideIme() {
-        WindowCompat
-            .getInsetsController(window, window.decorView)
-            .hide(WindowInsetsCompat.Type.ime())
+        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
     }
 
     /**
@@ -308,30 +340,17 @@ class OverlayActivity : ComponentActivity() {
 
     override fun finish() {
         isDismissing = true
-        if (!isDestroyed) {
-            runCatching {
-                window.decorView.clearFocus()
-                hideIme()
-            }
-        }
         super.finish()
         suppressExitTransitions()
     }
 
     override fun onDestroy() {
+        ViewCompat.setWindowInsetsAnimationCallback(window.decorView, null)
         runCatching { unregisterReceiver(screenOffReceiver) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioModeListener?.let { listener ->
-                audioManager?.removeOnModeChangedListener(listener)
-            }
+            audioModeListener?.let { audioManager?.removeOnModeChangedListener(it) }
             audioModeListener = null
-            blurListener?.let { listener ->
-                try {
-                    windowManager.removeCrossWindowBlurEnabledListener(listener)
-                } catch (_: Exception) {
-                    // Ignore cleanup exceptions
-                }
-            }
+            blurListener?.let { runCatching { windowManager.removeCrossWindowBlurEnabledListener(it) } }
             blurListener = null
         }
         super.onDestroy()
