@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
+import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun SearchIndexBentoRow(
@@ -137,7 +138,7 @@ private fun SearchCategoryTile(
     modifier: Modifier = Modifier,
 ) {
     val surfaceColor = if (isChecked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background
-    val dotColor = if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val dotColor = if (isChecked) SignalRed else MaterialTheme.colorScheme.onSurfaceVariant
     val titleColor = if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
     val subColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -191,7 +192,7 @@ private fun UsageAccessCard(
         ) {
             val dotColor =
                 if (hasUsageAccessPermission) {
-                    MaterialTheme.colorScheme.onSurface
+                    SignalRed
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }

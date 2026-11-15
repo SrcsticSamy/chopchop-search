@@ -120,7 +120,7 @@ private fun MotionEngineHeroTile(
     val pillDotColor =
         when {
             isPermissionMissing -> Color.White
-            readiness == DeviceReadiness.READY -> colors.onSurface
+            readiness == DeviceReadiness.READY -> SignalRed
             readiness == DeviceReadiness.SENSOR_INACTIVE -> colors.onSurfaceVariant
             else -> colors.outline
         }

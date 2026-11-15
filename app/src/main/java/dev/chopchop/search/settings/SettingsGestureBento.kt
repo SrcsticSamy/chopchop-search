@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.gesture.PracticeTriggerEvent
+import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun GestureAndSensitivityBento(
@@ -161,7 +162,7 @@ internal fun GestureAndSensitivityBento(
                                             Modifier
                                                 .size(8.dp)
                                                 .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.onSurface),
+                                                .background(SignalRed),
                                     )
                                 }
                             }
