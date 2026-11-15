@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
                         OnboardingScreen(
                             uiState = uiState.onboardingUiState,
                             onAction = viewModel::onOnboardingAction,
+                            livePracticeReading = { liveReading.value },
                         )
                     } else {
                         SettingsScreen(

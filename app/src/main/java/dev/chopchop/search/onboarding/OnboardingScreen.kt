@@ -40,12 +40,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.ChopChopTheme
+import dev.chopchop.search.theme.StatusWarning
 
 @Composable
 fun OnboardingScreen(
     uiState: OnboardingUiState,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
+    livePracticeReading: () -> Float = { 0f },
 ) {
     val permissionStatus = uiState.permissionStatus
     val oemGuide = uiState.oemGuide
@@ -86,7 +88,7 @@ fun OnboardingScreen(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                     ),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = StatusWarning,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(bottom = 2.dp),
                             )
@@ -102,14 +104,14 @@ fun OnboardingScreen(
                             shape = RoundedCornerShape(50),
                             colors =
                                 ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.onSurface,
-                                    contentColor = MaterialTheme.colorScheme.surface,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
                                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
                                 ),
                         ) {
                             Text(
-                                text = if (permissionStatus.allGranted) "Done" else "Finish setup",
+                                text = "Try search now",
                                 style =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold,
@@ -135,6 +137,17 @@ fun OnboardingScreen(
                                 )
                             }
                         }
+
+                        Text(
+                            text = "100% on-device, no internet permission",
+                            style =
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
@@ -248,7 +261,14 @@ fun OnboardingScreen(
                     onAction = onAction,
                 )
 
-                // Section 2: Optional Permissions Container
+                // Section 2: Try the Gesture
+                TryGestureSection(
+                    uiState = uiState,
+                    livePracticeReading = livePracticeReading,
+                    onAction = onAction,
+                )
+
+                // Section 3: Optional Permissions Container
                 OptionalPermissionsSection(
                     permissionStatus = permissionStatus,
                     oemGuide = oemGuide,

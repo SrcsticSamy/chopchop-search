@@ -2,7 +2,6 @@ package dev.chopchop.search.onboarding
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +24,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.theme.StatusHealthy
+import dev.chopchop.search.theme.StatusWarning
 
 internal enum class DotState {
     GRANTED,
@@ -50,7 +50,7 @@ internal fun ProgressDot(
                 modifier =
                     dotModifier
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface),
+                        .background(StatusHealthy),
             )
         }
         DotState.MISSING_REQUIRED -> {
@@ -58,14 +58,14 @@ internal fun ProgressDot(
                 modifier =
                     dotModifier
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(StatusWarning),
             )
         }
         DotState.PENDING_REQUIRED -> {
             Box(
                 modifier =
                     dotModifier
-                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        .border(1.5.dp, StatusWarning, CircleShape),
             )
         }
         DotState.OPTIONAL_PENDING -> {
@@ -73,7 +73,7 @@ internal fun ProgressDot(
                 modifier =
                     dotModifier
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(StatusWarning.copy(alpha = 0.35f)),
             )
         }
     }
@@ -87,20 +87,17 @@ internal fun NothingStatusPill(
     isRequired: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = isSystemInDarkTheme()
-    val emeraldText = if (isDark) Color(0xFF6EE7A0) else Color(0xFF136C31)
-    val emeraldBg = emeraldText.copy(alpha = if (isDark) 0.15f else 0.10f)
+    val pillColor =
+        when {
+            isGranted -> StatusHealthy.copy(alpha = 0.15f)
+            isRequired -> StatusWarning.copy(alpha = 0.15f)
+            else -> StatusWarning.copy(alpha = 0.10f)
+        }
+    val contentColor = if (isGranted) StatusHealthy else StatusWarning
 
     Surface(
         shape = RoundedCornerShape(50),
-        color =
-            if (isGranted) {
-                emeraldBg
-            } else if (isRequired) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
+        color = pillColor,
         modifier = modifier.heightIn(min = 24.dp),
     ) {
         Row(
@@ -112,7 +109,7 @@ internal fun NothingStatusPill(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = emeraldText,
+                    tint = contentColor,
                     modifier = Modifier.size(11.dp),
                 )
             } else if (isRequired) {
@@ -121,7 +118,7 @@ internal fun NothingStatusPill(
                         Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(contentColor),
                 )
             }
             Text(
@@ -131,14 +128,7 @@ internal fun NothingStatusPill(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                color =
-                    if (isGranted) {
-                        emeraldText
-                    } else if (isRequired) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                color = contentColor,
             )
         }
     }
@@ -216,7 +206,7 @@ internal fun PermissionRow(
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor = if (isRequired) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        contentColor = if (isRequired) Color.White else MaterialTheme.colorScheme.surface,
+                        contentColor = if (isRequired) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface,
                     ),
             ) {
                 Text(

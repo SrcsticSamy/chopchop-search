@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.settings.GesturePracticePanel
+import java.util.Locale
 
 @Composable
 internal fun RequiredPermissionsSection(
@@ -257,6 +259,16 @@ internal fun OptionalPermissionsSection(
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
                                 )
                             }
+                            TextButton(
+                                onClick = { onAction(OnboardingAction.OpenDontKillMyApp(oemGuide.dontKillMyAppUrl)) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = "Open ${oemGuide.brand.displayName} guide on dontkillmyapp.com",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
@@ -288,5 +300,49 @@ internal fun OptionalPermissionsSection(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun TryGestureSection(
+    uiState: OnboardingUiState,
+    livePracticeReading: () -> Float,
+    onAction: (OnboardingAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "TRY THE GESTURE",
+            style =
+                MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
+
+        val gestureName = uiState.selectedGesture.label.lowercase(Locale.ROOT)
+        GesturePracticePanel(
+            gestureType = uiState.selectedGesture,
+            sensitivity = uiState.sensitivity,
+            isPracticeMode = uiState.isPracticeMode,
+            isSensorReady = uiState.permissionStatus.requiredGranted && uiState.isSensorListening,
+            livePracticeReading = livePracticeReading,
+            lastPracticeTrigger = uiState.lastPracticeTrigger,
+            onTogglePracticeMode = { onAction(OnboardingAction.TogglePracticeMode(it)) },
+            onSimulateTrigger = { onAction(OnboardingAction.SimulatePracticeTrigger) },
+            inactiveHint =
+                if (uiState.permissionStatus.requiredGranted) {
+                    "Tap the switch above and perform $gestureName, or tap Test trigger."
+                } else {
+                    "Grant Display over other apps first to test live sensors, or tap Test trigger."
+                },
+        )
     }
 }
