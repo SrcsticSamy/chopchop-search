@@ -28,8 +28,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.StatusHealthy
-import dev.chopchop.search.theme.StatusWarning
 
 internal enum class DotState {
     GRANTED,
@@ -50,7 +48,7 @@ internal fun ProgressDot(
                 modifier =
                     dotModifier
                         .clip(CircleShape)
-                        .background(StatusHealthy),
+                        .background(MaterialTheme.colorScheme.onSurface),
             )
         }
         DotState.MISSING_REQUIRED -> {
@@ -58,14 +56,14 @@ internal fun ProgressDot(
                 modifier =
                     dotModifier
                         .clip(CircleShape)
-                        .background(StatusWarning),
+                        .background(MaterialTheme.colorScheme.primary),
             )
         }
         DotState.PENDING_REQUIRED -> {
             Box(
                 modifier =
                     dotModifier
-                        .border(1.5.dp, StatusWarning, CircleShape),
+                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
             )
         }
         DotState.OPTIONAL_PENDING -> {
@@ -73,14 +71,14 @@ internal fun ProgressDot(
                 modifier =
                     dotModifier
                         .clip(CircleShape)
-                        .background(StatusWarning.copy(alpha = 0.35f)),
+                        .background(MaterialTheme.colorScheme.outline),
             )
         }
     }
 }
 
 @Composable
-internal fun NothingStatusPill(
+internal fun StatusPill(
     isGranted: Boolean,
     grantedLabel: String,
     pendingLabel: String,
@@ -89,11 +87,16 @@ internal fun NothingStatusPill(
 ) {
     val pillColor =
         when {
-            isGranted -> StatusHealthy.copy(alpha = 0.15f)
-            isRequired -> StatusWarning.copy(alpha = 0.15f)
-            else -> StatusWarning.copy(alpha = 0.10f)
+            isGranted -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            isRequired -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            else -> MaterialTheme.colorScheme.surfaceVariant
         }
-    val contentColor = if (isGranted) StatusHealthy else StatusWarning
+    val contentColor =
+        when {
+            isGranted -> MaterialTheme.colorScheme.onSurface
+            isRequired -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
 
     Surface(
         shape = RoundedCornerShape(50),
@@ -181,7 +184,7 @@ internal fun PermissionRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            NothingStatusPill(
+            StatusPill(
                 isGranted = isGranted,
                 grantedLabel = "Granted",
                 pendingLabel = if (isRequired) "Required" else "Optional",

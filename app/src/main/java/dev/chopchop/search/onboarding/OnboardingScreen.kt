@@ -40,14 +40,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.ChopChopTheme
-import dev.chopchop.search.theme.StatusWarning
 
 @Composable
 fun OnboardingScreen(
     uiState: OnboardingUiState,
     onAction: (OnboardingAction) -> Unit,
     modifier: Modifier = Modifier,
-    livePracticeReading: () -> Float = { 0f },
 ) {
     val permissionStatus = uiState.permissionStatus
     val oemGuide = uiState.oemGuide
@@ -88,7 +86,7 @@ fun OnboardingScreen(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                     ),
-                                color = StatusWarning,
+                                color = MaterialTheme.colorScheme.primary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(bottom = 2.dp),
                             )
@@ -111,7 +109,7 @@ fun OnboardingScreen(
                                 ),
                         ) {
                             Text(
-                                text = "Try search now",
+                                text = if (permissionStatus.allGranted) "Done" else "Finish setup",
                                 style =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold,
@@ -261,14 +259,7 @@ fun OnboardingScreen(
                     onAction = onAction,
                 )
 
-                // Section 2: Try the Gesture
-                TryGestureSection(
-                    uiState = uiState,
-                    livePracticeReading = livePracticeReading,
-                    onAction = onAction,
-                )
-
-                // Section 3: Optional Permissions Container
+                // Section 2: Optional Permissions Container
                 OptionalPermissionsSection(
                     permissionStatus = permissionStatus,
                     oemGuide = oemGuide,
