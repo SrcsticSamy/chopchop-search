@@ -61,7 +61,6 @@ import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.theme.ChopChopTheme
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -168,22 +167,25 @@ fun OverlayScreen(
     val bottomInsetDp = with(density) { maxOf(insetImePx, navBarBottomPx).toDp() }
 
     val motionProgress = remember { Animatable(if (isInspectionMode) 1f else 0f) }
+    val latestImeBottomPx by rememberUpdatedState(currentImeBottomPx)
     val currentIsImeAnimating by rememberUpdatedState(isImeAnimating)
     LaunchedEffect(isVisible, isClosingWithoutLaunch) {
         if (isClosingWithoutLaunch) {
             coroutineScope {
-                val fadeJob = launch { motionProgress.animateTo(0f, tween(140, easing = FastOutSlowInEasing)) }
+                val fadeJob =
+                    launch {
+                        motionProgress.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
+                        currentOnExitFadeComplete()
+                    }
                 val imeJob =
                     launch {
-                        withTimeoutOrNull(240) {
-                            delay(40)
-                            snapshotFlow { !currentIsImeAnimating }.first { it }
+                        withTimeoutOrNull(400) {
+                            snapshotFlow { latestImeBottomPx <= 0 && !currentIsImeAnimating }.first { it }
                         }
                     }
                 fadeJob.join()
                 imeJob.join()
             }
-            currentOnExitFadeComplete()
             currentOnAction(OverlayAction.DismissRequested)
         } else if (isVisible) {
             motionProgress.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
