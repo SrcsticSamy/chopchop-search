@@ -18,7 +18,10 @@ import dev.chopchop.search.onboarding.OemBatteryGuideResolver
 import dev.chopchop.search.onboarding.OnboardingAction
 import dev.chopchop.search.onboarding.OnboardingUiState
 import dev.chopchop.search.onboarding.PermissionStatus
+import dev.chopchop.search.search.AppItem
+import dev.chopchop.search.search.SearchCatalog
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +29,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -34,6 +39,13 @@ private object EmptyDeviceReadinessReader : DeviceReadinessReader {
     override val manufacturer: String = "generic"
 
     override fun readPermissionStatus(): PermissionStatus = PermissionStatus()
+}
+
+enum class DeviceReadiness {
+    READY,
+    NEEDS_PERMISSION,
+    STANDBY,
+    SENSOR_INACTIVE,
 }
 
 data class SettingsUiState(
@@ -49,7 +61,18 @@ data class SettingsUiState(
     val lastPracticeTrigger: PracticeTriggerEvent? = null,
     val isRecordingCsv: Boolean = false,
     val recordedSampleCount: Int = 0,
+    val availableApps: List<AppItem> = emptyList(),
+    val usageHistoryCleared: Boolean = false,
 ) {
+    val readiness: DeviceReadiness
+        get() =
+            when {
+                !permissionStatus.hasOverlayPermission -> DeviceReadiness.NEEDS_PERMISSION
+                !isServiceRunning -> DeviceReadiness.STANDBY
+                !isSensorListening -> DeviceReadiness.SENSOR_INACTIVE
+                else -> DeviceReadiness.READY
+            }
+
     val shouldShowOnboarding: Boolean
         get() = !isLoading && (!userSettings.hasCompletedOnboarding || isOnboardingManualOpen)
 
@@ -58,6 +81,12 @@ data class SettingsUiState(
             OnboardingUiState(
                 permissionStatus = permissionStatus,
                 oemGuide = oemGuide,
+                selectedGesture = userSettings.selectedGesture,
+                sensitivity = userSettings.sensitivity,
+                isServiceRunning = isServiceRunning,
+                isSensorListening = isSensorListening,
+                isPracticeMode = isPracticeMode,
+                lastPracticeTrigger = lastPracticeTrigger,
             )
 }
 
@@ -108,6 +137,19 @@ sealed interface SettingsAction {
     data object TestBackgroundLaunch : SettingsAction
 
     data object RequestUsageAccessPermission : SettingsAction
+
+    data object RequestOverlayPermission : SettingsAction
+
+    data object RequestNotificationPermission : SettingsAction
+
+    data object RequestBatteryExemption : SettingsAction
+
+    data object ClearUsageHistory : SettingsAction
+
+    data class ToggleAppHidden(
+        val packageName: String,
+        val hidden: Boolean,
+    ) : SettingsAction
 }
 
 sealed interface ControlCenterEffect {
@@ -140,6 +182,10 @@ sealed interface ControlCenterEffect {
     data object RequestAllFilesPermission : ControlCenterEffect
 
     data object RequestUsageAccessPermission : ControlCenterEffect
+
+    data class OpenUrl(
+        val url: String,
+    ) : ControlCenterEffect
 }
 
 class SettingsViewModel(
@@ -147,6 +193,7 @@ class SettingsViewModel(
     private val readinessReader: DeviceReadinessReader = EmptyDeviceReadinessReader,
     private val motionSession: MotionSession = MotionSession.default,
     private val cacheDirProvider: () -> File = { File(System.getProperty("java.io.tmpdir") ?: ".") },
+    private val searchCatalog: SearchCatalog? = null,
 ) : ViewModel() {
     private val resolvedOemGuide: OemBatteryGuide =
         OemBatteryGuideResolver.forManufacturer(readinessReader.manufacturer)
@@ -154,6 +201,12 @@ class SettingsViewModel(
     private val permissionStatusFlow = MutableStateFlow(readinessReader.readPermissionStatus())
 
     private val manualOnboardingOpenFlow = MutableStateFlow(false)
+
+    private val usageHistoryClearedFlow = MutableStateFlow(false)
+
+    private val availableAppsFlow: Flow<List<AppItem>> =
+        searchCatalog?.snapshot?.map { it.apps.sortedBy(AppItem::lowercaseLabel) }
+            ?: flowOf(emptyList())
 
     private val _effects =
         MutableSharedFlow<ControlCenterEffect>(
@@ -164,13 +217,18 @@ class SettingsViewModel(
 
     val livePracticeReading: StateFlow<Float> = motionSession.livePracticeReading
 
+    init {
+        searchCatalog?.warmUp()
+    }
+
     val uiState: StateFlow<SettingsUiState> =
         combine(
             repository.userSettings,
             permissionStatusFlow,
             manualOnboardingOpenFlow,
             motionSession.state,
-        ) { settings, permissions, manualOpen, motionState ->
+            combine(availableAppsFlow, usageHistoryClearedFlow, ::Pair),
+        ) { settings, permissions, manualOpen, motionState, (availableApps, usageHistoryCleared) ->
             SettingsUiState(
                 userSettings = settings,
                 isLoading = false,
@@ -184,6 +242,8 @@ class SettingsViewModel(
                 lastPracticeTrigger = motionState.lastPracticeTrigger,
                 isRecordingCsv = motionState.isRecordingCsv,
                 recordedSampleCount = motionState.recordedSampleCount,
+                availableApps = availableApps,
+                usageHistoryCleared = usageHistoryCleared,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -200,6 +260,13 @@ class SettingsViewModel(
                     lastPracticeTrigger = motionSession.state.value.lastPracticeTrigger,
                     isRecordingCsv = motionSession.state.value.isRecordingCsv,
                     recordedSampleCount = motionSession.state.value.recordedSampleCount,
+                    availableApps =
+                        searchCatalog
+                            ?.snapshot
+                            ?.value
+                            ?.apps
+                            ?.sortedBy(AppItem::lowercaseLabel)
+                            .orEmpty(),
                 ),
         )
 
@@ -233,11 +300,7 @@ class SettingsViewModel(
                 motionSession.setPracticeMode(action.enabled)
             }
             SettingsAction.SimulatePracticeTrigger -> {
-                val settings = uiState.value.userSettings
-                motionSession.simulatePracticeTrigger(
-                    gesture = settings.selectedGesture,
-                    sensitivity = settings.sensitivity,
-                )
+                simulatePracticeTrigger()
             }
             SettingsAction.StartCsvRecording -> {
                 motionSession.startCsvRecording()
@@ -260,6 +323,24 @@ class SettingsViewModel(
             }
             SettingsAction.RequestUsageAccessPermission -> {
                 _effects.tryEmit(ControlCenterEffect.RequestUsageAccessPermission)
+            }
+            SettingsAction.RequestOverlayPermission -> {
+                _effects.tryEmit(ControlCenterEffect.RequestOverlayPermission)
+            }
+            SettingsAction.RequestNotificationPermission -> {
+                _effects.tryEmit(ControlCenterEffect.RequestNotificationPermission)
+            }
+            SettingsAction.RequestBatteryExemption -> {
+                _effects.tryEmit(ControlCenterEffect.RequestBatteryExemption)
+            }
+            SettingsAction.ClearUsageHistory -> {
+                viewModelScope.launch {
+                    repository.clearUsageHistory()
+                    usageHistoryClearedFlow.value = true
+                }
+            }
+            is SettingsAction.ToggleAppHidden -> {
+                viewModelScope.launch { repository.setAppHidden(action.packageName, action.hidden) }
             }
         }
     }
@@ -284,14 +365,39 @@ class SettingsViewModel(
             OnboardingAction.RequestAllFilesPermission -> {
                 _effects.tryEmit(ControlCenterEffect.RequestAllFilesPermission)
             }
+            is OnboardingAction.TogglePracticeMode -> {
+                if (action.enabled &&
+                    !motionSession.state.value.isServiceRunning &&
+                    permissionStatusFlow.value.hasOverlayPermission
+                ) {
+                    _effects.tryEmit(ControlCenterEffect.SetMotionServiceEnabled(true))
+                }
+                motionSession.setPracticeMode(action.enabled)
+            }
+            OnboardingAction.SimulatePracticeTrigger -> {
+                simulatePracticeTrigger()
+            }
+            is OnboardingAction.OpenDontKillMyApp -> {
+                _effects.tryEmit(ControlCenterEffect.OpenUrl(action.url))
+            }
             OnboardingAction.FinishOnboarding -> {
                 manualOnboardingOpenFlow.value = false
+                motionSession.setPracticeMode(false)
                 viewModelScope.launch {
                     repository.updateOnboardingCompleted(true)
                 }
                 _effects.tryEmit(ControlCenterEffect.SetMotionServiceEnabled(true))
+                _effects.tryEmit(ControlCenterEffect.OpenOverlay)
             }
         }
+    }
+
+    private fun simulatePracticeTrigger() {
+        val settings = uiState.value.userSettings
+        motionSession.simulatePracticeTrigger(
+            gesture = settings.selectedGesture,
+            sensitivity = settings.sensitivity,
+        )
     }
 
     fun refreshReadiness() {
@@ -308,6 +414,7 @@ class SettingsViewModel(
             readinessReader: DeviceReadinessReader = EmptyDeviceReadinessReader,
             motionSession: MotionSession = MotionSession.default,
             cacheDirProvider: () -> File = { File(System.getProperty("java.io.tmpdir") ?: ".") },
+            searchCatalog: SearchCatalog? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -318,6 +425,7 @@ class SettingsViewModel(
                             readinessReader = readinessReader,
                             motionSession = motionSession,
                             cacheDirProvider = cacheDirProvider,
+                            searchCatalog = searchCatalog,
                         ) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

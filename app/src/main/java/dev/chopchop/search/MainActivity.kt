@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
             readinessReader = container.readinessReader,
             motionSession = container.motionSession,
             cacheDirProvider = { applicationContext.cacheDir },
+            searchCatalog = container.searchCatalog,
         )
     }
 
@@ -232,9 +233,18 @@ class MainActivity : ComponentActivity() {
             }
             ControlCenterEffect.RequestBatteryExemption -> {
                 runCatching {
-                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }.onFailure { e ->
-                    DiagnosticsLogger.warn("MainActivity", "Failed to open battery optimization settings: ${e.message}")
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                }.onFailure {
+                    runCatching {
+                        startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }.onFailure { e ->
+                        DiagnosticsLogger.warn("MainActivity", "Failed to open battery optimization settings: ${e.message}")
+                    }
                 }
             }
             ControlCenterEffect.OpenAppBatterySettings -> {
@@ -286,6 +296,13 @@ class MainActivity : ComponentActivity() {
                     }.onFailure { e ->
                         DiagnosticsLogger.warn("MainActivity", "Failed to open usage access settings: ${e.message}")
                     }
+                }
+            }
+            is ControlCenterEffect.OpenUrl -> {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(effect.url)))
+                }.onFailure { e ->
+                    DiagnosticsLogger.warn("MainActivity", "Failed to open URL ${effect.url}: ${e.message}")
                 }
             }
         }

@@ -7,15 +7,25 @@ import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import dev.chopchop.search.gesture.CallAudioState
+import dev.chopchop.search.gesture.MotionHardwareAdapter
 import dev.chopchop.search.gesture.MotionSession
+import dev.chopchop.search.gesture.SensorSubscriptionState
 import dev.chopchop.search.onboarding.DeviceReadinessReader
 import dev.chopchop.search.onboarding.OemBrand
 import dev.chopchop.search.onboarding.OnboardingAction
 import dev.chopchop.search.onboarding.PermissionStatus
+import dev.chopchop.search.search.AppItem
+import dev.chopchop.search.search.CatalogSnapshot
+import dev.chopchop.search.search.ContactItem
+import dev.chopchop.search.search.FileItem
+import dev.chopchop.search.search.SearchCatalog
+import dev.chopchop.search.search.SettingItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -37,6 +47,8 @@ class FakeSettingsRepository(
 ) : SettingsRepository {
     private val _userSettings = MutableStateFlow(initialSettings)
     override val userSettings: Flow<UserSettings> = _userSettings
+    var clearUsageHistoryCallCount: Int = 0
+        private set
 
     override suspend fun updateGesture(gesture: GestureType) {
         _userSettings.value = _userSettings.value.copy(selectedGesture = gesture)
@@ -66,6 +78,67 @@ class FakeSettingsRepository(
     override suspend fun updateOnboardingCompleted(completed: Boolean) {
         _userSettings.value = _userSettings.value.copy(hasCompletedOnboarding = completed)
     }
+
+    override suspend fun clearUsageHistory() {
+        clearUsageHistoryCallCount++
+    }
+
+    override suspend fun setAppHidden(
+        packageName: String,
+        hidden: Boolean,
+    ) {
+        val current = _userSettings.value.hiddenApps
+        val updated = if (hidden) current + packageName else current - packageName
+        _userSettings.value = _userSettings.value.copy(hiddenApps = updated)
+    }
+
+    override suspend fun updateHiddenApps(hiddenApps: Set<String>) {
+        _userSettings.value = _userSettings.value.copy(hiddenApps = hiddenApps)
+    }
+}
+
+private class FakeMotionHardwareAdapter : MotionHardwareAdapter {
+    override fun updateSensorSubscriptions(
+        needAccelerometer: Boolean,
+        needGyroscope: Boolean,
+    ): SensorSubscriptionState =
+        SensorSubscriptionState(
+            accelerometerActive = needAccelerometer,
+            gyroscopeActive = needGyroscope,
+        )
+
+    override fun currentCallAudioState(): CallAudioState = CallAudioState.NORMAL
+
+    override fun performTriggerHaptic() {}
+
+    override fun launchOverlay() {}
+}
+
+private class FakeSearchCatalog(
+    initialApps: List<AppItem> = emptyList(),
+) : SearchCatalog {
+    private val _snapshot = MutableStateFlow(CatalogSnapshot(apps = initialApps))
+    override val snapshot: StateFlow<CatalogSnapshot> = _snapshot
+    var warmUpCallCount: Int = 0
+        private set
+
+    override fun warmUp() {
+        warmUpCallCount++
+    }
+
+    override fun refreshIfNeeded() {}
+
+    override fun forceRefresh() {}
+
+    override fun launchApp(app: AppItem): Boolean = false
+
+    override fun launchSetting(setting: SettingItem): Boolean = false
+
+    override fun dialContact(contact: ContactItem): Boolean = false
+
+    override fun messageContact(contact: ContactItem): Boolean = false
+
+    override fun openFile(file: FileItem): Boolean = false
 }
 
 class FakeDeviceReadinessReader(
@@ -195,18 +268,26 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun finishOnboarding_updatesFlagAndEmitsEnableMotionServiceEffect() =
+    fun finishOnboarding_updatesFlagDisablesPracticeAndEmitsServiceAndOverlayEffects() =
         runTest {
             val effects = mutableListOf<ControlCenterEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.effects.collect { effects.add(it) }
             }
 
+            viewModel.onAction(SettingsAction.TogglePracticeMode(true))
+            assertTrue(viewModel.uiState.value.isPracticeMode)
             assertFalse(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
+
             viewModel.onOnboardingAction(OnboardingAction.FinishOnboarding)
+
             assertTrue(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
+            assertFalse(viewModel.uiState.value.isPracticeMode)
             assertEquals(
-                listOf(ControlCenterEffect.SetMotionServiceEnabled(true)),
+                listOf(
+                    ControlCenterEffect.SetMotionServiceEnabled(true),
+                    ControlCenterEffect.OpenOverlay,
+                ),
                 effects,
             )
         }
@@ -354,5 +435,131 @@ class SettingsViewModelTest {
                 listOf(ControlCenterEffect.RequestUsageAccessPermission),
                 effects,
             )
+        }
+
+    @Test
+    fun deviceReadiness_transitionsAcrossPermissionServiceAndSensorStates() =
+        runTest {
+            assertEquals(DeviceReadiness.NEEDS_PERMISSION, viewModel.uiState.value.readiness)
+
+            fakeReadiness.status = PermissionStatus(hasOverlayPermission = true)
+            viewModel.refreshReadiness()
+            assertEquals(DeviceReadiness.STANDBY, viewModel.uiState.value.readiness)
+
+            val adapter = FakeMotionHardwareAdapter()
+            motionSession.attachHardware(
+                adapter = adapter,
+                isInteractive = false,
+                isKeyguardLocked = false,
+            )
+            assertEquals(DeviceReadiness.SENSOR_INACTIVE, viewModel.uiState.value.readiness)
+
+            motionSession.updateDeviceInteractiveState(
+                isInteractive = true,
+                isKeyguardLocked = false,
+            )
+            assertEquals(DeviceReadiness.READY, viewModel.uiState.value.readiness)
+
+            motionSession.detachHardware(adapter)
+            assertEquals(DeviceReadiness.STANDBY, viewModel.uiState.value.readiness)
+        }
+
+    @Test
+    fun clearUsageHistoryAndToggleAppHidden_updateRepositoryAndUiState() =
+        runTest {
+            assertFalse(viewModel.uiState.value.usageHistoryCleared)
+            viewModel.onAction(SettingsAction.ClearUsageHistory)
+            assertEquals(1, fakeRepository.clearUsageHistoryCallCount)
+            assertTrue(viewModel.uiState.value.usageHistoryCleared)
+
+            viewModel.onAction(SettingsAction.ToggleAppHidden("com.example.hidden", true))
+            assertTrue(
+                viewModel.uiState.value.userSettings.hiddenApps
+                    .contains("com.example.hidden"),
+            )
+
+            viewModel.onAction(SettingsAction.ToggleAppHidden("com.example.hidden", false))
+            assertFalse(
+                viewModel.uiState.value.userSettings.hiddenApps
+                    .contains("com.example.hidden"),
+            )
+        }
+
+    @Test
+    fun onboardingPracticeAndDontKillMyAppActions_coordinateMotionSessionAndEmitEffects() =
+        runTest {
+            val effects = mutableListOf<ControlCenterEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { effects.add(it) }
+            }
+
+            fakeReadiness.status = PermissionStatus(hasOverlayPermission = true)
+            viewModel.refreshReadiness()
+
+            viewModel.onAction(SettingsAction.SelectGesture(GestureType.DOUBLE_WRIST_TWIST))
+            viewModel.onAction(SettingsAction.ChangeSensitivity(GestureSensitivity.HIGH))
+
+            viewModel.onOnboardingAction(OnboardingAction.TogglePracticeMode(true))
+            assertTrue(viewModel.uiState.value.isPracticeMode)
+            assertTrue(viewModel.uiState.value.onboardingUiState.isPracticeMode)
+            assertEquals(GestureType.DOUBLE_WRIST_TWIST, viewModel.uiState.value.onboardingUiState.selectedGesture)
+            assertEquals(GestureSensitivity.HIGH, viewModel.uiState.value.onboardingUiState.sensitivity)
+            assertEquals(
+                listOf(ControlCenterEffect.SetMotionServiceEnabled(true)),
+                effects,
+            )
+
+            viewModel.onOnboardingAction(OnboardingAction.SimulatePracticeTrigger)
+            val trigger = viewModel.uiState.value.onboardingUiState.lastPracticeTrigger
+            assertNotNull(trigger)
+            assertEquals(GestureType.DOUBLE_WRIST_TWIST, trigger?.gesture)
+
+            viewModel.onOnboardingAction(OnboardingAction.OpenDontKillMyApp("https://dontkillmyapp.com/nothing"))
+            assertEquals(
+                ControlCenterEffect.OpenUrl("https://dontkillmyapp.com/nothing"),
+                effects.last(),
+            )
+        }
+
+    @Test
+    fun settingsPermissionActions_emitMatchingControlCenterEffects() =
+        runTest {
+            val effects = mutableListOf<ControlCenterEffect>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.effects.collect { effects.add(it) }
+            }
+
+            viewModel.onAction(SettingsAction.RequestOverlayPermission)
+            viewModel.onAction(SettingsAction.RequestNotificationPermission)
+            viewModel.onAction(SettingsAction.RequestBatteryExemption)
+
+            assertEquals(
+                listOf(
+                    ControlCenterEffect.RequestOverlayPermission,
+                    ControlCenterEffect.RequestNotificationPermission,
+                    ControlCenterEffect.RequestBatteryExemption,
+                ),
+                effects,
+            )
+        }
+
+    @Test
+    fun searchCatalog_warmsUpAndExposesSortedAvailableApps() =
+        runTest {
+            val zebra = AppItem(label = "Zebra", packageName = "com.example.zebra", className = "Main")
+            val alpha = AppItem(label = "alpha", packageName = "com.example.alpha", className = "Main")
+            val catalog = FakeSearchCatalog(initialApps = listOf(zebra, alpha))
+
+            val vm =
+                SettingsViewModel(
+                    repository = fakeRepository,
+                    readinessReader = fakeReadiness,
+                    motionSession = motionSession,
+                    cacheDirProvider = { tempFolder.root },
+                    searchCatalog = catalog,
+                )
+
+            assertEquals(1, catalog.warmUpCallCount)
+            assertEquals(listOf(alpha, zebra), vm.uiState.value.availableApps)
         }
 }

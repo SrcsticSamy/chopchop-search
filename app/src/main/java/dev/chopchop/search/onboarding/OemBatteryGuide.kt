@@ -10,6 +10,9 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import dev.chopchop.search.data.GestureSensitivity
+import dev.chopchop.search.data.GestureType
+import dev.chopchop.search.gesture.PracticeTriggerEvent
 
 enum class OemBrand(
     val displayName: String,
@@ -163,6 +166,12 @@ data class PermissionStatus(
 data class OnboardingUiState(
     val permissionStatus: PermissionStatus = PermissionStatus(),
     val oemGuide: OemBatteryGuide = OemBatteryGuideResolver.forManufacturer("generic"),
+    val selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
+    val sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
+    val isServiceRunning: Boolean = false,
+    val isSensorListening: Boolean = false,
+    val isPracticeMode: Boolean = false,
+    val lastPracticeTrigger: PracticeTriggerEvent? = null,
 )
 
 sealed interface OnboardingAction {
@@ -177,6 +186,16 @@ sealed interface OnboardingAction {
     data object RequestContactsPermission : OnboardingAction
 
     data object RequestAllFilesPermission : OnboardingAction
+
+    data class TogglePracticeMode(
+        val enabled: Boolean,
+    ) : OnboardingAction
+
+    data object SimulatePracticeTrigger : OnboardingAction
+
+    data class OpenDontKillMyApp(
+        val url: String,
+    ) : OnboardingAction
 
     data object FinishOnboarding : OnboardingAction
 }
