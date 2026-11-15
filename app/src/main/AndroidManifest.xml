@@ -165,7 +165,7 @@
             android:launchMode="singleInstance"
             android:taskAffinity=""
             android:theme="@style/Theme.ChopChopSearch.Overlay"
-            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+            android:windowSoftInputMode="stateUnchanged|adjustResize" />
 
         <service
             android:name=".service.ChopChopMotionService"
