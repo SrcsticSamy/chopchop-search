@@ -19,6 +19,7 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Scoped app discovery, dialer, messaging, and file intents without QUERY_ALL_PACKAGES -->
     <queries>

@@ -11,6 +11,11 @@ import androidx.compose.ui.graphics.Color
 val NothingRed = Color(0xFFD71921)
 val NothingRedDark = Color(0xFFFF4D55) // WCAG AA text/accent contrast >= 4.5:1 on dark surfaces (6.44:1 on #000000)
 
+// Semantic Health & Status Tokens (P4-2: preserve NothingRed strictly for user toggles/selections)
+val StatusHealthy = Color(0xFF10B981) // Emerald Green (Service active, gesture confirmed, healthy)
+val StatusWarning = Color(0xFFF59E0B) // Amber (Standby, permission missing, battery optimization)
+val StatusAttention = Color(0xFFEF4444) // Bright Crimson (Error, sensor unavailable, critical)
+
 // Dark Scheme Tokens (OLED Black & Bento Graphite)
 val DarkBackground = Color(0xFF000000)
 val DarkSurface = Color(0xFF16171A)
