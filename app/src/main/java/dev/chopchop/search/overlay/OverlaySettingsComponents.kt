@@ -205,23 +205,7 @@ internal fun TopSettingHeroCard(
                     )
                 }
             }
-            Box(
-                modifier =
-                    Modifier
-                        .size(36.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "↵",
-                    style =
-                        TextStyle(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                )
-            }
+            HeroEnterBadge()
         }
     }
 }
