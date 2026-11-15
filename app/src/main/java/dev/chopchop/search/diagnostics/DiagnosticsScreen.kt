@@ -5,7 +5,6 @@ import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.PowerManager
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.gesture.MotionSession
+import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
 import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.StatusAttention
+import dev.chopchop.search.theme.StatusHealthy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -63,6 +64,10 @@ fun DiagnosticsSheet(
     onShareLog: () -> Unit,
     onClearLog: () -> Unit,
     onTestBackgroundLaunch: () -> Unit,
+    onFixOverlayPermission: () -> Unit = {},
+    onFixNotificationPermission: () -> Unit = {},
+    onFixBatteryExemption: () -> Unit = {},
+    onFixUsageAccessPermission: () -> Unit = {},
     motionSession: MotionSession = LocalContext.current.appContainer().motionSession,
     modifier: Modifier = Modifier,
 ) {
@@ -75,6 +80,7 @@ fun DiagnosticsSheet(
     val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     val keyguardManager = remember(context) { context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
     val sensorManager = remember(context) { context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager }
+    val readinessReader = remember(context) { AndroidDeviceReadinessReader(context) }
 
     val hasAccelerometer =
         remember(sensorManager) {
@@ -87,17 +93,13 @@ fun DiagnosticsSheet(
 
     var isInteractive by remember { mutableStateOf(powerManager?.isInteractive == true) }
     var isKeyguardLocked by remember { mutableStateOf(keyguardManager?.isKeyguardLocked == true) }
-    var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    var isBatteryOptimizedBypassed by remember {
-        mutableStateOf(powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true)
-    }
+    var permissionStatus by remember { mutableStateOf(readinessReader.readPermissionStatus()) }
 
     LaunchedEffect(isServiceRunning) {
         while (isActive) {
             isInteractive = powerManager?.isInteractive == true
             isKeyguardLocked = keyguardManager?.isKeyguardLocked == true
-            canDrawOverlays = Settings.canDrawOverlays(context)
-            isBatteryOptimizedBypassed = powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
+            permissionStatus = readinessReader.readPermissionStatus()
             delay(1000L)
         }
     }
@@ -149,8 +151,14 @@ fun DiagnosticsSheet(
                         hasGyroscope = hasGyroscope,
                         isInteractive = isInteractive,
                         isKeyguardLocked = isKeyguardLocked,
-                        canDrawOverlays = canDrawOverlays,
-                        isBatteryOptimizedBypassed = isBatteryOptimizedBypassed,
+                        canDrawOverlays = permissionStatus.hasOverlayPermission,
+                        isBatteryOptimizedBypassed = permissionStatus.isIgnoringBatteryOptimizations,
+                        hasNotificationPermission = permissionStatus.hasNotificationPermission,
+                        hasUsageAccessPermission = permissionStatus.hasUsageAccessPermission,
+                        onFixOverlayPermission = onFixOverlayPermission,
+                        onFixNotificationPermission = onFixNotificationPermission,
+                        onFixBatteryExemption = onFixBatteryExemption,
+                        onFixUsageAccessPermission = onFixUsageAccessPermission,
                     )
                 }
 
@@ -204,7 +212,7 @@ private fun DiagnosticsHeader(
                     Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (isServiceRunning) Color(0xFF00E676) else NothingRed),
+                        .background(if (isServiceRunning) StatusHealthy else StatusAttention),
             )
             Text(
                 text = "SYSTEM DIAGNOSTICS",

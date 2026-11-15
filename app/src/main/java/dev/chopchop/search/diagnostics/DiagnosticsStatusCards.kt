@@ -1,17 +1,21 @@
 package dev.chopchop.search.diagnostics
 
-import android.os.Process
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +31,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.StatusAttention
+import dev.chopchop.search.theme.StatusHealthy
+import dev.chopchop.search.theme.StatusWarning
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -45,6 +52,12 @@ internal fun LiveStatusCards(
     isKeyguardLocked: Boolean,
     canDrawOverlays: Boolean,
     isBatteryOptimizedBypassed: Boolean,
+    hasNotificationPermission: Boolean = true,
+    hasUsageAccessPermission: Boolean = false,
+    onFixOverlayPermission: () -> Unit = {},
+    onFixNotificationPermission: () -> Unit = {},
+    onFixBatteryExemption: () -> Unit = {},
+    onFixUsageAccessPermission: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -58,6 +71,7 @@ internal fun LiveStatusCards(
             ServiceStatusCard(
                 isServiceRunning = isServiceRunning,
                 serviceStartTimeMs = serviceStartTimeMs,
+                isSensorListening = isSensorListening,
                 modifier = Modifier.weight(1f),
             )
             SensorStatusCard(
@@ -67,21 +81,22 @@ internal fun LiveStatusCards(
                 modifier = Modifier.weight(1f),
             )
         }
-        Row(
+        ScreenLockCard(
+            isInteractive = isInteractive,
+            isKeyguardLocked = isKeyguardLocked,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ScreenLockCard(
-                isInteractive = isInteractive,
-                isKeyguardLocked = isKeyguardLocked,
-                modifier = Modifier.weight(1f),
-            )
-            PermissionsCard(
-                canDrawOverlays = canDrawOverlays,
-                isBatteryOptimizedBypassed = isBatteryOptimizedBypassed,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        )
+        PermissionsCard(
+            canDrawOverlays = canDrawOverlays,
+            isBatteryOptimizedBypassed = isBatteryOptimizedBypassed,
+            hasNotificationPermission = hasNotificationPermission,
+            hasUsageAccessPermission = hasUsageAccessPermission,
+            onFixOverlayPermission = onFixOverlayPermission,
+            onFixNotificationPermission = onFixNotificationPermission,
+            onFixBatteryExemption = onFixBatteryExemption,
+            onFixUsageAccessPermission = onFixUsageAccessPermission,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -89,6 +104,7 @@ internal fun LiveStatusCards(
 internal fun ServiceStatusCard(
     isServiceRunning: Boolean,
     serviceStartTimeMs: Long,
+    isSensorListening: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     fun currentUptime(): Long = if (isServiceRunning && serviceStartTimeMs > 0L) System.currentTimeMillis() - serviceStartTimeMs else 0L
@@ -102,53 +118,13 @@ internal fun ServiceStatusCard(
         }
     }
 
-    Surface(
-        modifier = modifier.testTag("service_status_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            CardHeader("SERVICE")
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(7.dp).clip(CircleShape).background(if (isServiceRunning) Color(0xFF00E676) else NothingRed),
-                )
-                Text(
-                    text = if (isServiceRunning) "ACTIVE" else "STOPPED",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Text(
-                text = "PID: ${Process.myPid()}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                text = "Uptime: ${formatUptime(uptimeMillis)}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                text = "Restart: START_STICKY",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+    StatusCard(tag = "service_status_card", title = "SERVICE", modifier = modifier) {
+        StatusBadgeRow(
+            dotColor = if (isServiceRunning) StatusHealthy else StatusAttention,
+            label = if (isServiceRunning) "Active" else "Stopped",
+        )
+        CardMetaText("Uptime: ${formatUptime(uptimeMillis)}")
+        CardMetaText("Sensor: ${if (isSensorListening) "Listening" else "Idle"}")
     }
 }
 
@@ -159,50 +135,13 @@ internal fun SensorStatusCard(
     hasGyroscope: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.testTag("sensor_status_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            CardHeader("SENSORS")
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier =
-                        Modifier.size(7.dp).clip(CircleShape).background(
-                            if (isSensorListening) Color(0xFF00E676) else MaterialTheme.colorScheme.outline,
-                        ),
-                )
-                Text(
-                    text = if (isSensorListening) "LISTENING" else "IDLE",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Text(
-                text = "Accel: ${if (hasAccelerometer) "OK" else "N/A"}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                text = "Gyro: ${if (hasGyroscope) "OK" else "N/A"}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+    StatusCard(tag = "sensor_status_card", title = "SENSORS", modifier = modifier) {
+        StatusBadgeRow(
+            dotColor = if (isSensorListening) StatusHealthy else MaterialTheme.colorScheme.outline,
+            label = if (isSensorListening) "Listening" else "Idle",
+        )
+        CardMetaText("Accel: ${if (hasAccelerometer) "OK" else "N/A"}")
+        CardMetaText("Gyro: ${if (hasGyroscope) "OK" else "N/A"}")
     }
 }
 
@@ -212,33 +151,19 @@ internal fun ScreenLockCard(
     isKeyguardLocked: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.testTag("screen_lock_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+    StatusCard(tag = "screen_lock_card", title = "SCREEN & LOCK", modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            CardHeader("SCREEN & LOCK")
             Text(
                 text = "Screen: ${if (isInteractive) "On" else "Off"}",
-                style =
-                    MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                    ),
+                style = cardTitleStyle(FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
-            Text(
-                text = "Lock: ${if (isKeyguardLocked) "Locked" else "Unlocked"}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            CardMetaText("Lock: ${if (isKeyguardLocked) "Locked" else "Unlocked"}")
         }
     }
 }
@@ -247,37 +172,158 @@ internal fun ScreenLockCard(
 internal fun PermissionsCard(
     canDrawOverlays: Boolean,
     isBatteryOptimizedBypassed: Boolean,
+    hasNotificationPermission: Boolean = true,
+    hasUsageAccessPermission: Boolean = false,
+    onFixOverlayPermission: () -> Unit = {},
+    onFixNotificationPermission: () -> Unit = {},
+    onFixBatteryExemption: () -> Unit = {},
+    onFixUsageAccessPermission: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    StatusCard(
+        tag = "permissions_card",
+        title = "PERMISSIONS & BACKGROUND LAUNCH",
+        spacing = 10.dp,
+        modifier = modifier,
+    ) {
+        PermissionStatusRow(
+            label = "Overlay",
+            statusText = if (canDrawOverlays) "Granted" else "Missing",
+            isGranted = canDrawOverlays,
+            statusColor = if (canDrawOverlays) StatusHealthy else StatusAttention,
+            onFix = onFixOverlayPermission,
+        )
+        PermissionStatusRow(
+            label = "Battery",
+            statusText = if (isBatteryOptimizedBypassed) "Unrestricted" else "Restricted",
+            isGranted = isBatteryOptimizedBypassed,
+            statusColor = if (isBatteryOptimizedBypassed) StatusHealthy else StatusWarning,
+            onFix = onFixBatteryExemption,
+        )
+        PermissionStatusRow(
+            label = "Notifications",
+            statusText = if (hasNotificationPermission) "Granted" else "Missing",
+            isGranted = hasNotificationPermission,
+            statusColor = if (hasNotificationPermission) StatusHealthy else StatusWarning,
+            onFix = onFixNotificationPermission,
+        )
+        PermissionStatusRow(
+            label = "Usage Access",
+            statusText = if (hasUsageAccessPermission) "Granted" else "Missing",
+            isGranted = hasUsageAccessPermission,
+            statusColor = if (hasUsageAccessPermission) StatusHealthy else StatusWarning,
+            onFix = onFixUsageAccessPermission,
+        )
+    }
+}
+
+@Composable
+private fun PermissionStatusRow(
+    label: String,
+    statusText: String,
+    isGranted: Boolean,
+    statusColor: Color,
+    onFix: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(statusColor))
+            Column {
+                Text(
+                    text = label,
+                    style = cardTitleStyle(FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = statusText,
+                    style = cardMetaStyle(),
+                    color = if (isGranted) MaterialTheme.colorScheme.onSurfaceVariant else statusColor,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (!isGranted) {
+            OutlinedButton(
+                onClick = onFix,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.6f)),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
+            ) {
+                Text(
+                    text = "Fix",
+                    style =
+                        MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        ),
+                    color = statusColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(
+    tag: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    spacing: Dp = 6.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(
-        modifier = modifier.testTag("permissions_card"),
+        modifier = modifier.testTag(tag),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            CardHeader("PERMISSIONS & BAL")
-            Text(
-                text = "Overlay: ${if (canDrawOverlays) "Granted" else "Missing"}",
-                style =
-                    MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                    ),
-                color = if (canDrawOverlays) MaterialTheme.colorScheme.onSurface else NothingRed,
-                maxLines = 1,
-            )
-            Text(
-                text = "Battery: ${if (isBatteryOptimizedBypassed) "Bypassed" else "Restricted"}",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            CardHeader(title)
+            content()
         }
     }
+}
+
+@Composable
+private fun StatusBadgeRow(
+    dotColor: Color,
+    label: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+        Text(
+            text = label,
+            style = cardTitleStyle(FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun CardMetaText(text: String) {
+    Text(
+        text = text,
+        style = cardMetaStyle(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -294,6 +340,21 @@ private fun CardHeader(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+@Composable
+private fun cardTitleStyle(weight: FontWeight) =
+    MaterialTheme.typography.labelSmall.copy(
+        fontFamily = FontFamily.Monospace,
+        fontWeight = weight,
+        fontSize = 12.sp,
+    )
+
+@Composable
+private fun cardMetaStyle() =
+    MaterialTheme.typography.bodySmall.copy(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+    )
 
 internal fun formatUptime(uptimeMillis: Long): String {
     if (uptimeMillis <= 0L) return "0s"
