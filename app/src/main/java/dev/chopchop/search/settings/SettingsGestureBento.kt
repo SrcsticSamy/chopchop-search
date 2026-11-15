@@ -1,7 +1,8 @@
 package dev.chopchop.search.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,44 +63,25 @@ internal fun GestureAndSensitivityBento(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "GESTURE & SENSITIVITY",
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.5.sp,
-                ),
+            text = "Gesture & sensitivity",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
         )
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = "Trigger Gesture",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                )
-
                 val gestures =
                     listOf(
                         GestureType.DOUBLE_CHOP to Pair("Double Chop", "Two crisp downward chops"),
@@ -111,62 +92,94 @@ internal fun GestureAndSensitivityBento(
                     val isSelected = selectedGesture == gesture
                     val (title, desc) = info
 
-                    Row(
+                    Surface(
+                        onClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onGestureSelected(gesture)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                Color.Transparent
+                            },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .semantics {
                                     role = Role.RadioButton
                                     selected = isSelected
-                                }.testTag("gesture_option_${gesture.name.lowercase()}")
-                                .clickable {
-                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onGestureSelected(gesture)
-                                }.padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                                }.testTag("gesture_option_${gesture.name.lowercase()}"),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = desc,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (isSelected) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
-                            )
+                                        .size(18.dp)
+                                        .border(
+                                            width = 1.5.dp,
+                                            color =
+                                                if (isSelected) {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                } else {
+                                                    MaterialTheme.colorScheme.outline
+                                                },
+                                            shape = CircleShape,
+                                        ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isSelected) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.onSurface),
+                                    )
+                                }
+                            }
                         }
                     }
-
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                    )
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
 
                 Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -180,54 +193,60 @@ internal fun GestureAndSensitivityBento(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        val sensitivities =
-                            listOf(
-                                GestureSensitivity.HIGH,
-                                GestureSensitivity.MEDIUM,
-                                GestureSensitivity.LOW,
-                            )
+                        Row(
+                            modifier = Modifier.padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val sensitivities =
+                                listOf(
+                                    GestureSensitivity.HIGH,
+                                    GestureSensitivity.MEDIUM,
+                                    GestureSensitivity.LOW,
+                                )
 
-                        sensitivities.forEach { sensitivity ->
-                            val isCurrent = selectedSensitivity == sensitivity
-                            Surface(
-                                onClick = {
-                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSensitivityChanged(sensitivity)
-                                },
-                                shape = RoundedCornerShape(50),
-                                color =
-                                    if (isCurrent) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        Color.Transparent
+                            sensitivities.forEach { sensitivity ->
+                                val isCurrent = selectedSensitivity == sensitivity
+                                Surface(
+                                    onClick = {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSensitivityChanged(sensitivity)
                                     },
-                                modifier =
-                                    Modifier
-                                        .defaultMinSize(minHeight = 36.dp, minWidth = 48.dp)
-                                        .semantics {
-                                            role = Role.RadioButton
-                                            selected = isCurrent
-                                        }.testTag("sensitivity_chip_${sensitivity.name.lowercase()}"),
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center,
+                                    shape = RoundedCornerShape(50),
+                                    color =
+                                        if (isCurrent) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    modifier =
+                                        Modifier
+                                            .defaultMinSize(minHeight = 32.dp)
+                                            .semantics {
+                                                role = Role.RadioButton
+                                                selected = isCurrent
+                                            }.testTag("sensitivity_chip_${sensitivity.name.lowercase()}"),
                                 ) {
-                                    Text(
-                                        text = sensitivity.label,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                        color =
-                                            if (isCurrent) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                    )
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = sensitivity.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                            color =
+                                                if (isCurrent) {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -237,14 +256,8 @@ internal fun GestureAndSensitivityBento(
         }
 
         Text(
-            text = "LIVE PRACTICE",
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.5.sp,
-                ),
+            text = "Live practice",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp),
         )

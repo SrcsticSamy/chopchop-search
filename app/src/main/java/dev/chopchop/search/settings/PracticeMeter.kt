@@ -1,6 +1,7 @@
 package dev.chopchop.search.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.gesture.PracticeTriggerEvent
+import dev.chopchop.search.theme.SignalRed
 import java.util.Locale
 
 val PracticeTriggerEvent.gestureType: GestureType
@@ -45,8 +47,8 @@ internal fun DotMatrixVisualizer(
     progress: Float,
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.onSurface,
-    inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    accentColor: Color = SignalRed,
 ) {
     val isRtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Canvas(modifier = modifier.fillMaxWidth().height(28.dp).testTag("dot_matrix_visualizer")) {
@@ -84,13 +86,15 @@ internal fun GesturePracticePanel(
     val safeThreshold = if (threshold > 0f) threshold else 1f
     val progressProvider = { (livePracticeReading() / safeThreshold).coerceIn(0f, 1f) }
     val isTriggered = lastPracticeTrigger != null
+    val isActivelyPracticing = isPracticeMode && (isSensorReady || isTriggered)
 
     Surface(
         modifier = modifier.fillMaxWidth().testTag("gesture_practice_panel"),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -102,10 +106,10 @@ internal fun GesturePracticePanel(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val dotColor =
-                        when {
-                            !isPracticeMode -> MaterialTheme.colorScheme.outline
-                            isTriggered || isSensorReady -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.outline
+                        if (isActivelyPracticing) {
+                            SignalRed
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     Box(modifier = Modifier.size(9.dp).background(dotColor, CircleShape).testTag("practice_mode_indicator"))
                     Column(modifier = Modifier.weight(1f, fill = false)) {
@@ -120,7 +124,7 @@ internal fun GesturePracticePanel(
                         val hint = "Test ${gestureType.label.lowercase(Locale.ROOT)} without opening overlay"
                         Text(
                             hint,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -136,6 +140,9 @@ internal fun GesturePracticePanel(
                         SwitchDefaults.colors(
                             checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                             checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                         ),
                 )
             }
@@ -145,7 +152,7 @@ internal fun GesturePracticePanel(
                     DotMatrixVisualizer(
                         progress = progressProvider(),
                         modifier = Modifier.padding(vertical = 4.dp),
-                        accentColor = MaterialTheme.colorScheme.primary,
+                        accentColor = SignalRed,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -171,27 +178,31 @@ internal fun GesturePracticePanel(
                                 isSensorReady -> "Listening for $label..." to "practice_listening_status"
                                 else -> "Standby" to "practice_standby_status"
                             }
-                        val statusColor =
-                            if (isTriggered || isSensorReady) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
 
                         if (isTriggered) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = statusColor.copy(alpha = 0.15f),
+                                color = SignalRed,
                                 modifier = Modifier.testTag(statusTag),
                             ) {
-                                val padMod = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                Text(statusText, modifier = padMod, color = statusColor, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(
+                                    text = statusText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                )
                             }
                         } else {
                             Text(
-                                statusText,
-                                color = statusColor,
-                                fontFamily = FontFamily.Monospace,
+                                text = statusText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color =
+                                    if (isSensorReady) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                                 maxLines = 1,
                                 modifier = Modifier.testTag(statusTag),
                             )
@@ -202,7 +213,7 @@ internal fun GesturePracticePanel(
                         Text(
                             text = inactiveHint,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.testTag("practice_inactive_hint"),
                         )
                     }

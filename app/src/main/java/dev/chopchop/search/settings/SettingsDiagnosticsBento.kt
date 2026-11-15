@@ -1,5 +1,6 @@
 package dev.chopchop.search.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,13 +42,13 @@ internal fun SystemDiagnosticsBento(
             else -> "STANDBY"
         }
     val indicatorColor = if (isHealthy) MaterialTheme.colorScheme.onSurface else SignalRed
-    val statusTextColor = if (isHealthy) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
 
     Surface(
         onClick = onOpenDiagnostics,
         modifier = modifier.fillMaxWidth().testTag("system_diagnostics_bento"),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier =
@@ -84,7 +84,7 @@ internal fun SystemDiagnosticsBento(
                 }
                 Text(
                     text = "Live states, background launch test, and event log",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -95,7 +95,7 @@ internal fun SystemDiagnosticsBento(
 
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -104,14 +104,8 @@ internal fun SystemDiagnosticsBento(
                 ) {
                     Text(
                         text = statusSummary,
-                        style =
-                            MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.5.sp,
-                            ),
-                        color = statusTextColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
                     Text(

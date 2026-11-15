@@ -99,6 +99,8 @@ fun SettingsScreen(
                         readiness = uiState.readiness,
                         isServiceRunning = uiState.isServiceRunning,
                         themeMode = uiState.userSettings.themeMode,
+                        selectedGesture = uiState.userSettings.selectedGesture,
+                        selectedSensitivity = uiState.userSettings.sensitivity,
                         onToggleService = { onAction(SettingsAction.ToggleService(it)) },
                         onOpenOverlay = { onAction(SettingsAction.OpenOverlay) },
                         onFixOverlayPermission = { onAction(SettingsAction.RequestOverlayPermission) },

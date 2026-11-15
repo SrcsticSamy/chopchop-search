@@ -1,5 +1,6 @@
 package dev.chopchop.search.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,9 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,6 +30,7 @@ import dev.chopchop.search.theme.SignalRed
 
 @Composable
 internal fun DeveloperLabHeader(modifier: Modifier = Modifier) {
+    val outerDotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
     Row(
         modifier =
             modifier
@@ -49,7 +49,7 @@ internal fun DeveloperLabHeader(modifier: Modifier = Modifier) {
             for (r in 0 until rows) {
                 for (c in 0 until cols) {
                     val isCenter = r in 1..3 && c in 1..3
-                    val color = if (isCenter) SignalRed else Color(0xFF8A8D93).copy(alpha = 0.35f)
+                    val color = if (isCenter) SignalRed else outerDotColor
                     drawCircle(
                         color = color,
                         radius = dotRadius,
@@ -60,13 +60,7 @@ internal fun DeveloperLabHeader(modifier: Modifier = Modifier) {
         }
         Text(
             text = "DEVELOPER LAB",
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.8.sp,
-                ),
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -82,8 +76,9 @@ internal fun SensorLabBento(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth().testTag("sensor_lab_bento"),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -101,7 +96,7 @@ internal fun SensorLabBento(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Capture raw motion samples and export a CSV trace for tuning",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -128,7 +123,7 @@ internal fun SensorLabBento(
             ) {
                 Text(
                     text = buttonText,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

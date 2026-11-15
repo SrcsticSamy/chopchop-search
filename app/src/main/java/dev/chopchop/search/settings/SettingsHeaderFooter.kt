@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.SignalRedTextDark
 
 @Composable
 internal fun TopEditorialHeader(
@@ -70,27 +74,33 @@ internal fun TopEditorialHeader(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        Surface(
-            onClick = onOpenOnboarding,
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp, minWidth = 48.dp),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface,
+        // Preserve >=48dp accessible touch target around the slimmer 36dp outlined pill.
+        Box(
+            modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp, minWidth = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = onOpenOnboarding),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.height(36.dp),
+                shape = RoundedCornerShape(50),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
-                Text(
-                    text = "Run setup wizard",
-                    style =
-                        MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Box(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Run setup wizard",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -104,7 +114,7 @@ internal fun DegradationPillBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, SignalRed.copy(alpha = 0.45f)),
     ) {
@@ -112,7 +122,7 @@ internal fun DegradationPillBanner(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -130,31 +140,37 @@ internal fun DegradationPillBanner(
                 )
                 Text(
                     text = warnings.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Surface(
-                onClick = onFixClicked,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp, minWidth = 48.dp),
-                shape = RoundedCornerShape(50),
-                color = SignalRed,
+            Box(
+                modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = 48.dp, minWidth = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(role = Role.Button, onClick = onFixClicked),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    modifier = Modifier.height(36.dp),
+                    shape = RoundedCornerShape(50),
+                    color = SignalRed,
                 ) {
-                    Text(
-                        text = "Fix",
-                        style =
-                            MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Fix",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -168,6 +184,9 @@ internal fun BrandFooter(
     onFooterTapped: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val signalRedText = if (isDark) SignalRedTextDark else SignalRed
+
     Column(
         modifier =
             modifier
@@ -185,7 +204,7 @@ internal fun BrandFooter(
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Text(
                     text = feedbackText ?: "",
@@ -195,7 +214,7 @@ internal fun BrandFooter(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                    color = if (isDeveloperUnlocked) SignalRed else MaterialTheme.colorScheme.onSurface,
+                    color = if (isDeveloperUnlocked) signalRedText else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -215,25 +234,16 @@ internal fun BrandFooter(
                 )
                 Text(
                     text = "DEV LAB ACTIVE",
-                    style =
-                        MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp,
-                        ),
-                    color = SignalRed,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = signalRedText,
                 )
             }
         }
 
         Text(
             text = "ChopChop · Gesture Search",
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
     }

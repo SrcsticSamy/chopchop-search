@@ -1,5 +1,6 @@
 package dev.chopchop.search.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -65,14 +65,8 @@ internal fun SearchIndexBentoRow(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "SEARCH INDEX",
-            style =
-                MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.5.sp,
-                ),
+            text = "Search index",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
         )
@@ -94,6 +88,13 @@ internal fun SearchIndexBentoRow(
             UsageAccessCard(hasUsageAccessPermission = hasUsageAccessPermission, onClick = onRequestUsageAccess)
         }
 
+        Text(
+            text = "Search privacy",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
+
         SearchPrivacyControlsCard(
             hiddenCount = hiddenApps.size,
             usageHistoryCleared = usageHistoryCleared,
@@ -109,7 +110,7 @@ internal fun SearchIndexBentoRow(
             Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
             Text(
                 text = "100% on-device, no internet permission",
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("privacy_guarantee_text"),
                 maxLines = 1,
@@ -135,26 +136,17 @@ private fun SearchCategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val surfaceColor =
-        if (isChecked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
-    val dotColor = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    val titleColor =
-        if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-    val subColor =
-        if (isChecked) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-        }
+    val surfaceColor = if (isChecked) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background
+    val dotColor = if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val titleColor = if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val subColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         onClick = onClick,
-        modifier =
-            modifier
-                .testTag("search_category_switch_${category.name.lowercase()}")
-                .semantics { role = Role.Switch },
-        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.testTag("search_category_switch_${category.name.lowercase()}").semantics { role = Role.Switch },
+        shape = MaterialTheme.shapes.large,
         color = surfaceColor,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
@@ -162,7 +154,7 @@ private fun SearchCategoryTile(
                 Text(
                     text = category.label,
                     fontSize = 15.sp,
-                    fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Medium,
                     color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -170,7 +162,7 @@ private fun SearchCategoryTile(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (isChecked) "Active" else "Off",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = subColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -188,8 +180,9 @@ private fun UsageAccessCard(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().testTag("app_switcher_usage_access_card"),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -200,7 +193,7 @@ private fun UsageAccessCard(
                 if (hasUsageAccessPermission) {
                     MaterialTheme.colorScheme.onSurface
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 }
             Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
             Column(modifier = Modifier.weight(1f)) {
@@ -220,7 +213,7 @@ private fun UsageAccessCard(
                         } else {
                             "Tap to grant optional Usage Access for open apps"
                         },
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -239,8 +232,9 @@ private fun SearchPrivacyControlsCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("search_privacy_controls_card"),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Row(
@@ -272,7 +266,7 @@ private fun SearchPrivacyControlsCard(
                 )
             }
 
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.surfaceVariant)
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
                 modifier =
@@ -297,8 +291,7 @@ private fun SearchPrivacyControlsCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Usage history cleared",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("usage_history_cleared_label"),
                         maxLines = 1,
@@ -373,6 +366,10 @@ private fun HideAppsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done", style = MaterialTheme.typography.labelLarge)
+            }
+        },
     )
 }

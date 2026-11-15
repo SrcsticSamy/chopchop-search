@@ -1,5 +1,6 @@
 package dev.chopchop.search.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,11 +38,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.data.GestureSensitivity
+import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.theme.SignalRed
 
@@ -51,224 +52,36 @@ internal fun BentoHeroRow(
     readiness: DeviceReadiness,
     isServiceRunning: Boolean,
     themeMode: ThemeMode,
+    selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
+    selectedSensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
     onToggleService: (Boolean) -> Unit,
     onOpenOverlay: () -> Unit,
     onFixOverlayPermission: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (pillLabel, indicatorColor, subtitleText) =
-        when (readiness) {
-            DeviceReadiness.READY ->
-                Triple("Ready", MaterialTheme.colorScheme.onSurface, "Listening · screen on only")
-            DeviceReadiness.NEEDS_PERMISSION ->
-                Triple("Needs permission", SignalRed, "Overlay permission required")
-            DeviceReadiness.SENSOR_INACTIVE ->
-                Triple("Sensors paused", MaterialTheme.colorScheme.outline, "Service on · waiting for sensors")
-            DeviceReadiness.STANDBY ->
-                Triple("Standby", MaterialTheme.colorScheme.outlineVariant, "Tap switch to activate")
-        }
-
     Row(
-        modifier =
-            modifier
-                .testTag("bento_hero_row")
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+        modifier = modifier.testTag("bento_hero_row").fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Left Tile: Master Motion Engine Readiness Hero Tile
-        Surface(
-            modifier =
-                Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight()
-                    .heightIn(min = 168.dp)
-                    .semantics { role = Role.Switch }
-                    .testTag("motion_engine_hero_tile")
-                    .clickable { onToggleService(!isServiceRunning) },
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        modifier = Modifier.weight(1f, fill = false).testTag("hero_readiness_pill"),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(indicatorColor),
-                            )
-                            Text(
-                                text = pillLabel,
-                                style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        letterSpacing = 0.3.sp,
-                                    ),
-                                color =
-                                    if (readiness == DeviceReadiness.STANDBY) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+        MotionEngineHeroTile(
+            readiness = readiness,
+            isServiceRunning = isServiceRunning,
+            selectedGesture = selectedGesture,
+            selectedSensitivity = selectedSensitivity,
+            onToggleService = onToggleService,
+            onFixOverlayPermission = onFixOverlayPermission,
+            modifier = Modifier.weight(1.1f).fillMaxHeight(),
+        )
 
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Switch(
-                        checked = isServiceRunning,
-                        onCheckedChange = onToggleService,
-                        modifier = Modifier.testTag("motion_engine_switch"),
-                        colors =
-                            SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                            ),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column {
-                    Text(
-                        text = "Motion Engine",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitleText,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (readiness == DeviceReadiness.NEEDS_PERMISSION) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = onFixOverlayPermission,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("fix_overlay_permission_button"),
-                            shape = RoundedCornerShape(50),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = SignalRed,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                        ) {
-                            Text(
-                                text = "Fix overlay permission",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Right Column: Quick Search Launcher on top + Theme Mode Pill below
         Column(
-            modifier =
-                Modifier
-                    .weight(0.9f)
-                    .fillMaxHeight()
-                    .heightIn(min = 168.dp),
+            modifier = Modifier.weight(0.9f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                onClick = onOpenOverlay,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("quick_search_launcher_tile"),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val glyphColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        Canvas(modifier = Modifier.size(16.dp)) {
-                            val dotRadius = 1.8.dp.toPx()
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.25f))
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.65f, size.height * 0.25f))
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.65f))
-                            drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.8f, size.height * 0.8f))
-                        }
-                        Text(
-                            text = "↗",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    Column {
-                        Text(
-                            text = "Search",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "Open overlay",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-
+            QuickSearchLauncherTile(
+                onOpenOverlay = onOpenOverlay,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
             ThemeModePillTile(
                 themeMode = themeMode,
                 onSelectThemeMode = onSelectThemeMode,
@@ -279,41 +92,231 @@ internal fun BentoHeroRow(
 }
 
 @Composable
+private fun MotionEngineHeroTile(
+    readiness: DeviceReadiness,
+    isServiceRunning: Boolean,
+    selectedGesture: GestureType,
+    selectedSensitivity: GestureSensitivity,
+    onToggleService: (Boolean) -> Unit,
+    onFixOverlayPermission: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isPermissionMissing = readiness == DeviceReadiness.NEEDS_PERMISSION
+    val colors = MaterialTheme.colorScheme
+    val (pillLabel, subtitleText) =
+        when (readiness) {
+            DeviceReadiness.READY -> "Ready" to "Listening · screen on only"
+            DeviceReadiness.NEEDS_PERMISSION -> "Needs permission" to "Overlay permission required"
+            DeviceReadiness.SENSOR_INACTIVE -> "Sensors paused" to "Service on · waiting for sensors"
+            DeviceReadiness.STANDBY -> "Standby" to "Tap switch to activate"
+        }
+    val pillContainerColor = if (isPermissionMissing) SignalRed else colors.surfaceContainerHigh
+    val pillContentColor =
+        when {
+            isPermissionMissing -> Color.White
+            readiness == DeviceReadiness.STANDBY -> colors.onSurfaceVariant
+            else -> colors.onSurface
+        }
+    val pillDotColor =
+        when {
+            isPermissionMissing -> Color.White
+            readiness == DeviceReadiness.READY -> colors.onSurface
+            readiness == DeviceReadiness.SENSOR_INACTIVE -> colors.onSurfaceVariant
+            else -> colors.outline
+        }
+    val gestureLabel = if (selectedGesture == GestureType.DOUBLE_WRIST_TWIST) "Wrist Twist" else selectedGesture.label
+
+    Surface(
+        modifier =
+            modifier
+                .semantics { role = Role.Switch }
+                .testTag("motion_engine_hero_tile")
+                .clickable { onToggleService(!isServiceRunning) },
+        shape = MaterialTheme.shapes.large,
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f, fill = false).testTag("hero_readiness_pill"),
+                    shape = RoundedCornerShape(50),
+                    color = pillContainerColor,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(pillDotColor))
+                        Text(
+                            text = pillLabel,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                            color = pillContentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Switch(
+                    checked = isServiceRunning,
+                    onCheckedChange = onToggleService,
+                    modifier = Modifier.testTag("motion_engine_switch"),
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = SignalRed,
+                            checkedBorderColor = SignalRed,
+                            uncheckedThumbColor = colors.onSurfaceVariant,
+                            uncheckedTrackColor = colors.surfaceContainerHigh,
+                            uncheckedBorderColor = colors.outlineVariant,
+                        ),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column {
+                Text(
+                    text = "Motion Engine",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                if (isPermissionMissing) {
+                    Button(
+                        onClick = onFixOverlayPermission,
+                        modifier = Modifier.fillMaxWidth().testTag("fix_overlay_permission_button"),
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = SignalRed, contentColor = Color.White),
+                    ) {
+                        Text(
+                            text = "Fix overlay permission",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surfaceContainer,
+                    ) {
+                        Text(
+                            text = "$gestureLabel · ${selectedSensitivity.label}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickSearchLauncherTile(
+    onOpenOverlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onOpenOverlay,
+        modifier = modifier.testTag("quick_search_launcher_tile"),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val glyphColor = colors.onSurfaceVariant
+                Canvas(modifier = Modifier.size(16.dp)) {
+                    val dotRadius = 1.8.dp.toPx()
+                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.25f))
+                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.65f, size.height * 0.25f))
+                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.65f))
+                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.8f, size.height * 0.8f))
+                }
+                Text("↗", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = glyphColor)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Column {
+                Text(
+                    text = "Search",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Open overlay",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThemeModePillTile(
     themeMode: ThemeMode,
     onSelectThemeMode: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.testTag("theme_selector_tile"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.large,
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "THEME",
-                style =
-                    MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp,
-                    ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "Theme",
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-            ) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(shape = RoundedCornerShape(50), color = colors.surfaceContainerHigh) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -332,27 +335,14 @@ private fun ThemeModePillTile(
                                         selected = isSelected
                                     }.testTag("theme_mode_${mode.name.lowercase()}"),
                             shape = RoundedCornerShape(50),
-                            color =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.Transparent
-                                },
+                            color = if (isSelected) colors.primary else Color.Transparent,
                         ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     text = mode.label,
                                     fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color =
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
