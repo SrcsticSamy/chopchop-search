@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.SignalRed
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -96,8 +96,8 @@ internal fun LogEntryRow(
                                 )
                             LogLevel.ERROR ->
                                 Triple(
-                                    NothingRed.copy(alpha = 0.15f),
-                                    NothingRed,
+                                    SignalRed.copy(alpha = 0.15f),
+                                    SignalRed,
                                     "ERR",
                                 )
                         }

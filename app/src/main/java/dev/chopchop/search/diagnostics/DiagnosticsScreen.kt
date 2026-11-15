@@ -51,9 +51,8 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
-import dev.chopchop.search.theme.NothingRed
-import dev.chopchop.search.theme.StatusAttention
-import dev.chopchop.search.theme.StatusHealthy
+import dev.chopchop.search.theme.DiagnosticsHealthy
+import dev.chopchop.search.theme.SignalRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -212,7 +211,7 @@ private fun DiagnosticsHeader(
                     Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (isServiceRunning) StatusHealthy else StatusAttention),
+                        .background(if (isServiceRunning) DiagnosticsHealthy else SignalRed),
             )
             Text(
                 text = "SYSTEM DIAGNOSTICS",
@@ -255,7 +254,7 @@ private fun DiagnosticsHeader(
             Surface(
                 onClick = onShareLog,
                 shape = RoundedCornerShape(50),
-                color = NothingRed,
+                color = SignalRed,
             ) {
                 Text(
                     text = "Share",

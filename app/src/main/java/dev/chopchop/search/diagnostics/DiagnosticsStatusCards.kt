@@ -34,9 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.StatusAttention
-import dev.chopchop.search.theme.StatusHealthy
-import dev.chopchop.search.theme.StatusWarning
+import dev.chopchop.search.theme.DiagnosticsHealthy
+import dev.chopchop.search.theme.SignalRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -120,7 +119,7 @@ internal fun ServiceStatusCard(
 
     StatusCard(tag = "service_status_card", title = "SERVICE", modifier = modifier) {
         StatusBadgeRow(
-            dotColor = if (isServiceRunning) StatusHealthy else StatusAttention,
+            dotColor = if (isServiceRunning) DiagnosticsHealthy else SignalRed,
             label = if (isServiceRunning) "Active" else "Stopped",
         )
         CardMetaText("Uptime: ${formatUptime(uptimeMillis)}")
@@ -137,7 +136,7 @@ internal fun SensorStatusCard(
 ) {
     StatusCard(tag = "sensor_status_card", title = "SENSORS", modifier = modifier) {
         StatusBadgeRow(
-            dotColor = if (isSensorListening) StatusHealthy else MaterialTheme.colorScheme.outline,
+            dotColor = if (isSensorListening) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
             label = if (isSensorListening) "Listening" else "Idle",
         )
         CardMetaText("Accel: ${if (hasAccelerometer) "OK" else "N/A"}")
@@ -190,28 +189,28 @@ internal fun PermissionsCard(
             label = "Overlay",
             statusText = if (canDrawOverlays) "Granted" else "Missing",
             isGranted = canDrawOverlays,
-            statusColor = if (canDrawOverlays) StatusHealthy else StatusAttention,
+            statusColor = if (canDrawOverlays) DiagnosticsHealthy else SignalRed,
             onFix = onFixOverlayPermission,
         )
         PermissionStatusRow(
             label = "Battery",
             statusText = if (isBatteryOptimizedBypassed) "Unrestricted" else "Restricted",
             isGranted = isBatteryOptimizedBypassed,
-            statusColor = if (isBatteryOptimizedBypassed) StatusHealthy else StatusWarning,
+            statusColor = if (isBatteryOptimizedBypassed) DiagnosticsHealthy else MaterialTheme.colorScheme.onSurfaceVariant,
             onFix = onFixBatteryExemption,
         )
         PermissionStatusRow(
             label = "Notifications",
             statusText = if (hasNotificationPermission) "Granted" else "Missing",
             isGranted = hasNotificationPermission,
-            statusColor = if (hasNotificationPermission) StatusHealthy else StatusWarning,
+            statusColor = if (hasNotificationPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.onSurfaceVariant,
             onFix = onFixNotificationPermission,
         )
         PermissionStatusRow(
             label = "Usage Access",
             statusText = if (hasUsageAccessPermission) "Granted" else "Missing",
             isGranted = hasUsageAccessPermission,
-            statusColor = if (hasUsageAccessPermission) StatusHealthy else StatusWarning,
+            statusColor = if (hasUsageAccessPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.onSurfaceVariant,
             onFix = onFixUsageAccessPermission,
         )
     }
@@ -256,7 +255,7 @@ private fun PermissionStatusRow(
             OutlinedButton(
                 onClick = onFix,
                 shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.6f)),
+                border = BorderStroke(1.dp, SignalRed.copy(alpha = 0.6f)),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
             ) {
@@ -268,7 +267,7 @@ private fun PermissionStatusRow(
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                         ),
-                    color = statusColor,
+                    color = SignalRed,
                 )
             }
         }

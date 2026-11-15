@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chopchop.search.theme.NothingRed
+import dev.chopchop.search.theme.SignalRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -63,7 +63,7 @@ internal fun TestBackgroundLaunchCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (countdownSeconds > 0) {
-                    Surface(shape = RoundedCornerShape(50), color = NothingRed.copy(alpha = 0.15f)) {
+                    Surface(shape = RoundedCornerShape(50), color = SignalRed.copy(alpha = 0.15f)) {
                         Text(
                             text = "${countdownSeconds}s",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -71,7 +71,7 @@ internal fun TestBackgroundLaunchCard(
                                 MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
-                                    color = NothingRed,
+                                    color = SignalRed,
                                 ),
                         )
                     }
@@ -100,9 +100,9 @@ internal fun TestBackgroundLaunchCard(
                 shape = RoundedCornerShape(50),
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = NothingRed,
+                        containerColor = SignalRed,
                         contentColor = Color.White,
-                        disabledContainerColor = NothingRed.copy(alpha = 0.5f),
+                        disabledContainerColor = SignalRed.copy(alpha = 0.5f),
                         disabledContentColor = Color.White.copy(alpha = 0.8f),
                     ),
             ) {
