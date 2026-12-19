@@ -2313,4 +2313,158 @@ class OverlayViewModelTest {
             val finalZeroState = viewModel.uiState.value
             assertTrue(finalZeroState.zeroStateApps.any { it.label == "Chrome" })
         }
+
+    @Test
+    fun loadMoreFiles_queryChangedMidSearch_cancelsInFlightSearchAndAllowsNewSearchWithoutLockup() =
+        runTest(testDispatcher) {
+            val firstGate = CompletableDeferred<List<FileItem>>()
+            val secondGate = CompletableDeferred<List<FileItem>>()
+            val requestedQueries = mutableListOf<String>()
+
+            val slowCatalog =
+                object : SearchCatalog by searchCatalog {
+                    override suspend fun searchMoreFiles(
+                        query: String,
+                        maxResults: Int,
+                    ): List<FileItem> {
+                        requestedQueries.add(query)
+                        return if (requestedQueries.size == 1) firstGate.await() else secondGate.await()
+                    }
+                }
+
+            val testVm =
+                OverlayViewModel(
+                    searchCatalog = slowCatalog,
+                    settingsRepository = settingsRepository,
+                    searchDispatcher = testDispatcher,
+                )
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                testVm.uiState.collect()
+            }
+            advanceUntilIdle()
+
+            testVm.onAction(OverlayAction.QueryChanged("Resume"))
+            advanceUntilIdle()
+
+            testVm.onAction(OverlayAction.LoadMoreFiles)
+            runCurrent()
+            assertTrue(testVm.uiState.value.isSearchingMoreFiles)
+            assertEquals(listOf("Resume"), requestedQueries)
+
+            // Change query mid-search -> cancels first search and resets isSearchingMoreFiles immediately
+            testVm.onAction(OverlayAction.QueryChanged("Report"))
+            advanceUntilIdle()
+            assertFalse(testVm.uiState.value.isSearchingMoreFiles)
+            assertFalse(testVm.uiState.value.hasSearchedMoreFiles)
+
+            // Trigger LoadMoreFiles on the new query -> must NOT be locked out
+            testVm.onAction(OverlayAction.LoadMoreFiles)
+            runCurrent()
+            assertTrue(testVm.uiState.value.isSearchingMoreFiles)
+            assertEquals(listOf("Resume", "Report"), requestedQueries)
+
+            val deepReport =
+                FileItem(
+                    id = 55L,
+                    displayName = "DeepReport.docx",
+                    path = "/sdcard/Archive/DeepReport.docx",
+                    mimeType = "application/msword",
+                    sizeBytes = 200L,
+                    parentDirectory = "Archive",
+                    fileType = FileType.DOCUMENT,
+                )
+            secondGate.complete(listOf(deepReport))
+            advanceUntilIdle()
+
+            val settled = testVm.uiState.value
+            assertFalse(settled.isSearchingMoreFiles)
+            assertTrue(settled.hasSearchedMoreFiles)
+            assertEquals(1, settled.deepFileMatchCount)
+            assertTrue(settled.fileResults.any { it.displayName == "DeepReport.docx" })
+        }
+
+    @Test
+    fun clickActions_whenCatalogLaunchFails_doNotDismissOrRecordUsage() =
+        runTest(testDispatcher) {
+            val failingCatalog =
+                object : SearchCatalog by searchCatalog {
+                    override fun launchApp(app: AppItem): Boolean = false
+
+                    override fun launchSetting(setting: SettingItem): Boolean = false
+
+                    override fun dialContact(contact: ContactItem): Boolean = false
+
+                    override fun messageContact(contact: ContactItem): Boolean = false
+
+                    override fun openFile(file: FileItem): Boolean = false
+                }
+            var localDismissCount = 0
+            val testVm =
+                OverlayViewModel(
+                    searchCatalog = failingCatalog,
+                    settingsRepository = settingsRepository,
+                    searchDispatcher = testDispatcher,
+                )
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                testVm.dismissEvent.collect { localDismissCount++ }
+            }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                testVm.uiState.collect()
+            }
+            advanceUntilIdle()
+
+            testVm.onAction(OverlayAction.AppClicked(sampleApps.first()))
+            testVm.onAction(OverlayAction.ContactDialClicked(sampleContacts.first()))
+            testVm.onAction(OverlayAction.ContactMessageClicked(sampleContacts.first()))
+            testVm.onAction(OverlayAction.FileClicked(sampleFiles.first()))
+            testVm.onAction(OverlayAction.SettingClicked(sampleSettings.first()))
+            advanceUntilIdle()
+
+            assertEquals(0, localDismissCount)
+            assertTrue(settingsRepository.appUsage.first().isEmpty())
+            assertTrue(settingsRepository.contactUsage.first().isEmpty())
+            assertTrue(settingsRepository.settingUsage.first().isEmpty())
+        }
+
+    @Test
+    fun autoJump_withZeroDelay_jumpsImmediatelyWithoutWaiting() =
+        runTest(testDispatcher) {
+            searchCatalog.setSettings(
+                listOf(
+                    SettingItem(
+                        id = "settings.intermediate",
+                        title = "Intermediate",
+                        intentAction = "android.settings.INTERMEDIATE",
+                    ),
+                ),
+            )
+            searchCatalog.setContacts(
+                listOf(
+                    ContactItem(
+                        id = 20L,
+                        displayName = "Media Player",
+                        phoneNumber = "+15550003",
+                    ),
+                ),
+            )
+            val immediateVm =
+                OverlayViewModel(
+                    searchCatalog = searchCatalog,
+                    settingsRepository = settingsRepository,
+                    searchDispatcher = testDispatcher,
+                    autoJumpDelayMs = 0L,
+                )
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                immediateVm.uiState.collect()
+            }
+            advanceUntilIdle()
+
+            immediateVm.onAction(OverlayAction.QueryChanged("inter"))
+            runCurrent()
+            assertEquals(SearchCategory.SETTINGS, immediateVm.uiState.value.selectedCategory)
+
+            immediateVm.onAction(OverlayAction.QueryChanged("media"))
+            runCurrent()
+            assertEquals(SearchCategory.CONTACTS, immediateVm.uiState.value.selectedCategory)
+        }
 }
