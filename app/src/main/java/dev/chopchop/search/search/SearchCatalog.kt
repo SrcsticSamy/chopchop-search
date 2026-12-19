@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -243,15 +244,21 @@ class AndroidSearchCatalog private constructor(
                 }
             }
 
+        internal fun createOwnedChildScope(parentScope: CoroutineScope): CoroutineScope =
+            CoroutineScope(
+                parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]),
+            )
+
         private fun create(
             appContext: Context,
             catalogScope: CoroutineScope,
             ioScope: CoroutineScope,
         ): AndroidSearchCatalog {
-            val appsRepo = LauncherAppsRepository(appContext, ioScope)
-            val settingsRepo = DeviceSystemSettingsRepository(appContext, ioScope)
-            val contactsRepo = DeviceContactsRepository(appContext, ioScope)
-            val filesRepo = DeviceFileRepository(appContext, ioScope)
+            val catalogIoScope = createOwnedChildScope(ioScope)
+            val appsRepo = LauncherAppsRepository(appContext, catalogIoScope)
+            val settingsRepo = DeviceSystemSettingsRepository(appContext, catalogIoScope)
+            val contactsRepo = DeviceContactsRepository(appContext, catalogIoScope)
+            val filesRepo = DeviceFileRepository(appContext, catalogIoScope)
             val backend =
                 object : SearchCatalogBackend {
                     override val apps: StateFlow<List<AppItem>> = appsRepo.installedApps
@@ -293,7 +300,7 @@ class AndroidSearchCatalog private constructor(
                         appsRepo.close()
                         contactsRepo.close()
                         filesRepo.close()
-                        ioScope.cancel()
+                        catalogIoScope.cancel()
                     }
                 }
             return AndroidSearchCatalog(

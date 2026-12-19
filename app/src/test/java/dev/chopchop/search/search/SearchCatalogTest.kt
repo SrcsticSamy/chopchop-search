@@ -1,11 +1,16 @@
 package dev.chopchop.search.search
 
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import dev.chopchop.search.data.DataStoreSettingsRepository
+import dev.chopchop.search.data.GestureType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -14,7 +19,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 private class FakeCatalogBackend(
     initialApps: List<AppItem> = emptyList(),
@@ -108,6 +116,8 @@ private class FakeCatalogBackend(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchCatalogTest {
+    @get:Rule
+    val tempFolder: TemporaryFolder = TemporaryFolder()
     @Test
     fun warmUp_refreshesAllFourSourcesOnce_andSubsequentWarmUpCallsAreIdempotent() =
         runTest {
@@ -340,5 +350,39 @@ class SearchCatalogTest {
 
             assertEquals(1, backend.closedCount)
             assertFalse(scope.isActive)
+        }
+
+    @Test
+    fun close_ownedChildIoScope_doesNotCancelSharedParentIoScopeUsedBySettingsRepository() =
+        runTest {
+            val sharedIoScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+            val catalogIoScope = AndroidSearchCatalog.createOwnedChildScope(sharedIoScope)
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = sharedIoScope,
+                    produceFile = { File(tempFolder.root, "settings.preferences_pb") },
+                )
+            val settingsRepository = DataStoreSettingsRepository(dataStore)
+            val backend =
+                object : SearchCatalogBackend by FakeCatalogBackend() {
+                    override fun close() {
+                        catalogIoScope.cancel()
+                    }
+                }
+            val catalog =
+                DefaultSearchCatalog(
+                    backend = backend,
+                    clockMs = { 1_000L },
+                    coroutineScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)),
+                )
+
+            catalog.close()
+
+            assertFalse(catalogIoScope.isActive)
+            assertTrue(sharedIoScope.isActive)
+
+            settingsRepository.updateGesture(GestureType.DOUBLE_WRIST_TWIST)
+            assertEquals(GestureType.DOUBLE_WRIST_TWIST, settingsRepository.userSettings.first().selectedGesture)
+            sharedIoScope.cancel()
         }
 }
