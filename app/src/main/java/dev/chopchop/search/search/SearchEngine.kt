@@ -4,6 +4,8 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.UsageStats
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.math.log2
 
 data class SearchQueryRequest(
@@ -18,6 +20,7 @@ data class SearchQueryRequest(
     val settingUsage: Map<String, UsageStats> = emptyMap(),
     val contactUsage: Map<Long, UsageStats> = emptyMap(),
     val recentPackages: List<String> = emptyList(),
+    val hiddenApps: Set<String> = emptySet(),
 )
 
 data class SearchSnapshot(
@@ -75,11 +78,14 @@ data class SearchSnapshot(
         }
 }
 
-class SearchEngine {
+class SearchEngine(
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     @Volatile
     private var lastCached: CachedRankedSnapshot? = null
 
     suspend fun search(request: SearchQueryRequest): SearchSnapshot {
+        val nowMillis = clock()
         val isAppsEnabled = request.enabledCategories.contains(SearchCategory.APPS)
         val isSettingsEnabled = request.enabledCategories.contains(SearchCategory.SETTINGS)
         val isContactsEnabled = request.enabledCategories.contains(SearchCategory.CONTACTS)
@@ -91,10 +97,17 @@ class SearchEngine {
 
         if (trimmed.isEmpty()) {
             lastCached = null
+            val visibleApps =
+                if (request.hiddenApps.isEmpty()) {
+                    request.apps
+                } else {
+                    request.apps.filterNot { it.packageName in request.hiddenApps }
+                }
             val zeroStateApps =
                 if (isAppsEnabled) {
-                    val keys = ArrayList<AppSortKey>(request.apps.size)
-                    for (app in request.apps) {
+                    val keys = ArrayList<AppSortKey>(visibleApps.size)
+                    for (app in visibleApps) {
+                        currentCoroutineContext().ensureActive()
                         val usage = request.appUsage[app.packageName]
                         keys.add(
                             AppSortKey(
@@ -181,8 +194,8 @@ class SearchEngine {
                 } else {
                     val frequentPackages = zeroStateApps.map { it.packageName }.toSet()
                     if (request.recentPackages.isNotEmpty()) {
-                        val appByPackage = HashMap<String, AppItem>(request.apps.size)
-                        for (app in request.apps) {
+                        val appByPackage = HashMap<String, AppItem>(visibleApps.size)
+                        for (app in visibleApps) {
                             appByPackage.putIfAbsent(app.packageName, app)
                         }
                         request.recentPackages
@@ -193,7 +206,8 @@ class SearchEngine {
                     } else {
                         val usedApps = ArrayList<AppRecentSortKey>()
                         val seenPackages = HashSet<String>()
-                        for (app in request.apps) {
+                        for (app in visibleApps) {
+                            currentCoroutineContext().ensureActive()
                             if (!seenPackages.add(app.packageName)) continue
                             if (frequentPackages.contains(app.packageName)) continue
                             val usage = request.appUsage[app.packageName]
@@ -238,6 +252,7 @@ class SearchEngine {
             cached != null &&
             cached.trimmedQuery == trimmed &&
             cached.apps === request.apps &&
+            cached.hiddenApps == request.hiddenApps &&
             cached.contacts === request.contacts &&
             cached.files === request.files &&
             cached.settings === request.settings &&
@@ -254,13 +269,19 @@ class SearchEngine {
             }
         }
 
+        val visibleApps =
+            if (!isAppsEnabled || request.hiddenApps.isEmpty()) {
+                request.apps
+            } else {
+                request.apps.filterNot { it.packageName in request.hiddenApps }
+            }
         val pq = FuzzyMatcher.PreparedQuery(trimmed)
         val (rankedApps, rankedContacts, rankedFiles, rankedSettings) =
             coroutineScope {
                 val appsDeferred =
                     async {
                         if (isAppsEnabled) {
-                            rankApps(request.apps, pq, request.appUsage)
+                            rankApps(visibleApps, pq, request.appUsage, nowMillis)
                         } else {
                             emptyList()
                         }
@@ -268,7 +289,7 @@ class SearchEngine {
                 val contactsDeferred =
                     async {
                         if (isContactsEnabled) {
-                            rankContacts(request.contacts, pq, request.contactUsage)
+                            rankContacts(request.contacts, pq, request.contactUsage, nowMillis)
                         } else {
                             emptyList()
                         }
@@ -276,6 +297,7 @@ class SearchEngine {
                 val filesDeferred =
                     async {
                         if (isFilesEnabled) {
+                            currentCoroutineContext().ensureActive()
                             val combinedFiles =
                                 if (effectiveDeepFiles != null) {
                                     (request.files + effectiveDeepFiles).distinctBy { it.path }
@@ -290,7 +312,7 @@ class SearchEngine {
                 val settingsDeferred =
                     async {
                         if (isSettingsEnabled) {
-                            rankSettings(request.settings, pq, request.settingUsage)
+                            rankSettings(request.settings, pq, request.settingUsage, nowMillis)
                         } else {
                             emptyList()
                         }
@@ -364,6 +386,7 @@ class SearchEngine {
             CachedRankedSnapshot(
                 trimmedQuery = trimmed,
                 apps = request.apps,
+                hiddenApps = request.hiddenApps,
                 contacts = request.contacts,
                 files = request.files,
                 settings = request.settings,
@@ -378,17 +401,20 @@ class SearchEngine {
         return snapshot
     }
 
-    private fun rankApps(
+    private suspend fun rankApps(
         apps: List<AppItem>,
         pq: FuzzyMatcher.PreparedQuery,
         appUsage: Map<String, UsageStats>,
+        nowMillis: Long,
     ): List<FuzzyMatchResult<AppItem>> {
         if (pq.trimmed.isEmpty()) return emptyList()
+        currentCoroutineContext().ensureActive()
         return FuzzyMatcher.rankPrepared(
             items = apps,
             pq = pq,
             labelSelector = { it.label },
             usageSelector = { appUsage[it.packageName] ?: UsageStats() },
+            nowMillis = nowMillis,
         )
     }
 
@@ -405,10 +431,11 @@ class SearchEngine {
         return null
     }
 
-    private fun rankContacts(
+    private suspend fun rankContacts(
         contacts: List<ContactItem>,
         pq: FuzzyMatcher.PreparedQuery,
         contactUsage: Map<Long, UsageStats>,
+        nowMillis: Long,
     ): List<FuzzyMatchResult<ContactItem>> {
         val q = pq.trimmed
         if (q.isEmpty()) return emptyList()
@@ -420,11 +447,23 @@ class SearchEngine {
                 (queryDigits.length >= 3 && queryDigits.length.toFloat() / q.length >= 0.5f)
 
         for (contact in contacts) {
+            currentCoroutineContext().ensureActive()
             val usage = contactUsage[contact.id] ?: UsageStats()
-            val nameResult = FuzzyMatcher.matchPrepared(contact.displayName, pq, usage = usage)
+            val nameResult =
+                FuzzyMatcher.matchPrepared(
+                    candidate = contact.displayName,
+                    pq = pq,
+                    usage = usage,
+                    nowMillis = nowMillis,
+                )
             val nickResult =
                 if (!contact.nickname.isNullOrBlank()) {
-                    FuzzyMatcher.matchPrepared(contact.nickname, pq, usage = usage)
+                    FuzzyMatcher.matchPrepared(
+                        candidate = contact.nickname,
+                        pq = pq,
+                        usage = usage,
+                        nowMillis = nowMillis,
+                    )
                 } else {
                     null
                 }
@@ -448,7 +487,7 @@ class SearchEngine {
                     )
                 } else if (isPhoneNumberQuery) {
                     val phoneDigits = contact.digitsOnlyPhone
-                    val usageBoost = computeUsageBoost(usage)
+                    val usageBoost = computeUsageBoost(usage, nowMillis)
                     when {
                         phoneDigits.startsWith(queryDigits) ->
                             FuzzyMatchResult(
@@ -480,18 +519,26 @@ class SearchEngine {
             )
     }
 
-    private fun rankSettings(
+    private suspend fun rankSettings(
         settings: List<SettingItem>,
         pq: FuzzyMatcher.PreparedQuery,
         settingUsage: Map<String, UsageStats>,
+        nowMillis: Long,
     ): List<FuzzyMatchResult<SettingItem>> {
         if (pq.trimmed.isEmpty() || settings.isEmpty()) return emptyList()
 
         val results = mutableListOf<FuzzyMatchResult<SettingItem>>()
 
         for (setting in settings) {
+            currentCoroutineContext().ensureActive()
             val usage = settingUsage[setting.id] ?: UsageStats()
-            val titleMatch = FuzzyMatcher.matchPrepared(setting.title, pq, usage = usage)
+            val titleMatch =
+                FuzzyMatcher.matchPrepared(
+                    candidate = setting.title,
+                    pq = pq,
+                    usage = usage,
+                    nowMillis = nowMillis,
+                )
             var bestScore = -1
             var bestTier: MatchTier? = null
 
@@ -504,7 +551,14 @@ class SearchEngine {
                 var bestKeywordScore = -1
                 var bestKeywordTier: MatchTier? = null
                 for (keyword in setting.keywords) {
-                    val km = FuzzyMatcher.matchPrepared(keyword, pq, usage = usage, fastPassOnly = true)
+                    val km =
+                        FuzzyMatcher.matchPrepared(
+                            candidate = keyword,
+                            pq = pq,
+                            usage = usage,
+                            nowMillis = nowMillis,
+                            fastPassOnly = true,
+                        )
                     if (km != null && km.score > bestKeywordScore) {
                         bestKeywordScore = km.score
                         bestKeywordTier = km.tier
@@ -517,7 +571,14 @@ class SearchEngine {
                 }
 
                 if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE && setting.summary != null) {
-                    val summaryMatch = FuzzyMatcher.matchPrepared(setting.summary, pq, usage = usage, fastPassOnly = true)
+                    val summaryMatch =
+                        FuzzyMatcher.matchPrepared(
+                            candidate = setting.summary,
+                            pq = pq,
+                            usage = usage,
+                            nowMillis = nowMillis,
+                            fastPassOnly = true,
+                        )
                     if (summaryMatch != null && summaryMatch.score > bestScore) {
                         bestScore = summaryMatch.score
                         bestTier = summaryMatch.tier
@@ -594,7 +655,7 @@ class SearchEngine {
 
 private fun computeUsageBoost(
     usage: UsageStats,
-    nowMillis: Long = System.currentTimeMillis(),
+    nowMillis: Long,
 ): Int {
     val frequencyBoost =
         minOf(
@@ -686,6 +747,7 @@ private class ContactSortKey(
 private data class CachedRankedSnapshot(
     val trimmedQuery: String,
     val apps: List<AppItem>,
+    val hiddenApps: Set<String>,
     val contacts: List<ContactItem>,
     val files: List<FileItem>,
     val settings: List<SettingItem>,

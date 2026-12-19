@@ -1227,4 +1227,144 @@ class SearchEngineTest {
             val snapshot2 = engine.search(requestWithFallback)
             assertTrue(snapshot2.recentSwitcherApps.isEmpty())
         }
+
+    @Test
+    fun hiddenApps_excludedFromZeroStateAppsRecentSwitcherAppsAndAppResults() =
+        runTest {
+            val engine = SearchEngine()
+            val apps =
+                listOf(
+                    AppItem(label = "Camera", packageName = "pkg.camera", className = "CameraActivity"),
+                    AppItem(label = "Calendar", packageName = "pkg.calendar", className = "CalendarActivity"),
+                    AppItem(label = "Calculator", packageName = "pkg.calc", className = "CalcActivity"),
+                    AppItem(label = "Clock", packageName = "pkg.clock", className = "ClockActivity"),
+                    AppItem(label = "Contacts", packageName = "pkg.contacts", className = "ContactsActivity"),
+                    AppItem(label = "Dialer", packageName = "pkg.dialer", className = "DialerActivity"),
+                    AppItem(label = "Chrome", packageName = "pkg.chrome", className = "ChromeActivity"),
+                )
+            val appUsage =
+                mapOf(
+                    "pkg.camera" to UsageStats(launchCount = 50, lastLaunchedAtMillis = 5_000L),
+                    "pkg.calendar" to UsageStats(launchCount = 40, lastLaunchedAtMillis = 4_000L),
+                    "pkg.calc" to UsageStats(launchCount = 30, lastLaunchedAtMillis = 3_000L),
+                    "pkg.clock" to UsageStats(launchCount = 20, lastLaunchedAtMillis = 2_000L),
+                    "pkg.contacts" to UsageStats(launchCount = 10, lastLaunchedAtMillis = 1_000L),
+                    "pkg.chrome" to UsageStats(launchCount = 15, lastLaunchedAtMillis = 6_000L),
+                )
+            val hidden = setOf("pkg.camera", "pkg.chrome")
+
+            val zeroSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "",
+                        apps = apps,
+                        appUsage = appUsage,
+                        recentPackages = listOf("pkg.chrome", "pkg.dialer", "pkg.camera"),
+                        hiddenApps = hidden,
+                    ),
+                )
+            assertEquals(
+                listOf("pkg.calendar", "pkg.calc", "pkg.clock", "pkg.contacts"),
+                zeroSnapshot.zeroStateApps.map { it.packageName },
+            )
+            assertEquals(listOf("pkg.dialer"), zeroSnapshot.recentSwitcherApps.map { it.packageName })
+
+            // Also verify recentSwitcherApps fallback path excludes hiddenApps
+            val fallbackZeroSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "",
+                        apps = apps + AppItem(label = "Compass", packageName = "pkg.compass", className = "CompassActivity"),
+                        appUsage = appUsage + ("pkg.compass" to UsageStats(launchCount = 1, lastLaunchedAtMillis = 9_000L)),
+                        recentPackages = emptyList(),
+                        hiddenApps = hidden,
+                    ),
+                )
+            assertTrue(fallbackZeroSnapshot.zeroStateApps.none { it.packageName in hidden })
+            assertEquals(listOf("pkg.compass"), fallbackZeroSnapshot.recentSwitcherApps.map { it.packageName })
+
+            val activeSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "c",
+                        apps = apps,
+                        appUsage = appUsage,
+                        hiddenApps = hidden,
+                    ),
+                )
+            assertTrue(activeSnapshot.appResults.none { it.packageName in hidden })
+            assertTrue(activeSnapshot.appResults.any { it.packageName == "pkg.calendar" })
+        }
+
+    @Test
+    fun search_preservesCacheWhenAppsReferenceAndHiddenAppsUnchanged_andInvalidatesOnHiddenAppsChange() =
+        runTest {
+            val engine = SearchEngine()
+            val initialRequest =
+                SearchQueryRequest(
+                    query = "chrom",
+                    apps = sampleApps,
+                    contacts = sampleContacts,
+                    files = sampleFiles,
+                    settings = sampleSettings,
+                    hiddenApps = setOf("com.google.chrome"),
+                )
+
+            val s1 = engine.search(initialRequest)
+            assertEquals(listOf("Chrome", "Chromium"), s1.appResults.map { it.label })
+
+            val s2 = engine.search(initialRequest.copy(query = "  chrom  ", hiddenApps = setOf("com.google.chrome")))
+            assertSame(s1.appResults, s2.appResults)
+            assertSame(s1.contactResults, s2.contactResults)
+            assertSame(s1.fileResults, s2.fileResults)
+            assertSame(s1.settingResults, s2.settingResults)
+
+            val s3 = engine.search(initialRequest.copy(hiddenApps = emptySet()))
+            assertNotSame(s1.appResults, s3.appResults)
+            assertEquals(listOf("Chrome", "Chromium", "Google Chrome"), s3.appResults.map { it.label })
+        }
+
+    @Test
+    fun search_injectedClockDetermines48HourRecencyBoostBoundary() =
+        runTest {
+            val baseLaunchMillis = 1_000_000_000L
+            val fortyEightHoursMs = 48L * 3600_000L
+            var nowMillis = baseLaunchMillis + fortyEightHoursMs
+            val engine = SearchEngine(clock = { nowMillis })
+
+            val apps =
+                listOf(
+                    AppItem(label = "Alpha A", packageName = "pkg.a", className = "A"),
+                    AppItem(label = "Alpha B", packageName = "pkg.b", className = "B"),
+                )
+            val appUsage =
+                mapOf(
+                    // Alpha A launched 1ms earlier -> at now = base + 48h, age is 48h + 1ms (expired)
+                    "pkg.a" to UsageStats(launchCount = 1, lastLaunchedAtMillis = baseLaunchMillis - 1L),
+                    // Alpha B launched at base -> at now = base + 48h, age is exactly 48h (eligible for +400)
+                    "pkg.b" to UsageStats(launchCount = 1, lastLaunchedAtMillis = baseLaunchMillis),
+                )
+
+            val withinWindowSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "Alpha",
+                        apps = apps,
+                        appUsage = appUsage,
+                    ),
+                )
+            assertEquals(listOf("Alpha B", "Alpha A"), withinWindowSnapshot.appResults.map { it.label })
+
+            // Advance clock by 1ms so Alpha B crosses past 48h; clear cache via query change or usage change
+            nowMillis += 1L
+            val expiredWindowSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "alpha",
+                        apps = apps,
+                        appUsage = appUsage.toMap(),
+                    ),
+                )
+            assertEquals(listOf("Alpha A", "Alpha B"), expiredWindowSnapshot.appResults.map { it.label })
+        }
 }
