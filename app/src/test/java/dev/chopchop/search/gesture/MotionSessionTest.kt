@@ -3,6 +3,7 @@ package dev.chopchop.search.gesture
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -107,32 +108,39 @@ class MotionSessionTest {
         assertTrue("Service should be running", session.state.value.isServiceRunning)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun sensorSubscriptions_wristTwistUnlocked_subscribesOnlyGyro_untilCsvRecordingStarts() {
-        val adapter = FakeMotionHardwareAdapter()
-        val session = MotionSession(hardware = adapter)
-        session.configure(gesture = GestureType.DOUBLE_WRIST_TWIST, sensitivity = GestureSensitivity.MEDIUM)
+    fun sensorSubscriptions_wristTwistUnlocked_subscribesOnlyGyro_untilCsvRecordingStarts() =
+        runTest {
+            val adapter = FakeMotionHardwareAdapter()
+            val session =
+                MotionSession(
+                    hardware = adapter,
+                    ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                )
+            session.configure(gesture = GestureType.DOUBLE_WRIST_TWIST, sensitivity = GestureSensitivity.MEDIUM)
 
-        assertFalse("Wrist twist only does not require accelerometer", adapter.lastRequestedAccel)
-        assertTrue("Wrist twist requires gyroscope", adapter.lastRequestedGyro)
-        assertTrue("Sensor listeners should be active", session.state.value.sensorListenersActive)
+            assertFalse("Wrist twist only does not require accelerometer", adapter.lastRequestedAccel)
+            assertTrue("Wrist twist requires gyroscope", adapter.lastRequestedGyro)
+            assertTrue("Sensor listeners should be active", session.state.value.sensorListenersActive)
 
-        session.startCsvRecording()
-        assertTrue("CSV recording captures full 6-axis trace, requiring accelerometer", adapter.lastRequestedAccel)
-        assertTrue("CSV recording requires gyroscope", adapter.lastRequestedGyro)
-        assertTrue("Session state must reflect recording", session.state.value.isRecordingCsv)
+            session.startCsvRecording()
+            assertTrue("CSV recording captures full 6-axis trace, requiring accelerometer", adapter.lastRequestedAccel)
+            assertTrue("CSV recording requires gyroscope", adapter.lastRequestedGyro)
+            assertTrue("Session state must reflect recording", session.state.value.isRecordingCsv)
 
-        val tempDir = Files.createTempDirectory("csv_stop_test").toFile()
-        try {
-            val exported = session.stopAndExportCsv(tempDir)
-            assertNotNull(exported)
-            assertFalse("Accelerometer should be unsubscribed after CSV stop for wrist twist", adapter.lastRequestedAccel)
-            assertTrue("Gyroscope must remain subscribed for wrist twist", adapter.lastRequestedGyro)
-            assertFalse("Recording state must be false", session.state.value.isRecordingCsv)
-        } finally {
-            tempDir.deleteRecursively()
+            val tempDir = Files.createTempDirectory("csv_stop_test").toFile()
+            try {
+                val exported = session.stopAndExportCsv(tempDir)
+                assertNotNull(exported)
+                assertEquals("exports", exported?.parentFile?.name)
+                assertFalse("Accelerometer should be unsubscribed after CSV stop for wrist twist", adapter.lastRequestedAccel)
+                assertTrue("Gyroscope must remain subscribed for wrist twist", adapter.lastRequestedGyro)
+                assertFalse("Recording state must be false", session.state.value.isRecordingCsv)
+            } finally {
+                tempDir.deleteRecursively()
+            }
         }
-    }
 
     @Test
     fun deviceLockedOrScreenOff_unsubscribesSensorsAndResetsInFlightStroke() {
@@ -396,60 +404,86 @@ class MotionSessionTest {
         assertEquals(2, trigger2?.triggerCount)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun csvRecording_capturesInterleavedSamples_exportsValidCsv_andReplaysThroughSession() {
-        val tempDir = Files.createTempDirectory("motion_csv_replay_test").toFile()
-        try {
-            val adapter1 = FakeMotionHardwareAdapter()
-            val session1 = MotionSession(hardware = adapter1)
+    fun csvRecording_capturesInterleavedSamples_exportsValidCsv_andReplaysThroughSession() =
+        runTest {
+            val tempDir = Files.createTempDirectory("motion_csv_replay_test").toFile()
+            try {
+                val adapter1 = FakeMotionHardwareAdapter()
+                val session1 =
+                    MotionSession(
+                        hardware = adapter1,
+                        ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                    )
 
-            session1.startCsvRecording()
-            assertTrue(session1.state.value.isRecordingCsv)
+                session1.startCsvRecording()
+                assertTrue(session1.state.value.isRecordingCsv)
 
-            // Feed 6 samples: gravity baseline, resting gyro, chop 1 peak/recoil, chop 2 peak/recoil
-            session1.onAccelerometerSample(0f, 9.81f, 0f, 1_000_000_000L)
-            session1.onGyroscopeSample(0f, 0f, 0f, 1_050_000_000L)
-            session1.onAccelerometerSample(0f, 24f, 0f, 1_100_000_000L)
-            session1.onAccelerometerSample(0f, 0f, 0f, 1_180_000_000L)
-            session1.onAccelerometerSample(0f, 24f, 0f, 1_360_000_000L)
-            session1.onAccelerometerSample(0f, 0f, 0f, 1_440_000_000L)
+                // Feed 6 samples: gravity baseline, resting gyro, chop 1 peak/recoil, chop 2 peak/recoil
+                session1.onAccelerometerSample(0f, 9.81f, 0f, 1_000_000_000L)
+                session1.onGyroscopeSample(0f, 0f, 0f, 1_050_000_000L)
+                session1.onAccelerometerSample(0f, 24f, 0f, 1_100_000_000L)
+                session1.onAccelerometerSample(0f, 0f, 0f, 1_180_000_000L)
+                session1.onAccelerometerSample(0f, 24f, 0f, 1_360_000_000L)
+                session1.onAccelerometerSample(0f, 0f, 0f, 1_440_000_000L)
 
-            assertEquals(6, session1.state.value.recordedSampleCount)
-            assertEquals(1, adapter1.overlayLaunchCount)
+                assertEquals(6, session1.state.value.recordedSampleCount)
+                assertEquals(1, adapter1.overlayLaunchCount)
 
-            val exportedFile = session1.stopAndExportCsv(tempDir)
-            assertNotNull(exportedFile)
-            assertTrue(exportedFile!!.exists())
-            assertFalse(session1.state.value.isRecordingCsv)
-            assertEquals(0, session1.state.value.recordedSampleCount)
+                val exportedFile = session1.stopAndExportCsv(tempDir)
+                assertNotNull(exportedFile)
+                assertEquals("exports", exportedFile?.parentFile?.name)
+                assertTrue(exportedFile!!.exists())
+                assertFalse(session1.state.value.isRecordingCsv)
+                assertEquals(0, session1.state.value.recordedSampleCount)
 
-            val parsedSamples = SensorTraceRecorder.parseCsv(exportedFile.readText())
-            assertEquals(6, parsedSamples.size)
+                val parsedSamples = SensorTraceRecorder.parseCsv(exportedFile.readText())
+                assertEquals(6, parsedSamples.size)
 
-            // Replay parsed trace through fresh session
-            val adapter2 = FakeMotionHardwareAdapter()
-            val session2 = MotionSession(hardware = adapter2)
+                // Replay parsed trace through fresh session
+                val adapter2 = FakeMotionHardwareAdapter()
+                val session2 = MotionSession(hardware = adapter2)
 
-            for (sample in parsedSamples) {
-                session2.onAccelerometerSample(
-                    sample.accelX,
-                    sample.accelY,
-                    sample.accelZ,
-                    sample.timestampNs,
-                )
-                session2.onGyroscopeSample(
-                    sample.gyroX,
-                    sample.gyroY,
-                    sample.gyroZ,
-                    sample.timestampNs,
-                )
+                for (sample in parsedSamples) {
+                    session2.onAccelerometerSample(
+                        sample.accelX,
+                        sample.accelY,
+                        sample.accelZ,
+                        sample.timestampNs,
+                    )
+                    session2.onGyroscopeSample(
+                        sample.gyroX,
+                        sample.gyroY,
+                        sample.gyroZ,
+                        sample.timestampNs,
+                    )
+                }
+
+                assertEquals("Replaying recorded CSV through session must trigger overlay", 1, adapter2.overlayLaunchCount)
+                assertEquals(1, adapter2.hapticCount)
+            } finally {
+                tempDir.deleteRecursively()
             }
-
-            assertEquals("Replaying recorded CSV through session must trigger overlay", 1, adapter2.overlayLaunchCount)
-            assertEquals(1, adapter2.hapticCount)
-        } finally {
-            tempDir.deleteRecursively()
         }
+
+    @Test
+    fun csvRecording_transitionsIsRecordingFalseWhenMaxSamplesReached() {
+        val adapter = FakeMotionHardwareAdapter()
+        val session = MotionSession(hardware = adapter)
+        session.configure(gesture = GestureType.DOUBLE_WRIST_TWIST, sensitivity = GestureSensitivity.MEDIUM)
+
+        session.startCsvRecording()
+        assertTrue(session.state.value.isRecordingCsv)
+        assertTrue(adapter.lastRequestedAccel)
+
+        for (i in 1..SensorTraceRecorder.MAX_SAMPLES) {
+            session.onAccelerometerSample(0f, 9.81f, 0f, i * 1_000_000L)
+        }
+
+        assertEquals(SensorTraceRecorder.MAX_SAMPLES, session.state.value.recordedSampleCount)
+        assertFalse(session.state.value.isRecordingCsv)
+        assertFalse("Accelerometer should unsubscribe when MAX_SAMPLES stops recording", adapter.lastRequestedAccel)
     }
 
     @Test

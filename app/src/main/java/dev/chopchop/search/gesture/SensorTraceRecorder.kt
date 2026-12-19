@@ -41,6 +41,11 @@ internal class SensorTraceRecorder {
     }
 
     @Synchronized
+    fun finishRecording() {
+        isRecording = false
+    }
+
+    @Synchronized
     fun stopRecording(): List<SensorTraceSample> {
         isRecording = false
         return samples.toList()
@@ -80,6 +85,11 @@ internal class SensorTraceRecorder {
                     gyroZ = lastGyroZ,
                 ),
             )
+            if (samples.size >= MAX_SAMPLES) {
+                isRecording = false
+            }
+        } else {
+            isRecording = false
         }
     }
 
@@ -106,6 +116,11 @@ internal class SensorTraceRecorder {
                     gyroZ = z,
                 ),
             )
+            if (samples.size >= MAX_SAMPLES) {
+                isRecording = false
+            }
+        } else {
+            isRecording = false
         }
     }
 

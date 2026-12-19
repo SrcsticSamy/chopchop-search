@@ -2,6 +2,7 @@ package dev.chopchop.search.diagnostics
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicLong
@@ -37,6 +39,7 @@ object DiagnosticsLogger {
     private const val MAX_DISK_LINES = 200
     private const val MAX_DISK_BYTES = 64 * 1024L
     private const val LOG_FILE_NAME = "diagnostics.log"
+    private const val EXPORTS_DIR_NAME = "exports"
 
     private val LOG_LINE_REGEX = Regex("""^(\d+)\s+\[(INFO|WARN|ERROR)\]\s+\[(.*?)\]\s*(.*)$""")
 
@@ -94,6 +97,11 @@ object DiagnosticsLogger {
                                     is DiskCommand.Write -> appendEntryToDisk(command.file, command.entry)
                                     is DiskCommand.Flush -> command.ack.complete(Unit)
                                 }
+                            } catch (e: CancellationException) {
+                                if (command is DiskCommand.Flush) {
+                                    command.ack.cancel(e)
+                                }
+                                throw e
                             } catch (ignored: Throwable) {
                                 if (command is DiskCommand.Flush) {
                                     command.ack.complete(Unit)
@@ -194,35 +202,44 @@ object DiagnosticsLogger {
         log(tag, formattedMessage, LogLevel.ERROR)
     }
 
-    fun clear(context: Context) = clear(context.cacheDir)
+    suspend fun clear(context: Context) = clear(context.cacheDir)
 
-    fun clear(cacheDir: File) {
+    suspend fun clear(cacheDir: File) {
         synchronized(this) {
             memoryBuffer.clear()
             _entries.value = emptyList()
             idCounter.set(0L)
             isInitialized = false
         }
-        val file = getLogFile(cacheDir)
-        flush()
-        synchronized(diskLock) {
-            if (file.exists()) {
-                file.delete()
+        flushPendingWrites()
+        withContext(ioDispatcher) {
+            val file = getLogFile(cacheDir)
+            synchronized(diskLock) {
+                if (file.exists()) {
+                    file.delete()
+                }
+                diskLineCount = 0
+                diskByteCount = 0L
             }
-            diskLineCount = 0
-            diskByteCount = 0L
         }
     }
 
-    fun exportToFile(cacheDir: File): File {
-        cacheDir.mkdirs()
-        val file = getLogFile(cacheDir)
-        val logText = exportLogText()
-        file.writeText(
-            if (logText.isNotBlank()) logText else "No diagnostics entries recorded.\n",
-        )
-        return file
-    }
+    suspend fun exportToFile(cacheDir: File): File? =
+        withContext(ioDispatcher) {
+            try {
+                val exportsDir = File(cacheDir, EXPORTS_DIR_NAME).apply { mkdirs() }
+                val file = File(exportsDir, LOG_FILE_NAME)
+                val logText = exportLogText()
+                file.writeText(
+                    if (logText.isNotBlank()) logText else "No diagnostics entries recorded.\n",
+                )
+                file
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+        }
 
     fun exportLogText(): String {
         val current = _entries.value
@@ -354,12 +371,16 @@ object DiagnosticsLogger {
         }
     }
 
-    @VisibleForTesting
-    internal fun flush() {
+    private suspend fun flushPendingWrites() {
         val ack = CompletableDeferred<Unit>()
         sendDiskCommand(DiskCommand.Flush(ack))
+        ack.await()
+    }
+
+    @VisibleForTesting
+    internal fun flush() {
         runBlocking {
-            ack.await()
+            flushPendingWrites()
         }
     }
 

@@ -4,6 +4,8 @@ import android.os.SystemClock
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
 
@@ -77,6 +80,7 @@ class MotionSession(
     private val currentTimeMillis: () -> Long = System::currentTimeMillis,
     private val nowEpochMsProvider: () -> Long = currentTimeMillis,
     private val coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _state = MutableStateFlow(MotionSessionState())
     val state: StateFlow<MotionSessionState> = _state.asStateFlow()
@@ -321,6 +325,7 @@ class MotionSession(
         z: Float,
         timestampNs: Long,
     ) {
+        var shouldSyncSubscriptions = false
         val triggeredGesture: GestureType? =
             synchronized(lock) {
                 if (isPaused()) {
@@ -330,9 +335,16 @@ class MotionSession(
                 if (currentState.isRecordingCsv) {
                     traceRecorder.onAccelSample(x, y, z, timestampNs)
                     val count = traceRecorder.sampleCount()
-                    if (currentState.recordedSampleCount != count) {
+                    val stillRecording = traceRecorder.isRecording
+                    if (!stillRecording) {
+                        shouldSyncSubscriptions = true
+                    }
+                    if (currentState.recordedSampleCount != count || currentState.isRecordingCsv != stillRecording) {
                         _state.update { current ->
-                            if (current.recordedSampleCount != count) current.copy(recordedSampleCount = count) else current
+                            current.copy(
+                                isRecordingCsv = stillRecording,
+                                recordedSampleCount = count,
+                            )
                         }
                     }
                 }
@@ -348,6 +360,9 @@ class MotionSession(
                 }
             }
 
+        if (shouldSyncSubscriptions) {
+            syncSensorSubscriptions()
+        }
         if (triggeredGesture != null) {
             handleDetectedGesture(triggeredGesture)
         }
@@ -359,6 +374,7 @@ class MotionSession(
         z: Float,
         timestampNs: Long,
     ) {
+        var shouldSyncSubscriptions = false
         val triggeredGesture: GestureType? =
             synchronized(lock) {
                 if (isPaused()) {
@@ -368,9 +384,16 @@ class MotionSession(
                 if (currentState.isRecordingCsv) {
                     traceRecorder.onGyroSample(x, y, z, timestampNs)
                     val count = traceRecorder.sampleCount()
-                    if (currentState.recordedSampleCount != count) {
+                    val stillRecording = traceRecorder.isRecording
+                    if (!stillRecording) {
+                        shouldSyncSubscriptions = true
+                    }
+                    if (currentState.recordedSampleCount != count || currentState.isRecordingCsv != stillRecording) {
                         _state.update { current ->
-                            if (current.recordedSampleCount != count) current.copy(recordedSampleCount = count) else current
+                            current.copy(
+                                isRecordingCsv = stillRecording,
+                                recordedSampleCount = count,
+                            )
                         }
                     }
                 }
@@ -389,6 +412,9 @@ class MotionSession(
                 }
             }
 
+        if (shouldSyncSubscriptions) {
+            syncSensorSubscriptions()
+        }
         if (triggeredGesture != null) {
             handleDetectedGesture(triggeredGesture)
         }
@@ -549,9 +575,9 @@ class MotionSession(
         syncSensorSubscriptions()
     }
 
-    fun stopAndExportCsv(outputDir: File): File? {
+    suspend fun stopAndExportCsv(cacheDir: File): File? {
         synchronized(lock) {
-            traceRecorder.stopRecording()
+            traceRecorder.finishRecording()
             _state.update { current ->
                 current.copy(
                     isRecordingCsv = false,
@@ -559,23 +585,31 @@ class MotionSession(
                 )
             }
         }
-        val targetFile = File(outputDir, "chopchop_sensor_trace_${currentTimeMillis()}.csv")
-        return try {
-            traceRecorder.writeToFile(targetFile)
-            targetFile
-        } catch (_: Exception) {
-            null
-        } finally {
-            synchronized(lock) {
-                traceRecorder.clear()
+        syncSensorSubscriptions()
+        return withContext(ioDispatcher) {
+            try {
+                val exportsDir = File(cacheDir, EXPORTS_DIR_NAME).apply { mkdirs() }
+                val targetFile = File(exportsDir, "chopchop_sensor_trace_${currentTimeMillis()}.csv")
+                traceRecorder.writeToFile(targetFile)
+                targetFile
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } finally {
+                synchronized(lock) {
+                    if (!traceRecorder.isRecording) {
+                        traceRecorder.clear()
+                    }
+                }
             }
-            syncSensorSubscriptions()
         }
     }
 
     companion object {
         const val TAG = "MotionSession"
         const val OVERLAY_LAUNCH_COOLDOWN_MS = 1000L
+        private const val EXPORTS_DIR_NAME = "exports"
 
         val default: MotionSession = MotionSession()
     }

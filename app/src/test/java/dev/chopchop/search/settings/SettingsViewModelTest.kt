@@ -26,7 +26,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -170,6 +172,7 @@ class SettingsViewModelTest {
             MotionSession(
                 elapsedRealtimeMs = { 1_000L },
                 currentTimeMillis = { 10_000L },
+                ioDispatcher = testDispatcher,
             )
         viewModel =
             SettingsViewModel(
@@ -177,7 +180,14 @@ class SettingsViewModelTest {
                 readinessReader = fakeReadiness,
                 motionSession = motionSession,
                 cacheDirProvider = { tempFolder.root },
+                ioDispatcher = testDispatcher,
             )
+    }
+
+    private fun TestScope.subscribeUiState(vm: SettingsViewModel = viewModel) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect()
+        }
     }
 
     @After
@@ -199,6 +209,7 @@ class SettingsViewModelTest {
                 readinessReader = fakeReadiness,
                 motionSession = motionSession,
                 cacheDirProvider = { tempFolder.root },
+                ioDispatcher = testDispatcher,
             )
         assertTrue(vm.uiState.value.isLoading)
     }
@@ -206,6 +217,7 @@ class SettingsViewModelTest {
     @Test
     fun initialState_emitsDefaultSettings() =
         runTest {
+            subscribeUiState()
             val state = viewModel.uiState.value
             assertEquals(UserSettings(), state.userSettings)
             assertFalse(state.isLoading)
@@ -214,6 +226,7 @@ class SettingsViewModelTest {
     @Test
     fun selectGesture_updatesSelectedGesture() =
         runTest {
+            subscribeUiState()
             viewModel.onAction(SettingsAction.SelectGesture(GestureType.DOUBLE_WRIST_TWIST))
             assertEquals(
                 GestureType.DOUBLE_WRIST_TWIST,
@@ -224,6 +237,7 @@ class SettingsViewModelTest {
     @Test
     fun changeSensitivity_updatesSensitivity() =
         runTest {
+            subscribeUiState()
             viewModel.onAction(SettingsAction.ChangeSensitivity(GestureSensitivity.HIGH))
             assertEquals(
                 GestureSensitivity.HIGH,
@@ -234,6 +248,7 @@ class SettingsViewModelTest {
     @Test
     fun toggleCategory_disablesAndEnablesCategory() =
         runTest {
+            subscribeUiState()
             viewModel.onAction(SettingsAction.ToggleCategory(SearchCategory.APPS, false))
             assertFalse(
                 viewModel.uiState.value.userSettings.enabledCategories
@@ -250,6 +265,7 @@ class SettingsViewModelTest {
     @Test
     fun selectThemeMode_updatesThemeMode() =
         runTest {
+            subscribeUiState()
             viewModel.onAction(SettingsAction.SelectThemeMode(ThemeMode.DARK))
             assertEquals(
                 ThemeMode.DARK,
@@ -260,6 +276,7 @@ class SettingsViewModelTest {
     @Test
     fun toggleDynamicColor_updatesDynamicColor() =
         runTest {
+            subscribeUiState()
             viewModel.onAction(SettingsAction.ToggleDynamicColor(false))
             assertFalse(viewModel.uiState.value.userSettings.dynamicColor)
 
@@ -270,6 +287,7 @@ class SettingsViewModelTest {
     @Test
     fun finishOnboarding_updatesFlagDisablesPracticeAndEmitsServiceEffect() =
         runTest {
+            subscribeUiState()
             val effects = mutableListOf<ControlCenterEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.effects.collect { effects.add(it) }
@@ -294,6 +312,7 @@ class SettingsViewModelTest {
     @Test
     fun readinessAndOemGuide_resolvesManufacturerAndUpdatesDegradationWarningsOnRefresh() =
         runTest {
+            subscribeUiState()
             assertEquals(OemBrand.NOTHING, viewModel.uiState.value.oemGuide.brand)
             assertEquals(4, viewModel.uiState.value.degradationWarnings.size)
 
@@ -315,6 +334,7 @@ class SettingsViewModelTest {
     @Test
     fun onboardingRouting_tracksFirstRunCompletionAndManualReopen() =
         runTest {
+            subscribeUiState()
             assertFalse(viewModel.uiState.value.userSettings.hasCompletedOnboarding)
             assertTrue(viewModel.uiState.value.shouldShowOnboarding)
             assertFalse(viewModel.uiState.value.isOnboardingManualOpen)
@@ -336,6 +356,7 @@ class SettingsViewModelTest {
     @Test
     fun practiceModeAndHostStop_coordinatesMotionSession() =
         runTest {
+            subscribeUiState()
             viewModel.onAction(SettingsAction.TogglePracticeMode(true))
             assertTrue(viewModel.uiState.value.isPracticeMode)
 
@@ -347,6 +368,7 @@ class SettingsViewModelTest {
     @Test
     fun csvRecordingAndDiagnosticsActions_exportFilesEmitEffectsAndClearLogs() =
         runTest {
+            subscribeUiState()
             val effects = mutableListOf<ControlCenterEffect>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 viewModel.effects.collect { effects.add(it) }
@@ -362,7 +384,8 @@ class SettingsViewModelTest {
             assertFalse(viewModel.uiState.value.isRecordingCsv)
             val csvEffect = effects.filterIsInstance<ControlCenterEffect.ShareCsvFile>().firstOrNull()
             assertNotNull(csvEffect)
-            assertTrue(csvEffect!!.file.exists())
+            assertEquals("exports", csvEffect!!.file.parentFile?.name)
+            assertTrue(csvEffect.file.exists())
             assertTrue(csvEffect.file.length() > 0)
 
             DiagnosticsLogger.info("Test", "Hello world")
@@ -370,7 +393,8 @@ class SettingsViewModelTest {
             val logEffect =
                 effects.filterIsInstance<ControlCenterEffect.ShareDiagnosticsLogFile>().firstOrNull()
             assertNotNull(logEffect)
-            assertTrue(logEffect!!.file.exists())
+            assertEquals("exports", logEffect!!.file.parentFile?.name)
+            assertTrue(logEffect.file.exists())
             assertTrue(logEffect.file.readText().contains("Hello world"))
 
             viewModel.onAction(SettingsAction.ClearDiagnosticsLog)
@@ -430,6 +454,7 @@ class SettingsViewModelTest {
     @Test
     fun deviceReadiness_transitionsAcrossPermissionServiceAndSensorStates() =
         runTest {
+            subscribeUiState()
             assertEquals(DeviceReadiness.NEEDS_PERMISSION, viewModel.uiState.value.readiness)
 
             fakeReadiness.status = PermissionStatus(hasOverlayPermission = true)
@@ -457,6 +482,7 @@ class SettingsViewModelTest {
     @Test
     fun clearUsageHistoryAndToggleAppHidden_updateRepositoryAndUiState() =
         runTest {
+            subscribeUiState()
             assertFalse(viewModel.uiState.value.usageHistoryCleared)
             viewModel.onAction(SettingsAction.ClearUsageHistory)
             assertEquals(1, fakeRepository.clearUsageHistoryCallCount)
@@ -498,7 +524,7 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun searchCatalog_warmsUpAndExposesSortedAvailableApps() =
+    fun searchCatalog_warmsUpAndExposesAvailableAppsFromSnapshot() =
         runTest {
             val zebra = AppItem(label = "Zebra", packageName = "com.example.zebra", className = "Main")
             val alpha = AppItem(label = "alpha", packageName = "com.example.alpha", className = "Main")
@@ -511,9 +537,11 @@ class SettingsViewModelTest {
                     motionSession = motionSession,
                     cacheDirProvider = { tempFolder.root },
                     searchCatalog = catalog,
+                    ioDispatcher = testDispatcher,
                 )
+            subscribeUiState(vm)
 
             assertEquals(1, catalog.warmUpCallCount)
-            assertEquals(listOf(alpha, zebra), vm.uiState.value.availableApps)
+            assertEquals(listOf(zebra, alpha), vm.uiState.value.availableApps)
         }
 }

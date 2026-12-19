@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,7 +38,9 @@ class DiagnosticsLoggerTest {
 
     @After
     fun tearDown() {
-        DiagnosticsLogger.clear(mockContext)
+        runBlocking {
+            DiagnosticsLogger.clear(mockContext)
+        }
         DiagnosticsLogger.resetForTesting()
         DiagnosticsLogger.ioDispatcher = Dispatchers.IO
     }
@@ -81,21 +85,35 @@ class DiagnosticsLoggerTest {
     }
 
     @Test
-    fun clear_removesEntriesAndDeletesFile() {
-        DiagnosticsLogger.init(mockContext)
-        DiagnosticsLogger.info("ClearTest", "Persisted entry")
-        DiagnosticsLogger.flush()
+    fun clear_removesEntriesAndDeletesFile() =
+        runTest {
+            DiagnosticsLogger.init(mockContext)
+            DiagnosticsLogger.info("ClearTest", "Persisted entry")
+            DiagnosticsLogger.flush()
 
-        val logFile = DiagnosticsLogger.getLogFile(mockContext)
-        assertTrue(logFile.exists())
-        assertEquals(1, DiagnosticsLogger.entries.value.size)
+            val logFile = DiagnosticsLogger.getLogFile(mockContext)
+            assertTrue(logFile.exists())
+            assertEquals(1, DiagnosticsLogger.entries.value.size)
 
-        DiagnosticsLogger.clear(mockContext)
+            DiagnosticsLogger.clear(mockContext)
 
-        assertEquals(0, DiagnosticsLogger.entries.value.size)
-        assertFalse(logFile.exists())
-        assertEquals("", DiagnosticsLogger.exportLogText())
-    }
+            assertEquals(0, DiagnosticsLogger.entries.value.size)
+            assertFalse(logFile.exists())
+            assertEquals("", DiagnosticsLogger.exportLogText())
+        }
+
+    @Test
+    fun exportToFile_writesIntoExportsSubdirectory() =
+        runTest {
+            DiagnosticsLogger.init(mockContext)
+            DiagnosticsLogger.info("ExportTag", "Exported entry")
+            DiagnosticsLogger.flush()
+
+            val exported = DiagnosticsLogger.exportToFile(tempFolder.root)
+            assertTrue(exported != null && exported.exists())
+            assertEquals("exports", exported?.parentFile?.name)
+            assertTrue(exported!!.readText().contains("Exported entry"))
+        }
 
     @Test
     fun diskPersistenceAndReloadOnReinit() {
