@@ -102,8 +102,12 @@ internal fun LogEntryCardRow(
                             drawRoundRect(
                                 color = borderColor,
                                 topLeft = Offset(half, half),
-                                size = androidx.compose.ui.geometry.Size(size.width - strokePx, size.height - strokePx),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - half, r - half),
+                                size =
+                                    androidx.compose.ui.geometry
+                                        .Size(size.width - strokePx, size.height - strokePx),
+                                cornerRadius =
+                                    androidx.compose.ui.geometry
+                                        .CornerRadius(r - half, r - half),
                                 style = stroke,
                             )
                         }
