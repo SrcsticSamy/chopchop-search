@@ -13,9 +13,9 @@ composeCompiler {
     }
 }
 
-val appVersionName = "1.0.0"
+val appVersionName = "1.0.1"
 val (major, minor, patch) = appVersionName.split('.').map { it.toInt() }
-val appVersionCode = major * 10_000 + minor * 100 + patch // 1.0.0 -> 10000
+val appVersionCode = major * 10_000 + minor * 100 + patch // 1.0.1 -> 10001
 
 android {
     namespace = "dev.chopchop.search"

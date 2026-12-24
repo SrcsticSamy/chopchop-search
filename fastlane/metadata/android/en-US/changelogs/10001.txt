@@ -1,0 +1,6 @@
+Initial signed public FOSS release of ChopChop Search.
+
+- Modularized search, motion, overlay, and settings architecture for maintainability and performance.
+- Lazy app icon caching and faster warm-start indexing.
+- Full accessibility semantics and localized English UI strings.
+- Fixed overlapping contact and file refresh races so forced refreshes never drop.
