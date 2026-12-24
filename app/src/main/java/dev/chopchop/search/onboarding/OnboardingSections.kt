@@ -18,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -34,7 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
+import dev.chopchop.search.theme.BentoCard
+import dev.chopchop.search.theme.BentoSectionHeader
 import dev.chopchop.search.theme.ChopChopIcons
+import dev.chopchop.search.theme.OutlinedPillButton
 
 @Composable
 internal fun RequiredPermissionsSection(
@@ -47,19 +49,13 @@ internal fun RequiredPermissionsSection(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.onboarding_section_required),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
         )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
+        BentoCard(modifier = Modifier.fillMaxWidth()) {
             PermissionRow(
                 title = stringResource(R.string.onboarding_overlay_title),
                 description = stringResource(R.string.onboarding_overlay_desc),
@@ -88,19 +84,13 @@ internal fun OptionalPermissionsSection(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.onboarding_section_optional),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
+        BentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 val allowLabel = stringResource(R.string.onboarding_action_allow)
                 PermissionRow(
@@ -192,7 +182,7 @@ private fun BatteryOptimizationRow(
                     isRequired = false,
                 )
             } else {
-                CompactActionPill(
+                OutlinedPillButton(
                     label = stringResource(R.string.onboarding_action_allow),
                     onClick = onRequestBatteryExemption,
                 )
@@ -266,7 +256,7 @@ private fun BatteryOptimizationRow(
                         )
                     }
                 }
-                CompactActionPill(
+                OutlinedPillButton(
                     label = stringResource(R.string.onboarding_open_app_info),
                     onClick = onOpenAppBatterySettings,
                     modifier = Modifier.padding(top = 2.dp),

@@ -1,19 +1,15 @@
 package dev.chopchop.search.onboarding
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -21,10 +17,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
 import dev.chopchop.search.theme.LocalIsDarkTheme
+import dev.chopchop.search.theme.OutlinedPillButton
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
+import dev.chopchop.search.theme.StatusDot
 
 @Composable
 internal fun OnboardingProgressSummary(
@@ -74,13 +70,7 @@ internal fun OnboardingProgressSummary(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(requiredDotColor),
-                )
+                StatusDot(color = requiredDotColor, size = 6.dp)
                 Text(
                     text =
                         if (hasOverlayPermission) {
@@ -172,13 +162,7 @@ internal fun StatusPill(
                     modifier = Modifier.size(12.dp),
                 )
             } else if (isRequired) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(SignalRed),
-                )
+                StatusDot(color = SignalRed, size = 6.dp)
             }
             Text(
                 text = if (isGranted) grantedLabel else pendingLabel,
@@ -291,32 +275,11 @@ internal fun PermissionRow(
                     isRequired = false,
                 )
             } else {
-                CompactActionPill(
+                OutlinedPillButton(
                     label = actionLabel,
                     onClick = onAction,
                 )
             }
         }
-    }
-}
-
-@Composable
-internal fun CompactActionPill(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        modifier = modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 48.dp, minHeight = 36.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
     }
 }
