@@ -1,6 +1,5 @@
 package dev.chopchop.search.diagnostics
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chopchop.search.R
+import dev.chopchop.search.theme.BentoCard
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
@@ -47,11 +47,9 @@ internal fun TestBackgroundLaunchCard(
         }
     }
 
-    Surface(
+    BentoCard(
         modifier = modifier.fillMaxWidth().testTag("test_background_launch_card"),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

@@ -5,15 +5,12 @@ import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.PowerManager
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,13 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -45,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +50,9 @@ import dev.chopchop.search.appContainer
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
 import dev.chopchop.search.theme.DiagnosticsHealthy
+import dev.chopchop.search.theme.OutlinedPillButton
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.StatusDot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -241,13 +237,7 @@ private fun DiagnosticsHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (isServiceRunning) DiagnosticsHealthy else SignalRed),
-            )
+            StatusDot(color = if (isServiceRunning) DiagnosticsHealthy else SignalRed)
             Text(
                 text = stringResource(R.string.settings_diagnostics_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -263,18 +253,26 @@ private fun DiagnosticsHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            HeaderActionPill(
+            OutlinedPillButton(
                 label = stringResource(R.string.diagnostics_clear),
-                borderColor = MaterialTheme.colorScheme.outlineVariant,
-                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onClearLog,
+                containerColor = MaterialTheme.colorScheme.surface,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                textStyle = MaterialTheme.typography.labelLarge,
+                minHeight = 48.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             )
 
-            HeaderActionPill(
+            OutlinedPillButton(
                 label = stringResource(R.string.diagnostics_share),
-                borderColor = MaterialTheme.colorScheme.outline,
-                textColor = MaterialTheme.colorScheme.onSurface,
                 onClick = onShareLog,
+                containerColor = MaterialTheme.colorScheme.surface,
+                borderColor = MaterialTheme.colorScheme.outline,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                textStyle = MaterialTheme.typography.labelLarge,
+                minHeight = 48.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             )
 
             IconButton(
@@ -288,31 +286,5 @@ private fun DiagnosticsHeader(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun HeaderActionPill(
-    label: String,
-    borderColor: androidx.compose.ui.graphics.Color,
-    textColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, borderColor),
-        colors =
-            ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = textColor,
-            ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-        )
     }
 }

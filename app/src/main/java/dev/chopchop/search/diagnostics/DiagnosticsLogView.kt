@@ -1,6 +1,5 @@
 package dev.chopchop.search.diagnostics
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,11 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -34,6 +30,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
+import dev.chopchop.search.theme.BentoCard
+import dev.chopchop.search.theme.BentoSectionHeader
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
@@ -47,6 +45,35 @@ private val WarnBadgeTextLight = Color(0xFF92400E)
 private val WarnBadgeBgDark = Color(0xFF292110)
 private val WarnBadgeTextDark = Color(0xFFFBBF24)
 
+private data class LogBadgeStyle(
+    val containerColor: Color,
+    val contentColor: Color,
+    val label: String,
+)
+
+@Composable
+private fun LogLevel.badgeStyle(isDark: Boolean): LogBadgeStyle =
+    when (this) {
+        LogLevel.INFO ->
+            LogBadgeStyle(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                label = stringResource(R.string.diagnostics_log_level_info),
+            )
+        LogLevel.WARN ->
+            LogBadgeStyle(
+                containerColor = if (isDark) WarnBadgeBgDark else WarnBadgeBgLight,
+                contentColor = if (isDark) WarnBadgeTextDark else WarnBadgeTextLight,
+                label = stringResource(R.string.diagnostics_log_level_warn),
+            )
+        LogLevel.ERROR ->
+            LogBadgeStyle(
+                containerColor = SignalRed.copy(alpha = if (isDark) 0.18f else 0.12f),
+                contentColor = if (isDark) SignalRedTextDark else SignalRed,
+                label = stringResource(R.string.diagnostics_log_level_error),
+            )
+    }
+
 @Composable
 internal fun EventLogHeader(
     count: Int,
@@ -57,10 +84,9 @@ internal fun EventLogHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.diagnostics_event_log_title),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = "$count",
@@ -95,73 +121,7 @@ internal fun LogEntryCardRow(
                 .background(MaterialTheme.colorScheme.surface)
                 .drawWithContent {
                     drawContent()
-                    val strokePx = 1.dp.toPx()
-                    val half = strokePx / 2f
-                    val r = cornerRadius.toPx()
-                    val stroke = Stroke(width = strokePx)
-                    when {
-                        isFirst && isLast -> {
-                            drawRoundRect(
-                                color = borderColor,
-                                topLeft = Offset(half, half),
-                                size =
-                                    androidx.compose.ui.geometry
-                                        .Size(size.width - strokePx, size.height - strokePx),
-                                cornerRadius =
-                                    androidx.compose.ui.geometry
-                                        .CornerRadius(r - half, r - half),
-                                style = stroke,
-                            )
-                        }
-                        isFirst -> {
-                            val path =
-                                Path().apply {
-                                    moveTo(half, size.height)
-                                    lineTo(half, r)
-                                    arcTo(Rect(half, half, 2 * r - half, 2 * r - half), 180f, 90f, false)
-                                    lineTo(size.width - r, half)
-                                    arcTo(Rect(size.width - 2 * r + half, half, size.width - half, 2 * r - half), 270f, 90f, false)
-                                    lineTo(size.width - half, size.height)
-                                }
-                            drawPath(path, color = borderColor, style = stroke)
-                        }
-                        isLast -> {
-                            val path =
-                                Path().apply {
-                                    moveTo(half, 0f)
-                                    lineTo(half, size.height - r)
-                                    arcTo(
-                                        Rect(half, size.height - 2 * r + half, 2 * r - half, size.height - half),
-                                        180f,
-                                        -90f,
-                                        false,
-                                    )
-                                    lineTo(size.width - r, size.height - half)
-                                    arcTo(
-                                        Rect(
-                                            size.width - 2 * r + half,
-                                            size.height - 2 * r + half,
-                                            size.width - half,
-                                            size.height - half,
-                                        ),
-                                        90f,
-                                        -90f,
-                                        false,
-                                    )
-                                    lineTo(size.width - half, 0f)
-                                }
-                            drawPath(path, color = borderColor, style = stroke)
-                        }
-                        else -> {
-                            drawLine(borderColor, Offset(half, 0f), Offset(half, size.height), strokeWidth = strokePx)
-                            drawLine(
-                                borderColor,
-                                Offset(size.width - half, 0f),
-                                Offset(size.width - half, size.height),
-                                strokeWidth = strokePx,
-                            )
-                        }
-                    }
+                    drawCardRowOutline(isFirst = isFirst, isLast = isLast, cornerRadius = cornerRadius, color = borderColor)
                 },
     ) {
         LogEntryRow(entry = entry)
@@ -180,14 +140,10 @@ internal fun LogEntryRow(
     modifier: Modifier = Modifier,
 ) {
     val formattedTime = remember(entry.timestampMs) { formatLogTime(entry.timestampMs) }
-    val isDark = LocalIsDarkTheme.current
+    val badge = entry.level.badgeStyle(isDark = LocalIsDarkTheme.current)
 
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .testTag("log_entry_row")
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().testTag("log_entry_row").padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -199,40 +155,16 @@ internal fun LogEntryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val (badgeBg, badgeText, badgeLabel) =
-                    when (entry.level) {
-                        LogLevel.INFO ->
-                            Triple(
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.onSurfaceVariant,
-                                stringResource(R.string.diagnostics_log_level_info),
-                            )
-                        LogLevel.WARN ->
-                            Triple(
-                                if (isDark) WarnBadgeBgDark else WarnBadgeBgLight,
-                                if (isDark) WarnBadgeTextDark else WarnBadgeTextLight,
-                                stringResource(R.string.diagnostics_log_level_warn),
-                            )
-                        LogLevel.ERROR ->
-                            Triple(
-                                SignalRed.copy(alpha = if (isDark) 0.18f else 0.12f),
-                                if (isDark) SignalRedTextDark else SignalRed,
-                                stringResource(R.string.diagnostics_log_level_error),
-                            )
-                    }
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = badgeBg,
-                ) {
+                Surface(shape = RoundedCornerShape(6.dp), color = badge.containerColor) {
                     Text(
-                        text = badgeLabel,
+                        text = badge.label,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         style =
                             MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = badgeText,
+                                color = badge.contentColor,
                             ),
                     )
                 }
@@ -251,23 +183,14 @@ internal fun LogEntryRow(
 
             Text(
                 text = formattedTime,
-                style =
-                    MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    ),
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         Text(
             text = entry.message,
-            style =
-                MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                ),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp),
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -275,11 +198,9 @@ internal fun LogEntryRow(
 
 @Composable
 internal fun EmptyLogState(modifier: Modifier = Modifier) {
-    Surface(
+    BentoCard(
         modifier = modifier.fillMaxWidth().testTag("empty_log_state"),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 24.dp),
