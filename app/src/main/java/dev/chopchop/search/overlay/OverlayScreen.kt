@@ -283,11 +283,12 @@ fun OverlayScreen(
                         val t = motionProgress.value.coerceIn(0f, 1f)
                         val baseScale = if (isClosingWithoutLaunch) 0.95f + 0.05f * t else 0.94f + 0.06f * t
                         val gestureScale = dismissGestureState.cardScale(maxDragRangePx)
+                        val verticalTravel = if (isClosingWithoutLaunch) -18.dp else 18.dp
                         alpha = t
                         scaleX = baseScale * gestureScale
                         scaleY = baseScale * gestureScale
                         translationX = dismissGestureState.cardTranslationX(8.dp.toPx())
-                        translationY = (18.dp * (1f - t)).toPx() + dismissGestureState.cardTranslationY(20.dp.toPx())
+                        translationY = (verticalTravel * (1f - t)).toPx() + dismissGestureState.cardTranslationY(20.dp.toPx())
                     }.clickable(interactionSource = null, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -298,21 +299,15 @@ fun OverlayScreen(
                 modifier = Modifier.fillMaxSize().padding(if (isLandscape) 10.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp),
             ) {
-                Column(
-                    modifier = Modifier.overlaySwipeToDismiss(!effectiveDismissing, dismissGestureState, triggerDismiss),
-                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
-                ) {
-                    OverlayDragHandle()
-                    OverlaySearchBar(
-                        query = localQuery,
-                        onQueryChange = onQueryChange,
-                        onClearQuery = onClearQuery,
-                        onGo = onGo,
-                        focusRequester = focusRequester,
-                        minHeight = if (isLandscape) 48.dp else 56.dp,
-                        enabled = !effectiveDismissing,
-                    )
-                }
+                OverlaySearchBar(
+                    query = localQuery,
+                    onQueryChange = onQueryChange,
+                    onClearQuery = onClearQuery,
+                    onGo = onGo,
+                    focusRequester = focusRequester,
+                    minHeight = if (isLandscape) 48.dp else 56.dp,
+                    enabled = !effectiveDismissing,
+                )
 
                 OverlayCategoryPager(
                     pagerState = pagerState,
@@ -324,16 +319,21 @@ fun OverlayScreen(
                     modifier = Modifier.weight(1f),
                 )
 
-                BentoCategoryTabBar(
-                    categories = categories,
-                    currentPage = { pagerState.currentPage },
-                    matchCounts = uiState.categoryCounts,
-                    query = uiState.query,
-                    isScrollInProgress = { pagerState.isScrollInProgress },
-                    currentPageOffsetFraction = { pagerState.currentPageOffsetFraction },
-                    onCategorySelected = onCategorySelected,
+                Column(
                     modifier = Modifier.overlaySwipeToDismiss(!effectiveDismissing, dismissGestureState, triggerDismiss),
-                )
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 2.dp else 4.dp),
+                ) {
+                    BentoCategoryTabBar(
+                        categories = categories,
+                        currentPage = { pagerState.currentPage },
+                        matchCounts = uiState.categoryCounts,
+                        query = uiState.query,
+                        isScrollInProgress = { pagerState.isScrollInProgress },
+                        currentPageOffsetFraction = { pagerState.currentPageOffsetFraction },
+                        onCategorySelected = onCategorySelected,
+                    )
+                    OverlayDragHandle()
+                }
             }
         }
     }

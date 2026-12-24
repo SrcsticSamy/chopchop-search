@@ -46,7 +46,7 @@ internal class OverlayDismissGestureState {
     fun scrimAttenuation(maxDragRangePx: Float): Float {
         val dragFraction =
             if (maxDragRangePx > 0f) {
-                (dragOffsetY.value / maxDragRangePx).coerceIn(0f, 1f)
+                (-dragOffsetY.value / maxDragRangePx).coerceIn(0f, 1f)
             } else {
                 0f
             }
@@ -56,7 +56,7 @@ internal class OverlayDismissGestureState {
     fun cardScale(maxDragRangePx: Float): Float {
         val dragFraction =
             if (maxDragRangePx > 0f) {
-                (dragOffsetY.value / maxDragRangePx).coerceIn(0f, 1f)
+                (-dragOffsetY.value / maxDragRangePx).coerceIn(0f, 1f)
             } else {
                 0f
             }
@@ -122,7 +122,7 @@ internal fun Modifier.overlaySwipeToDismiss(
 
                 val dragPointer =
                     awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
-                        if (overSlop > 0f) {
+                        if (overSlop < 0f) {
                             change.consume()
                             dragStarted = true
                             totalDragY = overSlop
@@ -137,11 +137,11 @@ internal fun Modifier.overlaySwipeToDismiss(
                             val deltaY = change.positionChange().y
                             change.consume()
                             velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            totalDragY = (totalDragY + deltaY).coerceAtLeast(0f)
+                            totalDragY = (totalDragY + deltaY).coerceAtMost(0f)
                             coroutineScope.launch { gestureState.dragOffsetY.snapTo(totalDragY) }
                         }
                     val velocityY = velocityTracker.calculateVelocity().y
-                    if (completed && (totalDragY > dismissThresholdPx || velocityY > velocityThresholdPxPerSec)) {
+                    if (completed && (totalDragY < -dismissThresholdPx || velocityY < -velocityThresholdPxPerSec)) {
                         currentOnDismiss()
                     } else {
                         coroutineScope.launch {
@@ -159,7 +159,7 @@ internal fun Modifier.overlaySwipeToDismiss(
 @Composable
 internal fun OverlayDragHandle(modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.fillMaxWidth().padding(top = 2.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(

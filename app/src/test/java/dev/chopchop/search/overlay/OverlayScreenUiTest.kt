@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
@@ -190,7 +191,7 @@ class OverlayScreenUiTest {
     }
 
     @Test
-    fun dragHandle_isDisplayed_andDownwardSwipeDismisses() {
+    fun dragHandle_isDisplayed_andUpwardSwipeDismisses() {
         var beginDismissCount = 0
         var exitFadeCompleted = false
         val actions = mutableListOf<OverlayAction>()
@@ -218,7 +219,7 @@ class OverlayScreenUiTest {
 
         composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).performTouchInput {
-            swipeDown(startY = centerY, endY = centerY + 420f, durationMillis = 120)
+            swipeUp(startY = centerY, endY = centerY - 420f, durationMillis = 120)
         }
         composeTestRule.mainClock.advanceTimeBy(400)
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
@@ -230,7 +231,7 @@ class OverlayScreenUiTest {
     }
 
     @Test
-    fun shortSlowDownwardDrag_springsBackWithoutDismissing() {
+    fun shortSlowUpwardDrag_andDownwardSwipe_doNotDismiss() {
         var beginDismissCount = 0
         val actions = mutableListOf<OverlayAction>()
 
@@ -255,7 +256,13 @@ class OverlayScreenUiTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).performTouchInput {
-            swipeDown(startY = centerY, endY = centerY + 45f, durationMillis = 600)
+            swipeUp(startY = centerY, endY = centerY - 45f, durationMillis = 600)
+        }
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 420f, durationMillis = 120)
         }
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
