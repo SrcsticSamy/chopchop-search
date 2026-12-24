@@ -11,16 +11,27 @@
 
 <p align="center">
   <a href="https://github.com/SrcsticSamy/chopchop-search/actions/workflows/release.yml">
-    <img src="https://github.com/SrcsticSamy/chopchop-search/actions/workflows/release.yml/badge.svg" alt="Build and Release Debug APK" />
+    <img src="https://github.com/SrcsticSamy/chopchop-search/actions/workflows/release.yml/badge.svg" alt="Build and Release" />
   </a>
   <a href="https://github.com/SrcsticSamy/chopchop-search/releases">
-    <img src="https://img.shields.io/github/v/release/SrcsticSamy/chopchop-search?include_prereleases&label=Release&color=blue" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/SrcsticSamy/chopchop-search?label=Release&color=blue" alt="Latest Release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg" alt="License: GPL-3.0-or-later" />
   </a>
   <a href="https://developer.android.com">
     <img src="https://img.shields.io/badge/Platform-Android%2010%2B-3DDC84?logo=android&logoColor=white" alt="Platform" />
   </a>
   <img src="https://img.shields.io/badge/Privacy-100%25%20On--Device%20(Zero%20Network)-success" alt="Privacy Guarantee" />
 </p>
+
+---
+
+## Installation (FOSS & Obtainium)
+
+- **GitHub Releases:** Download the signed `chopchop-search-vX.Y.Z.apk` and verify its checksum against `chopchop-search-vX.Y.Z.apk.sha256` from [GitHub Releases](https://github.com/SrcsticSamy/chopchop-search/releases).
+- **Obtainium:** Import [`obtainium.json`](obtainium.json) directly into [Obtainium](https://obtainium.imranr.dev/) (or add `https://github.com/SrcsticSamy/chopchop-search` with APK regex `^chopchop-search-v.*\.apk$`) to track signed releases automatically.
+- **Fastlane Metadata:** Store listing metadata and graphics live under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/).
 
 ---
 
@@ -143,3 +154,51 @@ $ANDROID_HOME/emulator/emulator -avd chopchop_dev
 
 - **Background Launch Restrictions (Gesture Doesn't Open Search):**
   - Android 10+ blocks background activity starts unless **Display over other apps** (`SYSTEM_ALERT_WINDOW`) is granted to ChopChop Search.
+
+---
+
+## Permission Justification (F-Droid / IzzyOnDroid Review)
+
+ChopChop Search is **100% offline**: it declares **no `INTERNET` permission**, embeds **no analytics or ad SDKs**, and uses scoped `<queries>` intents instead of `QUERY_ALL_PACKAGES`.
+
+| Permission | Scope | Justification |
+| :--- | :--- | :--- |
+| `SYSTEM_ALERT_WINDOW` | Required | Launches and displays the floating Spotlight search overlay above other apps when a physical motion gesture fires. |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` | Required | Keeps hardware accelerometer/gyroscope gesture listening active while the device is unlocked (`specialUse` subtype documented in `AndroidManifest.xml`). |
+| `POST_NOTIFICATIONS` | Required (Android 13+) | Displays the persistent motion-listener status notification with quick **Search** and **Pause 1h** actions. |
+| `VIBRATE` | Optional (system) | Triggers brief haptic feedback when a Double Chop or Double Wrist Twist gesture activates the overlay. |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Optional | Guides users to exempt the motion service from aggressive OEM task killers so gestures remain responsive. |
+| `READ_CONTACTS` | Optional | Indexes device contacts locally for name/number search and one-tap Call/SMS actions; category is hidden if skipped. |
+| `MANAGE_EXTERNAL_STORAGE` / `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) | Optional | Indexes local documents and downloads on-device; falls back to `MediaStore` media if skipped. |
+| `PACKAGE_USAGE_STATS` | Optional | Surfaces recently opened apps in the quick switcher and improves local app result ranking; disabled cleanly if not granted. |
+
+---
+
+## Reproducible Release Builds & CI Workflow
+
+[`app/build.gradle.kts`](app/build.gradle.kts) is configured for deterministic FOSS builds:
+
+- **No Google Dependency Metadata:** `dependenciesInfo { includeInApk = false; includeInBundle = false }` removes the encrypted Google Play `DEPENDENCY_INFO_BLOCK` (`0x504b4453`) from release APKs.
+- **No VCS Metadata:** `vcsInfo.include = false` omits `META-INF/version-control-info.textproto`.
+- **Deterministic Versioning:** `appVersionCode` is derived directly from `appVersionName` (`major * 10_000 + minor * 100 + patch`, e.g., `1.0.0` -> `10000`).
+- **Environment-Backed Release Signing:** Release signing is configured only when `SIGNING_STORE_FILE` (plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`) is provided; local builds without signing env vars produce a clean `app-release-unsigned.apk`.
+
+### Verify Unsigned Release Reproducibility Locally
+
+```bash
+./gradlew assembleRelease
+unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep -E "version-control-info|DEPENDENCY_INFO" || echo "Clean"
+```
+
+### Automated CI Release Pipeline
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) uses commit-SHA-pinned GitHub Actions (`actions/checkout`, `actions/setup-java`, `gradle/actions/setup-gradle`, `actions/upload-artifact`) and splits into two jobs:
+
+1. **`verify`:** Runs on pushes to `main` / `production`, pull requests, SemVer tags (`vX.Y.Z`), and `workflow_dispatch`. Executes `ktlintCheck`, `lintDebug`, `testDebugUnitTest`, `assembleDebug`, and `assembleRelease`.
+2. **`release`:** Runs after `verify` on `vX.Y.Z` SemVer tags (or `workflow_dispatch`). Verifies the tag matches `appVersionName` in `app/build.gradle.kts`, decodes the release keystore from repository secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`), builds and verifies the signed APK with `apksigner`, generates a `.sha256` checksum, and publishes `chopchop-search-vX.Y.Z.apk` and `chopchop-search-vX.Y.Z.apk.sha256` to GitHub Releases.
+
+---
+
+## License
+
+ChopChop Search is licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full license text.

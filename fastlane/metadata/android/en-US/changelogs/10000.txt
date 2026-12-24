@@ -1,0 +1,5 @@
+Initial stable release (v1.0.0):
+- Hardware Double Chop and Double Wrist Twist motion detection with Firm/Standard/Gentle sensitivity and live practice mode.
+- Keyboard-first floating search overlay across apps, system settings, contacts, and local files.
+- 100% offline architecture with zero INTERNET permission and scoped app queries.
+- Guided permission onboarding, OEM battery guides, Quick Settings tile, app hiding, and Developer Lab diagnostics.

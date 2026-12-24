@@ -1,0 +1,1 @@
+Instant offline Spotlight search launched by chop or wrist-twist gestures.

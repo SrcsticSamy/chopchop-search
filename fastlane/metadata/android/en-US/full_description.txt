@@ -1,0 +1,21 @@
+ChopChop Search is a fast, keyboard-first Spotlight search overlay for Android triggered anywhere on an unlocked device by physical motion gestures (Double Chop or Double Wrist Twist).
+
+Key Features:
+- Hands-free motion launch: Double Chop (two downward chops) or Double Wrist Twist (two quick rotations) with tunable Firm, Standard, and Gentle sensitivity, plus a live practice card.
+- Unified local search: Search installed apps, Android system settings, contacts (with one-tap Call and SMS actions), and device files from one bar.
+- Fuzzy and usage-ranked results: Matches prefixes, acronyms, typos, and multi-word queries, prioritized by recency and usage frequency.
+- Quick Settings tile and launcher shortcut: Summon the search overlay without gestures whenever needed.
+- Privacy controls and Developer Lab: Hide specific apps from search, clear local usage history, and inspect sensor/service diagnostics or record raw motion CSV traces locally.
+
+100% Offline Privacy Guarantee:
+ChopChop Search declares ZERO INTERNET permission. It never connects to any server, contains no analytics, telemetry, or ads, and uses scoped <queries> intents instead of QUERY_ALL_PACKAGES.
+
+Permissions Explained:
+- SYSTEM_ALERT_WINDOW: Required to launch and display the floating search overlay above other apps when a motion gesture is detected.
+- FOREGROUND_SERVICE_SPECIAL_USE (and FOREGROUND_SERVICE): Required on Android 14+ to monitor hardware accelerometer/gyroscope sensors while the screen is unlocked so gestures work from any app.
+- POST_NOTIFICATIONS: Displays the persistent foreground service status notification on Android 13+ with quick Search and Pause 1h actions.
+- VIBRATE: Provides brief haptic confirmation when a gesture triggers the search overlay.
+- REQUEST_IGNORE_BATTERY_OPTIMIZATIONS: Optional exemption to prevent OEM task killers from putting the motion listener to sleep.
+- READ_CONTACTS: Optional permission to search device contacts and trigger Call or SMS intents; skipped cleanly if denied.
+- MANAGE_EXTERNAL_STORAGE (and READ_EXTERNAL_STORAGE on Android <= 12): Optional All Files access to index documents and downloads locally; falls back to MediaStore media if skipped.
+- PACKAGE_USAGE_STATS: Optional Usage Access to surface recently opened apps in the quick switcher and improve local ranking.
