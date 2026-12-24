@@ -1,6 +1,7 @@
 package dev.chopchop.search.overlay
 
 import androidx.lifecycle.ViewModelStore
+import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.search.AppItem
@@ -2155,6 +2156,7 @@ class OverlayViewModelTest {
                     override fun openFile(file: FileItem): Boolean = false
                 }
             var localDismissCount = 0
+            val toastMessages = mutableListOf<Int>()
             val testVm =
                 OverlayViewModel(
                     searchCatalog = failingCatalog,
@@ -2163,6 +2165,9 @@ class OverlayViewModelTest {
                 )
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 testVm.dismissEvent.collect { localDismissCount++ }
+            }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                testVm.toastMessageRes.collect { toastMessages.add(it) }
             }
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 testVm.uiState.collect()
@@ -2177,6 +2182,16 @@ class OverlayViewModelTest {
             advanceUntilIdle()
 
             assertEquals(0, localDismissCount)
+            assertEquals(
+                listOf(
+                    R.string.overlay_error_launch_app,
+                    R.string.overlay_error_launch_app,
+                    R.string.overlay_error_launch_app,
+                    R.string.overlay_error_open_file,
+                    R.string.overlay_error_open_setting,
+                ),
+                toastMessages,
+            )
             assertTrue(settingsRepository.appUsage.first().isEmpty())
             assertTrue(settingsRepository.contactUsage.first().isEmpty())
             assertTrue(settingsRepository.settingUsage.first().isEmpty())

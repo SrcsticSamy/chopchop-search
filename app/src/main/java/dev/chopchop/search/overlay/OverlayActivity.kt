@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -123,6 +124,12 @@ class OverlayActivity : ComponentActivity() {
                     beginDismissUiCleanup()
                     windowEffects.clearWindowBlur()
                     finish()
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                viewModel.toastMessageRes.collect { resId ->
+                    Toast.makeText(this@OverlayActivity, resId, Toast.LENGTH_SHORT).show()
                 }
             }
 

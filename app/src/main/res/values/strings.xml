@@ -36,6 +36,10 @@
     <string name="overlay_file_meta">%1$s • %2$s</string>
     <string name="overlay_settings_quick">Quick Settings</string>
     <string name="overlay_settings_empty">Search system settings</string>
+    <string name="overlay_error_open_file">Couldn\'t find an app to open this file</string>
+    <string name="overlay_error_open_setting">This system setting isn\'t available</string>
+    <string name="overlay_error_launch_app">Couldn\'t open this app</string>
+    <string name="overlay_apk_enable_unknown_sources">Allow installing unknown apps for ChopChop, then tap the APK again</string>
 
     <string-array name="overlay_search_placeholders">
         <item>What are we looking for?</item>

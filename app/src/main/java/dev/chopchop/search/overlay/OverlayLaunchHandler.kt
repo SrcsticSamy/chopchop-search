@@ -1,5 +1,7 @@
 package dev.chopchop.search.overlay
 
+import androidx.annotation.StringRes
+import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.search.AppItem
@@ -21,34 +23,55 @@ internal class OverlayLaunchHandler(
     private val telemetryScope: CoroutineScope,
     private val searchDispatcher: CoroutineDispatcher,
     private val onDismiss: () -> Unit,
+    private val onShowToast: (Int) -> Unit = {},
 ) {
     private inline fun recordAndDismiss(
         launched: Boolean,
+        @StringRes errorToastRes: Int,
         crossinline recordUsage: suspend () -> Unit = {},
     ) {
-        if (!launched) return
+        if (!launched) {
+            onShowToast(errorToastRes)
+            return
+        }
         telemetryScope.launch(searchDispatcher) { recordUsage() }
         onDismiss()
     }
 
     fun launchApp(appItem: AppItem) {
-        recordAndDismiss(searchCatalog.launchApp(appItem)) { settingsRepository.recordAppLaunch(appItem.packageName) }
+        recordAndDismiss(
+            searchCatalog.launchApp(appItem),
+            R.string.overlay_error_launch_app,
+        ) { settingsRepository.recordAppLaunch(appItem.packageName) }
     }
 
     fun dialContact(contact: ContactItem) {
-        recordAndDismiss(searchCatalog.dialContact(contact)) { settingsRepository.recordContactUse(contact.id) }
+        recordAndDismiss(
+            searchCatalog.dialContact(contact),
+            R.string.overlay_error_launch_app,
+        ) { settingsRepository.recordContactUse(contact.id) }
     }
 
     fun messageContact(contact: ContactItem) {
-        recordAndDismiss(searchCatalog.messageContact(contact)) { settingsRepository.recordContactUse(contact.id) }
+        recordAndDismiss(
+            searchCatalog.messageContact(contact),
+            R.string.overlay_error_launch_app,
+        ) { settingsRepository.recordContactUse(contact.id) }
     }
 
     fun openFile(fileItem: FileItem) {
-        if (searchCatalog.openFile(fileItem)) onDismiss()
+        if (searchCatalog.openFile(fileItem)) {
+            onDismiss()
+        } else {
+            onShowToast(R.string.overlay_error_open_file)
+        }
     }
 
     fun launchSetting(settingItem: SettingItem) {
-        recordAndDismiss(searchCatalog.launchSetting(settingItem)) { settingsRepository.recordSettingLaunch(settingItem.id) }
+        recordAndDismiss(
+            searchCatalog.launchSetting(settingItem),
+            R.string.overlay_error_open_setting,
+        ) { settingsRepository.recordSettingLaunch(settingItem.id) }
     }
 
     fun handleImeGo(

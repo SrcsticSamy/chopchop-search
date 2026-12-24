@@ -79,6 +79,7 @@ class OverlayViewModel(
             telemetryScope = effectiveTelemetryScope,
             searchDispatcher = searchDispatcher,
             onDismiss = { _dismissEvent.tryEmit(Unit) },
+            onShowToast = { _toastMessageRes.tryEmit(it) },
         )
     }
 
@@ -98,6 +99,18 @@ class OverlayViewModel(
      * One-shot reactive event notifying the host Activity to dismiss immediately.
      */
     val dismissEvent: SharedFlow<Unit> = _dismissEvent.asSharedFlow()
+
+    private val _toastMessageRes =
+        MutableSharedFlow<Int>(
+            replay = 0,
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+    /**
+     * One-shot reactive event emitting a string resource ID to display as a toast when an item launch fails.
+     */
+    val toastMessageRes: SharedFlow<Int> = _toastMessageRes.asSharedFlow()
 
     private val searchSnapshotFlow: Flow<ComputedSearchState> =
         combine(

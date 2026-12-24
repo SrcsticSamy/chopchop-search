@@ -168,7 +168,6 @@ fun OverlayScreen(
         remember(keyboardController) {
             { action: OverlayAction ->
                 if (!currentIsDismissing) {
-                    currentOnBeginDismiss()
                     keyboardController?.hide()
                     currentOnAction(action)
                 }
