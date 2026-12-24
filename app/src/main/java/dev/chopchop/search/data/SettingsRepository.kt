@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.IOException
@@ -31,13 +32,13 @@ interface SettingsRepository {
         get() = UserSettings()
 
     val appUsage: Flow<Map<String, UsageStats>>
-        get() = kotlinx.coroutines.flow.emptyFlow()
+        get() = emptyFlow()
 
     val settingUsage: Flow<Map<String, UsageStats>>
-        get() = kotlinx.coroutines.flow.emptyFlow()
+        get() = emptyFlow()
 
     val contactUsage: Flow<Map<Long, UsageStats>>
-        get() = kotlinx.coroutines.flow.emptyFlow()
+        get() = emptyFlow()
 
     suspend fun updateGesture(gesture: GestureType)
 
@@ -109,52 +110,22 @@ class DataStoreSettingsRepository(
     private var warmContactUsageFlow: StateFlow<Map<Long, UsageStats>>? = null
 
     private val coldUserSettings: Flow<UserSettings> =
-        dataStore.data
-            .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
-            }.map { preferences ->
-                mapPreferencesToUserSettings(preferences)
-            }.distinctUntilChanged()
+        safePreferencesFlow(::mapPreferencesToUserSettings)
 
     private val coldAppUsage: Flow<Map<String, UsageStats>> =
-        dataStore.data
-            .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
-            }.map { preferences ->
-                mapPreferencesToAppUsage(preferences)
-            }.distinctUntilChanged()
+        safePreferencesFlow { preferences ->
+            UsageStatsSerializer.parse(preferences[SettingsRepository.Keys.APP_USAGE])
+        }
 
     private val coldSettingUsage: Flow<Map<String, UsageStats>> =
-        dataStore.data
-            .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
-            }.map { preferences ->
-                parseUsageSet(preferences[SettingsRepository.Keys.SETTING_USAGE])
-            }.distinctUntilChanged()
+        safePreferencesFlow { preferences ->
+            UsageStatsSerializer.parse(preferences[SettingsRepository.Keys.SETTING_USAGE])
+        }
 
     private val coldContactUsage: Flow<Map<Long, UsageStats>> =
-        dataStore.data
-            .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
-            }.map { preferences ->
-                parseLongUsageSet(preferences[SettingsRepository.Keys.CONTACT_USAGE])
-            }.distinctUntilChanged()
+        safePreferencesFlow { preferences ->
+            UsageStatsSerializer.parseLongKeyed(preferences[SettingsRepository.Keys.CONTACT_USAGE])
+        }
 
     override val userSettings: Flow<UserSettings>
         get() = warmStateFlow ?: coldUserSettings
@@ -223,13 +194,8 @@ class DataStoreSettingsRepository(
             val currentCategories =
                 preferences[SettingsRepository.Keys.ENABLED_CATEGORIES]
                     ?: SearchCategory.entries.map { it.name }.toSet()
-            val updated =
-                if (enabled) {
-                    currentCategories + category.name
-                } else {
-                    currentCategories - category.name
-                }
-            preferences[SettingsRepository.Keys.ENABLED_CATEGORIES] = updated
+            preferences[SettingsRepository.Keys.ENABLED_CATEGORIES] =
+                if (enabled) currentCategories + category.name else currentCategories - category.name
         }
     }
 
@@ -255,42 +221,21 @@ class DataStoreSettingsRepository(
         packageName: String,
         timestamp: Long,
     ) {
-        dataStore.edit { preferences ->
-            recordUsageInPreferences(
-                preferences = preferences,
-                keyPreference = SettingsRepository.Keys.APP_USAGE,
-                itemKey = packageName,
-                timestamp = timestamp,
-            )
-        }
+        editUsage(SettingsRepository.Keys.APP_USAGE, packageName, timestamp)
     }
 
     override suspend fun recordSettingLaunch(
         settingId: String,
         timestamp: Long,
     ) {
-        dataStore.edit { preferences ->
-            recordUsageInPreferences(
-                preferences = preferences,
-                keyPreference = SettingsRepository.Keys.SETTING_USAGE,
-                itemKey = settingId,
-                timestamp = timestamp,
-            )
-        }
+        editUsage(SettingsRepository.Keys.SETTING_USAGE, settingId, timestamp)
     }
 
     override suspend fun recordContactUse(
         contactId: Long,
         timestamp: Long,
     ) {
-        dataStore.edit { preferences ->
-            recordUsageInPreferences(
-                preferences = preferences,
-                keyPreference = SettingsRepository.Keys.CONTACT_USAGE,
-                itemKey = contactId.toString(),
-                timestamp = timestamp,
-            )
-        }
+        editUsage(SettingsRepository.Keys.CONTACT_USAGE, contactId.toString(), timestamp)
     }
 
     override suspend fun clearUsageHistory() {
@@ -307,13 +252,8 @@ class DataStoreSettingsRepository(
     ) {
         dataStore.edit { preferences ->
             val current = preferences[SettingsRepository.Keys.HIDDEN_APPS].orEmpty()
-            val updated =
-                if (hidden) {
-                    current + packageName
-                } else {
-                    current - packageName
-                }
-            preferences[SettingsRepository.Keys.HIDDEN_APPS] = updated
+            preferences[SettingsRepository.Keys.HIDDEN_APPS] =
+                if (hidden) current + packageName else current - packageName
         }
     }
 
@@ -323,118 +263,58 @@ class DataStoreSettingsRepository(
         }
     }
 
+    private fun <T> safePreferencesFlow(transform: (Preferences) -> T): Flow<T> =
+        dataStore.data
+            .catch { exception ->
+                if (exception is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw exception
+                }
+            }.map(transform)
+            .distinctUntilChanged()
+
+    private suspend fun editUsage(
+        keyPreference: Preferences.Key<Set<String>>,
+        itemKey: String,
+        timestamp: Long,
+    ) {
+        dataStore.edit { preferences: MutablePreferences ->
+            preferences[keyPreference] =
+                UsageStatsSerializer.record(
+                    currentSet = preferences[keyPreference],
+                    itemKey = itemKey,
+                    timestamp = timestamp,
+                )
+        }
+    }
+
     private fun mapPreferencesToUserSettings(preferences: Preferences): UserSettings {
-        val gesture =
-            preferences[SettingsRepository.Keys.GESTURE_TYPE]?.let { name ->
-                runCatching { GestureType.valueOf(name) }.getOrNull()
-            } ?: GestureType.DOUBLE_CHOP
-
-        val sensitivity =
-            preferences[SettingsRepository.Keys.GESTURE_SENSITIVITY]?.let { name ->
-                runCatching { GestureSensitivity.valueOf(name) }.getOrNull()
-            } ?: GestureSensitivity.MEDIUM
-
-        val enabledCategories =
-            preferences[SettingsRepository.Keys.ENABLED_CATEGORIES]?.let { names ->
-                names
-                    .mapNotNull { name ->
-                        runCatching { SearchCategory.valueOf(name) }.getOrNull()
-                    }.toSet()
-            } ?: SearchCategory.entries.toSet()
-
-        val themeMode =
-            preferences[SettingsRepository.Keys.THEME_MODE]?.let { name ->
-                runCatching { ThemeMode.valueOf(name) }.getOrNull()
-            } ?: ThemeMode.SYSTEM
-
-        val dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true
-        val hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false
-        val hiddenApps = preferences[SettingsRepository.Keys.HIDDEN_APPS].orEmpty()
-
         val settings =
             UserSettings(
-                selectedGesture = gesture,
-                sensitivity = sensitivity,
-                enabledCategories = enabledCategories,
-                themeMode = themeMode,
-                dynamicColor = dynamicColor,
-                hasCompletedOnboarding = hasCompletedOnboarding,
-                hiddenApps = hiddenApps,
+                selectedGesture =
+                    preferences[SettingsRepository.Keys.GESTURE_TYPE]
+                        ?.let(::parseEnum) ?: GestureType.DOUBLE_CHOP,
+                sensitivity =
+                    preferences[SettingsRepository.Keys.GESTURE_SENSITIVITY]
+                        ?.let(::parseEnum) ?: GestureSensitivity.MEDIUM,
+                enabledCategories =
+                    preferences[SettingsRepository.Keys.ENABLED_CATEGORIES]
+                        ?.mapNotNull(::parseEnum<SearchCategory>)
+                        ?.toSet() ?: SearchCategory.entries.toSet(),
+                themeMode =
+                    preferences[SettingsRepository.Keys.THEME_MODE]
+                        ?.let(::parseEnum) ?: ThemeMode.SYSTEM,
+                dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true,
+                hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+                hiddenApps = preferences[SettingsRepository.Keys.HIDDEN_APPS].orEmpty(),
             )
         currentSettings = settings
         return settings
     }
 
-    private fun mapPreferencesToAppUsage(preferences: Preferences): Map<String, UsageStats> =
-        parseUsageSet(preferences[SettingsRepository.Keys.APP_USAGE])
-
-    private fun parseUsageSet(rawSet: Set<String>?): Map<String, UsageStats> {
-        if (rawSet.isNullOrEmpty()) return emptyMap()
-        val map = LinkedHashMap<String, UsageStats>(rawSet.size)
-        for (entry in rawSet) {
-            val lastColon = entry.lastIndexOf(':')
-            if (lastColon <= 0) continue
-            val secondLastColon = entry.lastIndexOf(':', lastColon - 1)
-            if (secondLastColon <= 0) continue
-            val key = entry.substring(0, secondLastColon)
-            val count = entry.substring(secondLastColon + 1, lastColon).toIntOrNull() ?: continue
-            val timestamp = entry.substring(lastColon + 1).toLongOrNull() ?: continue
-            map[key] = UsageStats(launchCount = count, lastLaunchedAtMillis = timestamp)
-        }
-        return map
-    }
-
-    private fun parseLongUsageSet(rawSet: Set<String>?): Map<Long, UsageStats> {
-        val stringMap = parseUsageSet(rawSet)
-        if (stringMap.isEmpty()) return emptyMap()
-        val longMap = LinkedHashMap<Long, UsageStats>(stringMap.size)
-        for ((key, stats) in stringMap) {
-            val id = key.toLongOrNull() ?: continue
-            longMap[id] = stats
-        }
-        return longMap
-    }
-
-    private fun recordUsageInPreferences(
-        preferences: MutablePreferences,
-        keyPreference: Preferences.Key<Set<String>>,
-        itemKey: String,
-        timestamp: Long,
-    ) {
-        val currentSet = preferences[keyPreference] ?: emptySet()
-        val usageMap = HashMap<String, Pair<Int, Long>>(currentSet.size + 1)
-        for (entry in currentSet) {
-            val lastColon = entry.lastIndexOf(':')
-            if (lastColon <= 0) continue
-            val secondLastColon = entry.lastIndexOf(':', lastColon - 1)
-            if (secondLastColon <= 0) continue
-            val key = entry.substring(0, secondLastColon)
-            val count = entry.substring(secondLastColon + 1, lastColon).toIntOrNull() ?: continue
-            val ts = entry.substring(lastColon + 1).toLongOrNull() ?: continue
-            usageMap[key] = Pair(count, ts)
-        }
-
-        val existing = usageMap[itemKey]
-        val newCount = (existing?.first ?: 0) + 1
-        usageMap[itemKey] = Pair(newCount, timestamp)
-
-        // Cap to 100 most recently launched entries (drop oldest by timestamp)
-        val topEntries =
-            if (usageMap.size > 100) {
-                usageMap.entries
-                    .sortedByDescending { it.value.second }
-                    .take(100)
-            } else {
-                usageMap.entries
-            }
-
-        val newSet = HashSet<String>(topEntries.size)
-        for (e in topEntries) {
-            newSet.add("${e.key}:${e.value.first}:${e.value.second}")
-        }
-
-        preferences[keyPreference] = newSet
-    }
+    private inline fun <reified E : Enum<E>> parseEnum(name: String): E? =
+        runCatching { enumValueOf<E>(name) }.getOrNull()
 
     companion object {
         @Volatile
