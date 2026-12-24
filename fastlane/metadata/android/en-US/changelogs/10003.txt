@@ -1,0 +1,4 @@
+v1.0.3:
+- Fixed home-screen widget launches and added 3-tier responsive pill sizing (1x1, 2x1, 3x1+) with touch ripple.
+- Added swipe-down dismiss, Predictive Back animation, scale-up app launches, and live tab pill interpolation.
+- Replaced overlay fades with spring physics, live quantized backdrop blur, persistent keyboard height, and instant touch passthrough on close.

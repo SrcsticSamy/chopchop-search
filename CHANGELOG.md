@@ -4,6 +4,21 @@ All notable changes to ChopChop Search are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-24
+
+### Added
+- Swipe-down-to-dismiss gesture on the overlay drag handle, search bar, and tab bar chrome with velocity fling detection and spring recovery.
+- Android 13+ Predictive Back gesture tracking with live card scale, edge nudge, vertical shift, and backdrop scrim/blur attenuation.
+- Scale-up activity launch animations anchored to the overlay card bounds, plus pre-warmed adjacent pager tabs and continuous tab pill color/border interpolation.
+
+### Changed
+- Replaced overlay open/close tweens with spring physics (`0.86`/`520` enter, `1.0`/`700` exit), quantized live cross-window blur (`0..32` px), and persistent portrait/landscape keyboard height with frame-by-frame IME animation tracking.
+- Streamlined README and Fastlane screenshots to highlight Overlay Search and Control Center.
+
+### Fixed
+- Made `OverlayActivity` directly launchable from the home-screen widget with unique widget `PendingIntent` request codes, API 35+ creator background launch options, ripple feedback, and 3-tier `SizeF` responsive widget layouts (`1x1`, `2x1`, `3x1+`).
+- Released overlay touchability immediately on dismiss and moved query reset out of `onStop()` to prevent zero-state flashes when closing.
+
 ## [1.0.2] - 2026-12-24
 
 ### Added
