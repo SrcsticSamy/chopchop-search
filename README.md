@@ -24,23 +24,15 @@
 - **GitHub Releases:** Download `chopchop-search-vX.Y.Z.apk` and verify its checksum with `chopchop-search-vX.Y.Z.apk.sha256` from [GitHub Releases](https://github.com/SrcsticSamy/chopchop-search/releases/latest).
 - **Obtainium:** Import [`https://raw.githubusercontent.com/SrcsticSamy/chopchop-search/main/obtainium.json`](https://raw.githubusercontent.com/SrcsticSamy/chopchop-search/main/obtainium.json) into [Obtainium](https://obtainium.imranr.dev/) for automatic signed updates.
 
-## Why ChopChop
+> **Ways to summon:** Double-chop or wrist-twist your phone, tap the resizable home-screen widget (`1×1` icon up to `4×1` bar), use the Quick Settings tile, or long-press the app icon.
 
-- **Hands-free motion launch:** Open the floating Spotlight overlay anywhere on an unlocked device with a Double Chop or Double Wrist Twist, tuned with Gentle, Standard, and Firm sensitivity presets.
-- **Unified local index:** Search installed apps, Android system settings, contacts (one-tap Call and SMS), and local files from a single keyboard-first bar.
-- **Usage-aware fuzzy ranking:** Matches prefixes, acronyms, and typos across categories, boosted by local launch recency and frequency.
-- **Zero network access:** Declares no `INTERNET` permission, includes zero trackers or analytics, and keeps all indexing and preferences strictly on-device.
+## Under the Hood
 
-## Ways to Summon
-
-| Trigger | How It Works | Notes |
-| :--- | :--- | :--- |
-| **Double Chop** | Two quick downward knife-chops | Accelerometer + gyro wrist-twist lockout (`180 ms`) |
-| **Double Wrist Twist** | Two quick axial wrist rotations | Gyroscope angular velocity + integrated roll angle |
-| **Home-Screen Widget** | Monochrome pill (`4×1` down to `1×1`) | Opens `OverlayActivity` directly from launcher |
-| **Quick Settings Tile** | `SearchTileService` in notification shade | Launches overlay over any foreground app |
-| **App-Icon Shortcut** | Long-press launcher icon (`open_search`) | Direct static shortcut to search overlay |
-| **Notification Actions** | Persistent motion-listener notification | One-tap **Search** trigger or **Pause 1h** toggle |
+- **Pocket-proof gesture engine (`0 Hz` when locked)** — Separates gravity from real hand motion, checks chop angle and recoil timing (`< 450ms`) with a gyroscope twist lockout, and verifies actual rotation angle on wrist twists so bumps and pockets don't false-fire. All sensors unregister completely (`0 Hz` battery draw) the instant your screen turns off, locks, or enters a call.
+- **Instant, typo-tolerant parallel search** — Searches Apps, Settings, Contacts, and Files simultaneously across four tiers: prefixes and CamelCase (`tube` → *YouTube*), acronyms (`gc` → *Google Chrome*), partial letter sequences, and 1-letter typos (`gmal` → *Gmail*), boosted by 48-hour recency—using pre-tokenized items so threads never wait on a shared lock.
+- **Tiny `~2.8 MB` pure Kotlin & Compose app** — Built with zero heavy code-generation frameworks (no Hilt, KSP, or reflection) and no bloated icon libraries, pairing an 80-icon memory cache with an ART startup profile so the overlay renders on frame one. Includes `v1.0.3` gesture-driven transitions—swipe-down dismiss, Predictive Back, scale-up app launch, and live tab glide.
+- **OS-enforced offline privacy** — ChopChop does not declare Android's `INTERNET` permission, so the operating system itself blocks all network access. Cloud backup is disabled (`allowBackup="false"`), and app discovery uses narrow `<queries>` instead of broad `QUERY_ALL_PACKAGES` scanning.
+- **Play-free reproducible builds & 280+ tests** — Strips Google's encrypted Play metadata block and `.git` build stamps for F-Droid verification, derives `versionCode` deterministically from the version tag, includes a `15,000`-sample sensor CSV recorder for hardware tuning, and runs 280+ automated unit and UI tests on every release.
 
 <details>
 <summary><b>Permissions &amp; Privacy Model</b></summary>
