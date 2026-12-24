@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">ChopChop</string>
     <string name="qs_tile_search_label">ChopChop Search</string>
+    <string name="widget_search_label">ChopChop Search</string>
+    <string name="widget_search_description">Quickly open ChopChop Search from your home screen</string>
+    <string name="widget_search_placeholder">Search apps, settings, files...</string>
+    <string name="widget_search_content_description">Open ChopChop Search</string>
     <string name="shortcut_search_short">Search</string>
     <string name="shortcut_search_long">Open ChopChop Search</string>
     <string name="notification_title_active">ChopChop Search active</string>
