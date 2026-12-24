@@ -288,4 +288,69 @@ class DoubleChopDetectorTest {
         assertFalse(detector.onSample(24f, 0f, 0f, msToNs(360)))
         assertTrue(detector.onSample(0f, 0f, 0f, msToNs(440)))
     }
+
+    @Test
+    fun timeoutBoundaries_resetDetectorAcrossEachStage() {
+        // 1. First recoil timeout (> 320ms) resets to IDLE
+        val d1 = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        d1.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(d1.onSample(0f, 24f, 0f, msToNs(0)))
+        assertFalse(d1.onSample(0f, 0f, 0f, msToNs(325))) // > 320ms: expired
+        assertFalse(d1.onSample(0f, 24f, 0f, msToNs(400)))
+        assertFalse(d1.onSample(0f, 0f, 0f, msToNs(480)))
+
+        // 2. First recoil -> second peak gap timeout (> 450ms) resets to IDLE
+        val d2 = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        d2.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(d2.onSample(0f, 24f, 0f, msToNs(0)))
+        assertFalse(d2.onSample(0f, 0f, 0f, msToNs(80)))
+        assertFalse(d2.onSample(0f, 24f, 0f, msToNs(540))) // 460ms since recoil 1 > 450ms
+        assertFalse(d2.onSample(0f, 0f, 0f, msToNs(620)))
+
+        // 3. Second recoil timeout (> 350ms) resets without triggering
+        val d3 = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        d3.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(d3.onSample(0f, 24f, 0f, msToNs(0)))
+        assertFalse(d3.onSample(0f, 0f, 0f, msToNs(80)))
+        assertFalse(d3.onSample(0f, 24f, 0f, msToNs(260)))
+        assertFalse(d3.onSample(0f, 0f, 0f, msToNs(620))) // 360ms > 350ms
+
+        // 4. Too-early second peak (< 80ms from first peak) is rejected
+        val d4 = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        d4.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(d4.onSample(0f, 24f, 0f, msToNs(0)))
+        assertFalse(d4.onSample(0f, 0f, 0f, msToNs(30)))
+        assertFalse(d4.onSample(0f, 24f, 0f, msToNs(70))) // 70ms < minGapNs (80ms)
+        assertFalse(d4.onSample(0f, 0f, 0f, msToNs(140)))
+    }
+
+    @Test
+    fun ratioAndAlignmentBoundaries_rejectWeakOrOppositeSecondStrokeAndWeakRecoil() {
+        // 1. Weak recoil (< 20% of 11.5 = 2.3 m/s²) fails to advance past WAIT_FOR_FIRST_RECOIL
+        val weakRecoilDetector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        weakRecoilDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(weakRecoilDetector.onSample(0f, 24f, 0f, msToNs(0)))
+        // linY = 8.0 - 9.81 = -1.81 (|1.81| < 2.30)
+        assertFalse(weakRecoilDetector.onSample(0f, 8.0f, 0f, msToNs(80)))
+        assertFalse(weakRecoilDetector.onSample(0f, 24f, 0f, msToNs(260)))
+        assertFalse(weakRecoilDetector.onSample(0f, 0f, 0f, msToNs(340)))
+
+        // 2. Weak second peak (< 80% of 11.5 = 9.2 m/s²) does not advance to WAIT_FOR_SECOND_RECOIL
+        val weakSecondDetector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        weakSecondDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(weakSecondDetector.onSample(0f, 24f, 0f, msToNs(0)))
+        assertFalse(weakSecondDetector.onSample(0f, 0f, 0f, msToNs(80)))
+        // linY = 18.0 - 9.81 = 8.19 (< 9.2)
+        assertFalse(weakSecondDetector.onSample(0f, 18.0f, 0f, msToNs(260)))
+        assertFalse(weakSecondDetector.onSample(0f, 0f, 0f, msToNs(340)))
+
+        // 3. Opposite-direction second stroke (signedProj < 0.65 * linMag) is rejected
+        val oppositeDirDetector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+        oppositeDirDetector.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertFalse(oppositeDirDetector.onSample(0f, 24f, 0f, msToNs(0)))
+        assertFalse(oppositeDirDetector.onSample(0f, 0f, 0f, msToNs(80)))
+        // Reverse Y peak (-15 m/s² -> linY = -24.81, opposite of dirY = +1)
+        assertFalse(oppositeDirDetector.onSample(0f, -15f, 0f, msToNs(260)))
+        assertFalse(oppositeDirDetector.onSample(0f, 20f, 0f, msToNs(340)))
+    }
 }

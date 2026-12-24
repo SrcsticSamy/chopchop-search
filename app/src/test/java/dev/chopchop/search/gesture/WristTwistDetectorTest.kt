@@ -177,4 +177,78 @@ class WristTwistDetectorTest {
         assertFalse(detector.onSample(0.1f, -4.5f, 0.1f, 1_210_000_000L))
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
+
+    @Test
+    fun negativeFirstTwist_triggersSymmetrically() {
+        var timeNs = 1_000_000_000L
+        val dtNs = 40_000_000L
+
+        // Stroke 1: Negative roll first (~0.70 rad)
+        assertFalse(detector.onSample(0.1f, -7.0f, 0.1f, timeNs))
+        timeNs += dtNs
+        assertFalse(detector.onSample(0.1f, -7.0f, 0.1f, timeNs))
+        timeNs += dtNs
+        assertFalse(detector.onSample(0.1f, -7.0f, 0.1f, timeNs))
+        timeNs += dtNs
+
+        // Return 1: Positive roll
+        assertFalse(detector.onSample(0.1f, 4.5f, 0.1f, timeNs))
+        assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
+        timeNs += 130_000_000L
+
+        // Stroke 2: Negative roll
+        assertFalse(detector.onSample(0.1f, -6.5f, 0.1f, timeNs))
+        timeNs += dtNs
+        assertFalse(detector.onSample(0.1f, -6.5f, 0.1f, timeNs))
+        timeNs += dtNs
+
+        // Return 2: Positive roll triggers
+        assertTrue(detector.onSample(0.1f, 4.5f, 0.1f, timeNs))
+        assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
+    }
+
+    @Test
+    fun timeoutAndGapAndRatioBoundaries_enforceConstraints() {
+        // 1. First return timeout (> 320ms) resets to IDLE
+        var t = 1_000_000_000L
+        detector.onSample(0.1f, 7.0f, 0.1f, t)
+        t += 330_000_000L
+        assertFalse(detector.onSample(0.1f, -4.5f, 0.1f, t))
+        assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
+
+        // 2. Second peak below 0.90 * 6.5 = 5.85 rad/s does not advance
+        detector.reset()
+        t = 2_000_000_000L
+        val dtNs = 40_000_000L
+        repeat(3) {
+            detector.onSample(0.1f, 7.0f, 0.1f, t)
+            t += dtNs
+        }
+        detector.onSample(0.1f, -4.5f, 0.1f, t)
+        assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
+
+        t += 130_000_000L
+        detector.onSample(0.1f, 5.5f, 0.1f, t) // < 5.85 rad/s
+        assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_TWIST, detector.currentState)
+
+        // 3. Second return timeout (> 320ms) resets to IDLE
+        detector.onSample(0.1f, 6.5f, 0.1f, t + 20_000_000L)
+        assertEquals(WristTwistDetector.State.WAIT_FOR_SECOND_RETURN, detector.currentState)
+        assertFalse(detector.onSample(0.1f, -4.5f, 0.1f, t + 350_000_000L))
+        assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
+
+        // 4. Second stroke with insufficient accumulated angle (< 0.85 * 0.45 = 0.3825 rad) resets without triggering
+        detector.reset()
+        t = 3_000_000_000L
+        repeat(3) {
+            detector.onSample(0.1f, 7.0f, 0.1f, t)
+            t += dtNs
+        }
+        detector.onSample(0.1f, -4.5f, 0.1f, t)
+        t += 130_000_000L
+        detector.onSample(0.1f, 5.9f, 0.1f, t) // passes 5.85 rad/s threshold, angle = 5.9 * 0.060 = 0.354 < 0.3825 rad
+        t += 10_000_000L
+        assertFalse(detector.onSample(0.1f, -4.5f, 0.1f, t))
+        assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
+    }
 }

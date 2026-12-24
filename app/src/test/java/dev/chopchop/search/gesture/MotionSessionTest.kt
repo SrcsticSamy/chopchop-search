@@ -2,11 +2,14 @@ package dev.chopchop.search.gesture
 
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
+import dev.chopchop.search.diagnostics.DiagnosticsLogger
+import dev.chopchop.search.testing.FakeMotionHardwareAdapter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -16,40 +19,9 @@ import org.junit.Test
 import java.nio.file.Files
 
 class MotionSessionTest {
-    private class FakeMotionHardwareAdapter : MotionHardwareAdapter {
-        var lastRequestedAccel: Boolean = false
-        var lastRequestedGyro: Boolean = false
-        var subscriptionCallCount: Int = 0
-
-        var accelSupported: Boolean = true
-        var gyroSupported: Boolean = true
-
-        var callAudioState: CallAudioState = CallAudioState.NORMAL
-        var hapticCount: Int = 0
-        var overlayLaunchCount: Int = 0
-
-        override fun updateSensorSubscriptions(
-            needAccelerometer: Boolean,
-            needGyroscope: Boolean,
-        ): SensorSubscriptionState {
-            lastRequestedAccel = needAccelerometer
-            lastRequestedGyro = needGyroscope
-            subscriptionCallCount++
-            return SensorSubscriptionState(
-                accelerometerActive = needAccelerometer && accelSupported,
-                gyroscopeActive = needGyroscope && gyroSupported,
-            )
-        }
-
-        override fun currentCallAudioState(): CallAudioState = callAudioState
-
-        override fun performTriggerHaptic() {
-            hapticCount++
-        }
-
-        override fun launchOverlay() {
-            overlayLaunchCount++
-        }
+    @After
+    fun tearDown() {
+        DiagnosticsLogger.resetForTesting()
     }
 
     private fun performValidDoubleChop(

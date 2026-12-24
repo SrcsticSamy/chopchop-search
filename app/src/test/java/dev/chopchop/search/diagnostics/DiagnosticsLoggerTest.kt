@@ -204,4 +204,42 @@ class DiagnosticsLoggerTest {
             assertTrue(lines[i - 1].contains("Item $i"))
         }
     }
+
+    @Test
+    fun diskFileTruncation_triggersWhen64KbByteBudgetExceeded() {
+        DiagnosticsLogger.init(mockContext)
+        val bigPayload = "X".repeat(600)
+        for (i in 1..130) {
+            DiagnosticsLogger.info("ByteCap", "Msg-$i $bigPayload")
+        }
+        DiagnosticsLogger.flush()
+
+        val logFile = DiagnosticsLogger.getLogFile(mockContext)
+        assertTrue(logFile.exists())
+        val lines = logFile.readLines()
+        // 130 * ~635B = ~82KB > 64KB while < MAX_DISK_LINES (200), so 64KB cap triggers takeLast(100)
+        assertTrue("Expected byte-cap truncation below 120 lines, was ${lines.size}", lines.size < 120)
+        assertTrue(lines.last().contains("Msg-130"))
+    }
+
+    @Test
+    fun multilineStacktrace_reloadsIntactAsSingleEntry() {
+        DiagnosticsLogger.init(mockContext)
+        DiagnosticsLogger.error("CrashTag", "Unhandled boom", IllegalStateException("Root cause"))
+        DiagnosticsLogger.info("CrashTag", "After boom")
+        DiagnosticsLogger.flush()
+
+        DiagnosticsLogger.resetForTesting()
+        DiagnosticsLogger.ioDispatcher = Dispatchers.Unconfined
+        DiagnosticsLogger.init(mockContext)
+
+        val entries = DiagnosticsLogger.entries.value
+        assertEquals(2, entries.size)
+        assertEquals(LogLevel.ERROR, entries[0].level)
+        assertTrue(entries[0].message.startsWith("Unhandled boom\n"))
+        assertTrue(entries[0].message.contains("IllegalStateException: Root cause"))
+        assertTrue(entries[0].message.contains("\n"))
+        assertEquals(LogLevel.INFO, entries[1].level)
+        assertEquals("After boom", entries[1].message)
+    }
 }

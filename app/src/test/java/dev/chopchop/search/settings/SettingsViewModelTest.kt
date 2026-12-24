@@ -7,25 +7,18 @@ import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.ThemeMode
 import dev.chopchop.search.data.UserSettings
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
-import dev.chopchop.search.gesture.CallAudioState
-import dev.chopchop.search.gesture.MotionHardwareAdapter
 import dev.chopchop.search.gesture.MotionSession
-import dev.chopchop.search.gesture.SensorSubscriptionState
-import dev.chopchop.search.onboarding.DeviceReadinessReader
 import dev.chopchop.search.onboarding.OemBrand
 import dev.chopchop.search.onboarding.OnboardingAction
 import dev.chopchop.search.onboarding.PermissionStatus
 import dev.chopchop.search.search.AppItem
-import dev.chopchop.search.search.CatalogSnapshot
-import dev.chopchop.search.search.ContactItem
-import dev.chopchop.search.search.FileItem
-import dev.chopchop.search.search.SearchCatalog
-import dev.chopchop.search.search.SettingItem
+import dev.chopchop.search.testing.FakeDeviceReadinessReader
+import dev.chopchop.search.testing.FakeMotionHardwareAdapter
+import dev.chopchop.search.testing.FakeSearchCatalog
+import dev.chopchop.search.testing.FakeSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -43,112 +36,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-
-class FakeSettingsRepository(
-    initialSettings: UserSettings = UserSettings(),
-) : SettingsRepository {
-    private val _userSettings = MutableStateFlow(initialSettings)
-    override val userSettings: Flow<UserSettings> = _userSettings
-    var clearUsageHistoryCallCount: Int = 0
-        private set
-
-    override suspend fun updateGesture(gesture: GestureType) {
-        _userSettings.value = _userSettings.value.copy(selectedGesture = gesture)
-    }
-
-    override suspend fun updateSensitivity(sensitivity: GestureSensitivity) {
-        _userSettings.value = _userSettings.value.copy(sensitivity = sensitivity)
-    }
-
-    override suspend fun toggleCategory(
-        category: SearchCategory,
-        enabled: Boolean,
-    ) {
-        val current = _userSettings.value.enabledCategories
-        val updated = if (enabled) current + category else current - category
-        _userSettings.value = _userSettings.value.copy(enabledCategories = updated)
-    }
-
-    override suspend fun updateThemeMode(themeMode: ThemeMode) {
-        _userSettings.value = _userSettings.value.copy(themeMode = themeMode)
-    }
-
-    override suspend fun updateDynamicColor(enabled: Boolean) {
-        _userSettings.value = _userSettings.value.copy(dynamicColor = enabled)
-    }
-
-    override suspend fun updateOnboardingCompleted(completed: Boolean) {
-        _userSettings.value = _userSettings.value.copy(hasCompletedOnboarding = completed)
-    }
-
-    override suspend fun clearUsageHistory() {
-        clearUsageHistoryCallCount++
-    }
-
-    override suspend fun setAppHidden(
-        packageName: String,
-        hidden: Boolean,
-    ) {
-        val current = _userSettings.value.hiddenApps
-        val updated = if (hidden) current + packageName else current - packageName
-        _userSettings.value = _userSettings.value.copy(hiddenApps = updated)
-    }
-
-    override suspend fun updateHiddenApps(hiddenApps: Set<String>) {
-        _userSettings.value = _userSettings.value.copy(hiddenApps = hiddenApps)
-    }
-}
-
-private class FakeMotionHardwareAdapter : MotionHardwareAdapter {
-    override fun updateSensorSubscriptions(
-        needAccelerometer: Boolean,
-        needGyroscope: Boolean,
-    ): SensorSubscriptionState =
-        SensorSubscriptionState(
-            accelerometerActive = needAccelerometer,
-            gyroscopeActive = needGyroscope,
-        )
-
-    override fun currentCallAudioState(): CallAudioState = CallAudioState.NORMAL
-
-    override fun performTriggerHaptic() {}
-
-    override fun launchOverlay() {}
-}
-
-private class FakeSearchCatalog(
-    initialApps: List<AppItem> = emptyList(),
-) : SearchCatalog {
-    private val _snapshot = MutableStateFlow(CatalogSnapshot(apps = initialApps))
-    override val snapshot: StateFlow<CatalogSnapshot> = _snapshot
-    var warmUpCallCount: Int = 0
-        private set
-
-    override fun warmUp() {
-        warmUpCallCount++
-    }
-
-    override fun refreshIfNeeded() {}
-
-    override fun forceRefresh() {}
-
-    override fun launchApp(app: AppItem): Boolean = false
-
-    override fun launchSetting(setting: SettingItem): Boolean = false
-
-    override fun dialContact(contact: ContactItem): Boolean = false
-
-    override fun messageContact(contact: ContactItem): Boolean = false
-
-    override fun openFile(file: FileItem): Boolean = false
-}
-
-class FakeDeviceReadinessReader(
-    override var manufacturer: String = "Nothing",
-    var status: PermissionStatus = PermissionStatus(),
-) : DeviceReadinessReader {
-    override fun readPermissionStatus(): PermissionStatus = status
-}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -541,7 +428,7 @@ class SettingsViewModelTest {
                 )
             subscribeUiState(vm)
 
-            assertEquals(1, catalog.warmUpCallCount)
+            assertEquals(1, catalog.warmUpCount)
             assertEquals(listOf(zebra, alpha), vm.uiState.value.availableApps)
         }
 }

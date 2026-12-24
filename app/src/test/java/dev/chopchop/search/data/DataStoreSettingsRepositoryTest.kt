@@ -1,8 +1,14 @@
 package dev.chopchop.search.data
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -16,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DataStoreSettingsRepositoryTest {
@@ -248,5 +255,69 @@ class DataStoreSettingsRepositoryTest {
             assertTrue(repository.appUsage.first().isEmpty())
             assertTrue(repository.settingUsage.first().isEmpty())
             assertTrue(repository.contactUsage.first().isEmpty())
+        }
+
+    @Test
+    fun updateOnboardingCompleted_persistsTrueAndFalse() =
+        runTest(testDispatcher) {
+            val repository = createRepository()
+            assertFalse(repository.userSettings.first().hasCompletedOnboarding)
+
+            repository.updateOnboardingCompleted(true)
+            assertTrue(repository.userSettings.first().hasCompletedOnboarding)
+
+            repository.updateOnboardingCompleted(false)
+            assertFalse(repository.userSettings.first().hasCompletedOnboarding)
+        }
+
+    @Test
+    fun corruptPreferencesValues_fallBackToDefaultsGracefully() =
+        runTest(testDispatcher) {
+            val testFile = File(tempFolder.root, "corrupt_values.preferences_pb")
+            val dataStore =
+                PreferenceDataStoreFactory.create(
+                    scope = testScope,
+                    produceFile = { testFile },
+                )
+            dataStore.edit { prefs ->
+                prefs[SettingsRepository.Keys.GESTURE_TYPE] = "UNKNOWN_GESTURE"
+                prefs[SettingsRepository.Keys.GESTURE_SENSITIVITY] = "EXTREME"
+                prefs[SettingsRepository.Keys.THEME_MODE] = "NEON"
+                prefs[SettingsRepository.Keys.ENABLED_CATEGORIES] = setOf("BOGUS_CAT", SearchCategory.APPS.name)
+                prefs[SettingsRepository.Keys.APP_USAGE] =
+                    setOf("malformed", "pkg:badcount:123", "pkg:2:badts", "com.ok.app:3:9000")
+                prefs[SettingsRepository.Keys.CONTACT_USAGE] = setOf("not_a_long:1:100", "42:2:200")
+            }
+
+            val repository = DataStoreSettingsRepository(dataStore)
+            val settings = repository.userSettings.first()
+            assertEquals(GestureType.DOUBLE_CHOP, settings.selectedGesture)
+            assertEquals(GestureSensitivity.MEDIUM, settings.sensitivity)
+            assertEquals(ThemeMode.SYSTEM, settings.themeMode)
+            assertEquals(setOf(SearchCategory.APPS), settings.enabledCategories)
+
+            val appUsage = repository.appUsage.first()
+            assertEquals(1, appUsage.size)
+            assertEquals(UsageStats(launchCount = 3, lastLaunchedAtMillis = 9000L), appUsage["com.ok.app"])
+
+            val contactUsage = repository.contactUsage.first()
+            assertEquals(1, contactUsage.size)
+            assertEquals(UsageStats(launchCount = 2, lastLaunchedAtMillis = 200L), contactUsage[42L])
+        }
+
+    @Test
+    fun dataStoreIoException_recoversToDefaultUserSettings() =
+        runTest(testDispatcher) {
+            val failingDataStore =
+                object : DataStore<Preferences> {
+                    override val data: Flow<Preferences> =
+                        flow {
+                            throw IOException("Simulated disk corruption")
+                        }
+
+                    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = emptyPreferences()
+                }
+            val repository = DataStoreSettingsRepository(failingDataStore)
+            assertEquals(UserSettings(), repository.userSettings.first())
         }
 }
