@@ -360,7 +360,14 @@ class OverlayViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                    OverlayViewModel(searchCatalog, settingsRepository, searchEngine, searchDispatcher, autoJumpDelayMs, telemetryScope) as T
+                    OverlayViewModel(
+                        searchCatalog,
+                        settingsRepository,
+                        searchEngine,
+                        searchDispatcher,
+                        autoJumpDelayMs,
+                        telemetryScope,
+                    ) as T
             }
     }
 }

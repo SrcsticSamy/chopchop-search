@@ -110,7 +110,12 @@ class SettingsViewModel(
                     lastPracticeTrigger = motionSession.state.value.lastPracticeTrigger,
                     isRecordingCsv = motionSession.state.value.isRecordingCsv,
                     recordedSampleCount = motionSession.state.value.recordedSampleCount,
-                    availableApps = searchCatalog?.snapshot?.value?.apps.orEmpty(),
+                    availableApps =
+                        searchCatalog
+                            ?.snapshot
+                            ?.value
+                            ?.apps
+                            .orEmpty(),
                 ),
         )
 

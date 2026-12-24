@@ -118,6 +118,7 @@ private class FakeCatalogBackend(
 class SearchCatalogTest {
     @get:Rule
     val tempFolder: TemporaryFolder = TemporaryFolder()
+
     @Test
     fun warmUp_refreshesAllFourSourcesOnce_andSubsequentWarmUpCallsAreIdempotent() =
         runTest {
