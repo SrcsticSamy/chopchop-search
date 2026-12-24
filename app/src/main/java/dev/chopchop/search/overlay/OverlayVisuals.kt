@@ -30,10 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.rememberAppIcon
@@ -139,7 +141,7 @@ internal fun TopMatchLabel(modifier: Modifier = Modifier) {
                     .background(color = SignalRed, shape = CircleShape),
         )
         Text(
-            text = "Top match",
+            text = stringResource(R.string.overlay_top_match),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

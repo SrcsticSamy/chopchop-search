@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -32,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.theme.SignalRed
 
@@ -48,6 +50,7 @@ internal fun BentoCategoryTabBar(
     val scrollState = rememberScrollState()
     val current = currentPage()
     val scrolling = isScrollInProgress()
+    val hasResultsStateDesc = stringResource(R.string.overlay_tab_has_results)
 
     LaunchedEffect(current, scrolling) {
         if (!scrolling && categories.isNotEmpty() && scrollState.maxValue > 0) {
@@ -102,7 +105,7 @@ internal fun BentoCategoryTabBar(
                             role = Role.Tab
                             selected = isSelected
                             if (hasQueryMatches) {
-                                stateDescription = "Has results"
+                                stateDescription = hasResultsStateDesc
                             }
                         }.testTag("category_pill_${category.name.lowercase()}"),
                 shape = RoundedCornerShape(17.dp),

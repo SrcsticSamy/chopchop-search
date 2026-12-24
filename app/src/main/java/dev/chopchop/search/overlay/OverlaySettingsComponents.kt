@@ -29,10 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.search.SettingItem
 
 @Composable
@@ -63,7 +65,7 @@ internal fun SettingsCategoryPage(
             ) {
                 item(key = "zero_settings_header", contentType = "header") {
                     Text(
-                        text = "Quick Settings",
+                        text = stringResource(R.string.overlay_settings_quick),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp),
@@ -82,7 +84,7 @@ internal fun SettingsCategoryPage(
             }
         } else {
             EmptyCategoryState(
-                message = "Search system settings",
+                message = stringResource(R.string.overlay_settings_empty),
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_settings",
                 modifier = modifier,
             )
@@ -90,7 +92,7 @@ internal fun SettingsCategoryPage(
     } else {
         if (settingResults.isEmpty()) {
             EmptyCategoryState(
-                message = "No matches for \"$query\"",
+                message = stringResource(R.string.overlay_no_matches, query),
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_settings",
                 modifier = modifier,
             )

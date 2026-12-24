@@ -31,6 +31,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -38,8 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.SignalRed
 
+// Retained for unit test contract; OverlaySearchBar reads R.array.overlay_search_placeholders.
 internal val SEARCH_PLACEHOLDERS =
     listOf(
         "What are we looking for?",
@@ -61,8 +65,10 @@ internal fun OverlaySearchBar(
     modifier: Modifier = Modifier,
     minHeight: Dp = 56.dp,
     enabled: Boolean = true,
-    placeholder: String = remember { SEARCH_PLACEHOLDERS.random() },
+    placeholder: String? = null,
 ) {
+    val placeholders = stringArrayResource(R.array.overlay_search_placeholders)
+    val resolvedPlaceholder = placeholder ?: remember(placeholders) { placeholders.random() }
     Surface(
         modifier = modifier.fillMaxWidth().heightIn(min = minHeight),
         shape = RoundedCornerShape(16.dp),
@@ -100,7 +106,7 @@ internal fun OverlaySearchBar(
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                text = placeholder,
+                                text = resolvedPlaceholder,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -134,7 +140,7 @@ internal fun OverlaySearchBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Clear search",
+                            contentDescription = stringResource(R.string.overlay_clear_search_cd),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(16.dp),
                         )

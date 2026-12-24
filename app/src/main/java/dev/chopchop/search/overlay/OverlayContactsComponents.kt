@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.search.ContactItem
 
 @Composable
@@ -70,7 +72,12 @@ internal fun ContactsCategoryPage(
     val showResults = query.isNotBlank() && contactResults.isNotEmpty()
 
     if (!showZero && !showResults) {
-        val message = if (query.isBlank()) "Search contacts" else "No matches for \"$query\""
+        val message =
+            if (query.isBlank()) {
+                stringResource(R.string.overlay_contacts_empty)
+            } else {
+                stringResource(R.string.overlay_no_matches, query)
+            }
         EmptyCategoryState(
             message = message,
             emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_contacts",
@@ -91,7 +98,7 @@ internal fun ContactsCategoryPage(
             if (showZero) {
                 item(key = "zero_contacts_header", contentType = "header") {
                     Text(
-                        text = "Quick Contacts",
+                        text = stringResource(R.string.overlay_contacts_quick),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp),
@@ -196,16 +203,16 @@ internal fun TopContactHeroCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ContactHeroActionButton(
                     Icons.Default.Call,
-                    "Call",
-                    "Call ${contact.displayName}",
+                    stringResource(R.string.overlay_contact_call),
+                    stringResource(R.string.overlay_contact_call_cd, contact.displayName),
                     "call_action_button",
                     onCallClick,
                     Modifier.weight(1f),
                 )
                 ContactHeroActionButton(
                     Icons.Default.Email,
-                    "Message",
-                    "Message ${contact.displayName}",
+                    stringResource(R.string.overlay_contact_message),
+                    stringResource(R.string.overlay_contact_message_cd, contact.displayName),
                     "sms_action_button",
                     onSmsClick,
                     Modifier.weight(1f),
@@ -295,8 +302,16 @@ internal fun ContactRow(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                ContactActionIconButton(Icons.Default.Call, "Call ${contact.displayName}", onCallClick)
-                ContactActionIconButton(Icons.Default.Email, "SMS ${contact.displayName}", onSmsClick)
+                ContactActionIconButton(
+                    Icons.Default.Call,
+                    stringResource(R.string.overlay_contact_call_cd, contact.displayName),
+                    onCallClick,
+                )
+                ContactActionIconButton(
+                    Icons.Default.Email,
+                    stringResource(R.string.overlay_contact_sms_cd, contact.displayName),
+                    onSmsClick,
+                )
             }
         }
     }

@@ -31,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.search.AppItem
 
 @Composable
@@ -64,7 +66,7 @@ internal fun AppsCategoryPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SectionHeader(title = "Frequent")
+                        SectionHeader(title = stringResource(R.string.overlay_apps_frequent))
                         AppGridRow(
                             apps = zeroStateApps.take(4),
                             onAppClick = onAppClick,
@@ -78,7 +80,7 @@ internal fun AppsCategoryPage(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SectionHeader(title = "Recent")
+                        SectionHeader(title = stringResource(R.string.overlay_apps_recent))
                         recentSwitcherApps.take(4).chunked(4).forEach { rowApps ->
                             AppGridRow(
                                 apps = rowApps,
@@ -90,7 +92,7 @@ internal fun AppsCategoryPage(
             }
         } else {
             EmptyCategoryState(
-                message = "No recent apps",
+                message = stringResource(R.string.overlay_apps_empty_recent),
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_apps",
                 modifier = modifier,
             )
@@ -98,7 +100,7 @@ internal fun AppsCategoryPage(
     } else {
         if (searchResults.isEmpty()) {
             EmptyCategoryState(
-                message = "No matches for \"$query\"",
+                message = stringResource(R.string.overlay_no_matches, query),
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_apps",
                 modifier = modifier,
             )

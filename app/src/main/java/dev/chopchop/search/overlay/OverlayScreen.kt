@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
@@ -266,12 +268,13 @@ fun OverlayScreen(
             minOf(500.dp, (configuration.screenHeightDp * 0.50f).dp)
         }
 
+    val dismissSearchCd = stringResource(R.string.overlay_dismiss_cd)
     Box(
         modifier
             .fillMaxSize()
             .drawBehind { drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * motionProgress.value) }
             .testTag("overlay_scrim")
-            .semantics { contentDescription = "Dismiss search" }
+            .semantics { contentDescription = dismissSearchCd }
             .clickable(interactionSource = null, indication = null, onClick = triggerDismiss),
     ) {
         Surface(

@@ -10,4 +10,40 @@
     <string name="notification_action_search">Search</string>
     <string name="notification_action_pause_1h">Pause 1h</string>
     <string name="notification_action_resume">Resume</string>
+
+    <!-- Overlay & Search -->
+    <string name="overlay_dismiss_cd">Dismiss search</string>
+    <string name="overlay_clear_search_cd">Clear search</string>
+    <string name="overlay_tab_has_results">Has results</string>
+    <string name="overlay_top_match">Top match</string>
+    <string name="overlay_no_matches">No matches for \"%1$s\"</string>
+    <string name="overlay_apps_frequent">Frequent</string>
+    <string name="overlay_apps_recent">Recent</string>
+    <string name="overlay_apps_empty_recent">No recent apps</string>
+    <string name="overlay_contacts_empty">Search contacts</string>
+    <string name="overlay_contacts_quick">Quick Contacts</string>
+    <string name="overlay_contact_call">Call</string>
+    <string name="overlay_contact_message">Message</string>
+    <string name="overlay_contact_call_cd">Call %1$s</string>
+    <string name="overlay_contact_message_cd">Message %1$s</string>
+    <string name="overlay_contact_sms_cd">SMS %1$s</string>
+    <string name="overlay_files_recent">Recent Files</string>
+    <string name="overlay_files_empty">Search files</string>
+    <string name="overlay_files_no_additional">No additional files found</string>
+    <string name="overlay_files_searching_more">Searching more files...</string>
+    <string name="overlay_files_search_more">Search more files</string>
+    <string name="overlay_file_default_ext">FILE</string>
+    <string name="overlay_file_meta">%1$s • %2$s</string>
+    <string name="overlay_settings_quick">Quick Settings</string>
+    <string name="overlay_settings_empty">Search system settings</string>
+
+    <string-array name="overlay_search_placeholders">
+        <item>What are we looking for?</item>
+        <item>Where to?</item>
+        <item>Type a letter, any letter...</item>
+        <item>You rang?</item>
+        <item>What\'s the move?</item>
+        <item>Say the word...</item>
+        <item>Looking for something?</item>
+    </string-array>
 </resources>

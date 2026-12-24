@@ -29,10 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.formatFileSize
 
@@ -68,7 +70,7 @@ internal fun FilesCategoryPage(
             ) {
                 item(key = "zero_files_header", contentType = "header") {
                     Text(
-                        text = "Recent Files",
+                        text = stringResource(R.string.overlay_files_recent),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp),
@@ -84,7 +86,7 @@ internal fun FilesCategoryPage(
             }
         } else {
             EmptyCategoryState(
-                message = "Search files",
+                message = stringResource(R.string.overlay_files_empty),
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_files",
                 modifier = modifier,
             )
@@ -92,7 +94,7 @@ internal fun FilesCategoryPage(
     } else {
         if (fileResults.isEmpty()) {
             EmptyCategoryState(
-                message = "No matches for \"$query\"",
+                message = stringResource(R.string.overlay_no_matches, query),
                 emptyTag = if (isCurrent) "empty_state_text" else "empty_state_text_files",
                 modifier = modifier,
             ) {
@@ -104,7 +106,7 @@ internal fun FilesCategoryPage(
                     )
                 } else if (isFilesCategoryEnabled && hasSearchedMoreFiles && !isSearchingMoreFiles && deepFileMatchCount == 0) {
                     Text(
-                        text = "No additional files found",
+                        text = stringResource(R.string.overlay_files_no_additional),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -151,7 +153,7 @@ internal fun FilesCategoryPage(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "No additional files found",
+                                text = stringResource(R.string.overlay_files_no_additional),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -169,10 +171,11 @@ internal fun TopFileHeroCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val defaultExt = stringResource(R.string.overlay_file_default_ext)
     val extension =
-        remember(file.displayName) {
+        remember(file.displayName, defaultExt) {
             file.displayName
-                .substringAfterLast('.', "FILE")
+                .substringAfterLast('.', defaultExt)
                 .take(4)
                 .uppercase()
         }
@@ -209,7 +212,7 @@ internal fun TopFileHeroCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${formatFileSize(file.sizeBytes)} • ${file.parentDirectory}",
+                    text = stringResource(R.string.overlay_file_meta, formatFileSize(file.sizeBytes), file.parentDirectory),
                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -228,10 +231,11 @@ internal fun FileRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val defaultExt = stringResource(R.string.overlay_file_default_ext)
     val extension =
-        remember(file.displayName) {
+        remember(file.displayName, defaultExt) {
             file.displayName
-                .substringAfterLast('.', "FILE")
+                .substringAfterLast('.', defaultExt)
                 .take(4)
                 .uppercase()
         }
@@ -300,7 +304,12 @@ internal fun DeepFileSearchButton(
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
-                text = if (isSearching) "Searching more files..." else "Search more files",
+                text =
+                    if (isSearching) {
+                        stringResource(R.string.overlay_files_searching_more)
+                    } else {
+                        stringResource(R.string.overlay_files_search_more)
+                    },
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
             )
