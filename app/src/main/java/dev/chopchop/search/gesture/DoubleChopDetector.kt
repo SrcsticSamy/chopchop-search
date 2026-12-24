@@ -38,8 +38,8 @@ internal class DoubleChopDetector(
             reset()
         }
 
-    private var minGapNs: Long = 80_000_000L
-    private var maxGapNs: Long = 720_000_000L
+    private var minGapNs: Long = DEFAULT_MIN_GAP_NS
+    private var maxGapNs: Long = DEFAULT_MAX_GAP_NS
 
     init {
         updateTimingWindow(sensitivity)
@@ -48,24 +48,24 @@ internal class DoubleChopDetector(
     private fun updateTimingWindow(sens: GestureSensitivity) {
         when (sens) {
             GestureSensitivity.LOW -> {
-                minGapNs = 85_000_000L
-                maxGapNs = 680_000_000L
+                minGapNs = LOW_MIN_GAP_NS
+                maxGapNs = LOW_MAX_GAP_NS
             }
             GestureSensitivity.MEDIUM -> {
-                minGapNs = 80_000_000L
-                maxGapNs = 720_000_000L
+                minGapNs = DEFAULT_MIN_GAP_NS
+                maxGapNs = DEFAULT_MAX_GAP_NS
             }
             GestureSensitivity.HIGH -> {
-                minGapNs = 75_000_000L
-                maxGapNs = 760_000_000L
+                minGapNs = HIGH_MIN_GAP_NS
+                maxGapNs = HIGH_MAX_GAP_NS
             }
         }
     }
 
     private var gravityX: Float = 0f
-    private var gravityY: Float = 9.81f
+    private var gravityY: Float = STANDARD_GRAVITY_MS2
     private var gravityZ: Float = 0f
-    private var gravityMag: Float = 9.81f
+    private var gravityMag: Float = STANDARD_GRAVITY_MS2
     private var gravityInitialized: Boolean = false
 
     private var state: State = State.IDLE
@@ -96,13 +96,13 @@ internal class DoubleChopDetector(
     ): Boolean {
         val rawMag = sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ)
         // Initialize gravity immediately on resting sample; otherwise freeze during active chop strokes
-        if (!gravityInitialized && rawMag in 7.0f..12.5f) {
+        if (!gravityInitialized && rawMag in GRAVITY_INIT_MIN_MS2..GRAVITY_INIT_MAX_MS2) {
             gravityX = accelX
             gravityY = accelY
             gravityZ = accelZ
             gravityMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
             gravityInitialized = true
-        } else if (state == State.IDLE && rawMag in 8.5f..11.2f) {
+        } else if (state == State.IDLE && rawMag in GRAVITY_UPDATE_MIN_MS2..GRAVITY_UPDATE_MAX_MS2) {
             gravityX = GRAVITY_ALPHA * gravityX + (1f - GRAVITY_ALPHA) * accelX
             gravityY = GRAVITY_ALPHA * gravityY + (1f - GRAVITY_ALPHA) * accelY
             gravityZ = GRAVITY_ALPHA * gravityZ + (1f - GRAVITY_ALPHA) * accelZ
@@ -278,9 +278,9 @@ internal class DoubleChopDetector(
         hasWristTwist = false
         lastWristTwistTimestampNs = 0L
         gravityX = 0f
-        gravityY = 9.81f
+        gravityY = STANDARD_GRAVITY_MS2
         gravityZ = 0f
-        gravityMag = 9.81f
+        gravityMag = STANDARD_GRAVITY_MS2
         gravityInitialized = false
     }
 
@@ -309,5 +309,16 @@ internal class DoubleChopDetector(
         const val REST_MAGNITUDE_MAX: Float = 2.2f
         const val REST_RESET_DURATION_NS: Long = 160_000_000L
         const val MAX_SECOND_RECOIL_WAIT_NS: Long = 350_000_000L
+        private const val STANDARD_GRAVITY_MS2: Float = 9.81f
+        private const val GRAVITY_INIT_MIN_MS2: Float = 7.0f
+        private const val GRAVITY_INIT_MAX_MS2: Float = 12.5f
+        private const val GRAVITY_UPDATE_MIN_MS2: Float = 8.5f
+        private const val GRAVITY_UPDATE_MAX_MS2: Float = 11.2f
+        private const val LOW_MIN_GAP_NS: Long = 85_000_000L
+        private const val LOW_MAX_GAP_NS: Long = 680_000_000L
+        private const val DEFAULT_MIN_GAP_NS: Long = 80_000_000L
+        private const val DEFAULT_MAX_GAP_NS: Long = 720_000_000L
+        private const val HIGH_MIN_GAP_NS: Long = 75_000_000L
+        private const val HIGH_MAX_GAP_NS: Long = 760_000_000L
     }
 }

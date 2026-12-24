@@ -43,9 +43,9 @@ internal class WristTwistDetector(
 
     fun getMinTwistAngleRad(sensitivity: GestureSensitivity): Float =
         when (sensitivity) {
-            GestureSensitivity.LOW -> 0.60f
-            GestureSensitivity.MEDIUM -> 0.45f
-            GestureSensitivity.HIGH -> 0.32f
+            GestureSensitivity.LOW -> MIN_TWIST_ANGLE_LOW_RAD
+            GestureSensitivity.MEDIUM -> MIN_TWIST_ANGLE_MEDIUM_RAD
+            GestureSensitivity.HIGH -> MIN_TWIST_ANGLE_HIGH_RAD
         }
 
     fun onSample(
@@ -56,9 +56,9 @@ internal class WristTwistDetector(
     ): Boolean {
         val dtSec =
             if (hasLastSample && timestampNs > lastSampleTimestampNs) {
-                ((timestampNs - lastSampleTimestampNs) / 1_000_000_000f).coerceIn(0.005f, 0.060f)
+                ((timestampNs - lastSampleTimestampNs) / NANOS_PER_SECOND).coerceIn(MIN_DT_SEC, MAX_DT_SEC)
             } else {
-                0.020f
+                DEFAULT_DT_SEC
             }
         lastSampleTimestampNs = timestampNs
         hasLastSample = true
@@ -152,7 +152,7 @@ internal class WristTwistDetector(
                         secondPeakMag = signedGyro
                     }
                 } else if (signedGyro <= -returnThreshold && isAxialRollDominant) {
-                    if (currentStrokeAngleRad >= minTwistAngleRad * 0.85f) {
+                    if (currentStrokeAngleRad >= minTwistAngleRad * SECOND_RETURN_ANGLE_RATIO) {
                         reset()
                         return true
                     } else {
@@ -193,5 +193,14 @@ internal class WristTwistDetector(
 
         const val STILLNESS_MAX_RAD_S = 0.8f
         const val REST_RESET_DURATION_NS = 150_000_000L
+
+        private const val NANOS_PER_SECOND = 1_000_000_000f
+        private const val MIN_DT_SEC = 0.005f
+        private const val MAX_DT_SEC = 0.060f
+        private const val DEFAULT_DT_SEC = 0.020f
+        private const val MIN_TWIST_ANGLE_LOW_RAD = 0.60f
+        private const val MIN_TWIST_ANGLE_MEDIUM_RAD = 0.45f
+        private const val MIN_TWIST_ANGLE_HIGH_RAD = 0.32f
+        private const val SECOND_RETURN_ANGLE_RATIO = 0.85f
     }
 }

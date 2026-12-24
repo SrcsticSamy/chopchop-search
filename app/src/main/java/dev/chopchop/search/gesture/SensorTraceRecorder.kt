@@ -30,13 +30,7 @@ internal class SensorTraceRecorder {
 
     @Synchronized
     fun startRecording() {
-        samples.clear()
-        lastAccelX = 0f
-        lastAccelY = 0f
-        lastAccelZ = 0f
-        lastGyroX = 0f
-        lastGyroY = 0f
-        lastGyroZ = 0f
+        clear()
         isRecording = true
     }
 
@@ -73,24 +67,7 @@ internal class SensorTraceRecorder {
         lastAccelX = x
         lastAccelY = y
         lastAccelZ = z
-        if (samples.size < MAX_SAMPLES) {
-            samples.add(
-                SensorTraceSample(
-                    timestampNs = timestampNs,
-                    accelX = x,
-                    accelY = y,
-                    accelZ = z,
-                    gyroX = lastGyroX,
-                    gyroY = lastGyroY,
-                    gyroZ = lastGyroZ,
-                ),
-            )
-            if (samples.size >= MAX_SAMPLES) {
-                isRecording = false
-            }
-        } else {
-            isRecording = false
-        }
+        appendSample(timestampNs)
     }
 
     @Synchronized
@@ -104,6 +81,10 @@ internal class SensorTraceRecorder {
         lastGyroX = x
         lastGyroY = y
         lastGyroZ = z
+        appendSample(timestampNs)
+    }
+
+    private fun appendSample(timestampNs: Long) {
         if (samples.size < MAX_SAMPLES) {
             samples.add(
                 SensorTraceSample(
@@ -111,9 +92,9 @@ internal class SensorTraceRecorder {
                     accelX = lastAccelX,
                     accelY = lastAccelY,
                     accelZ = lastAccelZ,
-                    gyroX = x,
-                    gyroY = y,
-                    gyroZ = z,
+                    gyroX = lastGyroX,
+                    gyroY = lastGyroY,
+                    gyroZ = lastGyroZ,
                 ),
             )
             if (samples.size >= MAX_SAMPLES) {
