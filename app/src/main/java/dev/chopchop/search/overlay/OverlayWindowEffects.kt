@@ -245,8 +245,7 @@ internal class OverlayWindowEffects(
             return (((clamped * BLUR_BEHIND_RADIUS_PX).roundToInt() / 2) * 2).coerceIn(0, BLUR_BEHIND_RADIUS_PX)
         }
 
-        internal fun imePrefKey(isLandscape: Boolean): String =
-            if (isLandscape) KEY_IME_LANDSCAPE_PX else KEY_IME_PORTRAIT_PX
+        internal fun imePrefKey(isLandscape: Boolean): String = if (isLandscape) KEY_IME_LANDSCAPE_PX else KEY_IME_PORTRAIT_PX
 
         internal fun readPersistedImeHeightPx(
             context: Context,

@@ -31,7 +31,11 @@ class OverlayWindowEffectsTest {
     @Test
     fun persistImeHeightPxIfValid_savesPortraitAndLandscapeSeparately() {
         val context: Context = ApplicationProvider.getApplicationContext()
-        context.getSharedPreferences(OverlayWindowEffects.IME_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+        context
+            .getSharedPreferences(OverlayWindowEffects.IME_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
 
         OverlayWindowEffects.persistImeHeightPxIfValid(context, isLandscape = false, imeBottomPx = 120, navBarBottomPx = 120)
         assertEquals(0, OverlayWindowEffects.readPersistedImeHeightPx(context, isLandscape = false))
