@@ -83,6 +83,9 @@ class SearchEngine(
     @Volatile
     private var lastCached: CachedRankedSnapshot? = null
 
+    @Volatile
+    private var lastZeroStateCached: CachedZeroStateSnapshot? = null
+
     suspend fun search(request: SearchQueryRequest): SearchSnapshot {
         val nowMillis = clock()
         val isAppsEnabled = request.enabledCategories.contains(SearchCategory.APPS)
@@ -96,7 +99,30 @@ class SearchEngine(
 
         if (trimmed.isEmpty()) {
             lastCached = null
-            return ZeroStateBuilder.build(request, defaultCategory)
+            val cachedZero = lastZeroStateCached
+            if (cachedZero != null && cachedZero.matches(request)) {
+                return if (cachedZero.snapshot.query == request.query) {
+                    cachedZero.snapshot
+                } else {
+                    cachedZero.snapshot.copy(query = request.query)
+                }
+            }
+            val zeroSnapshot = ZeroStateBuilder.build(request, defaultCategory)
+            lastZeroStateCached =
+                CachedZeroStateSnapshot(
+                    apps = request.apps,
+                    contacts = request.contacts,
+                    files = request.files,
+                    settings = request.settings,
+                    hiddenApps = request.hiddenApps,
+                    enabledCategories = request.enabledCategories,
+                    appUsage = request.appUsage,
+                    settingUsage = request.settingUsage,
+                    contactUsage = request.contactUsage,
+                    recentPackages = request.recentPackages,
+                    snapshot = zeroSnapshot,
+                )
+            return zeroSnapshot
         }
 
         val effectiveDeepFiles = if (isFilesEnabled) request.deepFiles else null
@@ -241,6 +267,32 @@ private data class CachedRankedSnapshot(
             files === request.files &&
             settings === request.settings &&
             deepFiles === effectiveDeepFiles &&
+            enabledCategories == request.enabledCategories &&
+            appUsage == request.appUsage &&
+            settingUsage == request.settingUsage &&
+            contactUsage == request.contactUsage
+}
+
+private data class CachedZeroStateSnapshot(
+    val apps: List<AppItem>,
+    val contacts: List<ContactItem>,
+    val files: List<FileItem>,
+    val settings: List<SettingItem>,
+    val hiddenApps: Set<String>,
+    val enabledCategories: Set<SearchCategory>,
+    val appUsage: Map<String, UsageStats>,
+    val settingUsage: Map<String, UsageStats>,
+    val contactUsage: Map<Long, UsageStats>,
+    val recentPackages: List<String>,
+    val snapshot: SearchSnapshot,
+) {
+    fun matches(request: SearchQueryRequest): Boolean =
+        apps === request.apps &&
+            contacts === request.contacts &&
+            files === request.files &&
+            settings === request.settings &&
+            recentPackages === request.recentPackages &&
+            hiddenApps == request.hiddenApps &&
             enabledCategories == request.enabledCategories &&
             appUsage == request.appUsage &&
             settingUsage == request.settingUsage &&

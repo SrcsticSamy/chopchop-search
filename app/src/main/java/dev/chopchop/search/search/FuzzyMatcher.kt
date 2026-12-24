@@ -22,6 +22,8 @@ internal data class FuzzyMatchResult<T>(
 
 internal typealias PreparedQuery = FuzzyMatcher.PreparedQuery
 
+internal val EMPTY_USAGE_STATS = UsageStats(0, 0L)
+
 private const val MAX_FREQUENCY_BOOST = 1_000
 private const val FREQUENCY_BOOST_SCALE = 150.0
 private const val RECENCY_BONUS = 400
@@ -115,15 +117,35 @@ internal object FuzzyMatcher {
     internal fun matchPrepared(
         candidate: String,
         pq: PreparedQuery,
-        usage: UsageStats = UsageStats(),
+        usage: UsageStats = EMPTY_USAGE_STATS,
         nowMillis: Long = System.currentTimeMillis(),
         fastPassOnly: Boolean = false,
         treatDotAsDelimiter: Boolean = false,
     ): FuzzyMatchResult<String>? {
         val q = pq.trimmed
         if (q.isEmpty() || candidate.isBlank()) return null
+        return matchPreparedTarget(
+            target = getPreparedTarget(candidate),
+            pq = pq,
+            usage = usage,
+            nowMillis = nowMillis,
+            fastPassOnly = fastPassOnly,
+            treatDotAsDelimiter = treatDotAsDelimiter,
+        )
+    }
 
-        val target = getPreparedTarget(candidate)
+    internal fun matchPreparedTarget(
+        target: PreparedTarget,
+        pq: PreparedQuery,
+        usage: UsageStats = EMPTY_USAGE_STATS,
+        nowMillis: Long = System.currentTimeMillis(),
+        fastPassOnly: Boolean = false,
+        treatDotAsDelimiter: Boolean = false,
+    ): FuzzyMatchResult<String>? {
+        val q = pq.trimmed
+        val candidate = target.original
+        if (q.isEmpty() || candidate.isBlank()) return null
+
         var tier: MatchTier? = null
         var matchQualityBonus = 0
 
@@ -238,7 +260,7 @@ internal object FuzzyMatcher {
     fun match(
         candidate: String,
         query: String,
-        usage: UsageStats = UsageStats(),
+        usage: UsageStats = EMPTY_USAGE_STATS,
         nowMillis: Long = System.currentTimeMillis(),
         fastPassOnly: Boolean = false,
         treatDotAsDelimiter: Boolean = false,
@@ -256,7 +278,7 @@ internal object FuzzyMatcher {
         items: List<T>,
         query: String,
         labelSelector: (T) -> String,
-        usageSelector: (T) -> UsageStats = { UsageStats() },
+        usageSelector: (T) -> UsageStats = { EMPTY_USAGE_STATS },
         nowMillis: Long = System.currentTimeMillis(),
         maxResults: Int = Int.MAX_VALUE,
         fastPassOnly: Boolean = false,
@@ -277,11 +299,12 @@ internal object FuzzyMatcher {
         items: List<T>,
         pq: PreparedQuery,
         labelSelector: (T) -> String,
-        usageSelector: (T) -> UsageStats = { UsageStats() },
+        usageSelector: (T) -> UsageStats = { EMPTY_USAGE_STATS },
         nowMillis: Long = System.currentTimeMillis(),
         maxResults: Int = Int.MAX_VALUE,
         fastPassOnly: Boolean = false,
         treatDotAsDelimiter: Boolean = false,
+        targetSelector: ((T) -> PreparedTarget)? = null,
     ): List<FuzzyMatchResult<T>> {
         if (pq.trimmed.isEmpty()) return emptyList()
 
@@ -290,14 +313,25 @@ internal object FuzzyMatcher {
             val label = labelSelector(item)
             val usage = usageSelector(item)
             val matchResult =
-                matchPrepared(
-                    candidate = label,
-                    pq = pq,
-                    usage = usage,
-                    nowMillis = nowMillis,
-                    fastPassOnly = fastPassOnly,
-                    treatDotAsDelimiter = treatDotAsDelimiter,
-                )
+                if (targetSelector != null) {
+                    matchPreparedTarget(
+                        target = targetSelector(item),
+                        pq = pq,
+                        usage = usage,
+                        nowMillis = nowMillis,
+                        fastPassOnly = fastPassOnly,
+                        treatDotAsDelimiter = treatDotAsDelimiter,
+                    )
+                } else {
+                    matchPrepared(
+                        candidate = label,
+                        pq = pq,
+                        usage = usage,
+                        nowMillis = nowMillis,
+                        fastPassOnly = fastPassOnly,
+                        treatDotAsDelimiter = treatDotAsDelimiter,
+                    )
+                }
             if (matchResult != null) {
                 candidates.add(
                     RankedCandidate(

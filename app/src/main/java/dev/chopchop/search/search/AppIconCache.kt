@@ -16,7 +16,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -27,6 +30,7 @@ object AppIconCache {
     private const val ICON_SIZE_PX = 96
 
     private val cache = LruCache<String, ImageBitmap>(MAX_CACHE_ENTRIES)
+    private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     internal fun cacheKey(
         packageName: String,
@@ -66,6 +70,38 @@ object AppIconCache {
                 cache.put(key, decoded)
             }
             decoded
+        }
+    }
+
+    fun warmIcons(
+        context: Context,
+        apps: List<AppItem>,
+        limit: Int = 10,
+    ) {
+        if (apps.isEmpty() || limit <= 0) return
+        val appContext = context.applicationContext ?: context
+        val subset = apps.take(limit)
+        warmScope.launch {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            } catch (_: Throwable) {
+                // Ignore in JVM unit tests / Robolectric
+            }
+            for (app in subset) {
+                val key = cacheKey(app.packageName, app.className)
+                if (cache.get(key) != null) continue
+                val decoded =
+                    try {
+                        decodeIcon(appContext, app.packageName, app.className)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        null
+                    }
+                if (decoded != null) {
+                    cache.put(key, decoded)
+                }
+            }
         }
     }
 

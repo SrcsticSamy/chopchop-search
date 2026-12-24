@@ -116,6 +116,10 @@ internal class PreparedTarget(
     fun wordStarts(treatDotAsDelimiter: Boolean): IntArray = if (treatDotAsDelimiter) wordStartsWithDot else wordStartsDefault
 
     fun wordsLower(treatDotAsDelimiter: Boolean): Array<String> = if (treatDotAsDelimiter) wordsLowerWithDot else wordsLowerDefault
+
+    companion object {
+        internal fun from(text: String): PreparedTarget = PreparedTarget(text)
+    }
 }
 
 private fun computeAcronyms(candidate: String): Set<String> {

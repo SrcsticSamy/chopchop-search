@@ -39,6 +39,14 @@ data class ContactItem(
                 "#"
             }
         }
+
+    internal val preparedDisplayName: PreparedTarget by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        PreparedTarget.from(displayName)
+    }
+
+    internal val preparedNickname: PreparedTarget? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        nickname?.let(PreparedTarget::from)
+    }
 }
 
 /**

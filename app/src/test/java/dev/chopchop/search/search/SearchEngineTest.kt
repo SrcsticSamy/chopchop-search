@@ -1414,4 +1414,29 @@ class SearchEngineTest {
                 )
             assertEquals(listOf("111-111-1111"), activeSnapshot.contactResults.map { it.phoneNumber })
         }
+
+    @Test
+    fun zeroState_cachesSnapshotWhenInputsUnchanged_andInvalidatesOnChange() =
+        runTest {
+            val engine = SearchEngine()
+            val baseRequest =
+                SearchQueryRequest(
+                    query = "",
+                    apps = sampleApps,
+                    contacts = sampleContacts,
+                    files = sampleFiles,
+                    settings = sampleSettings,
+                    recentPackages = listOf("com.android.camera"),
+                )
+
+            val s1 = engine.search(baseRequest)
+            val s2 = engine.search(baseRequest.copy(query = "   "))
+            assertSame(s1.zeroStateApps, s2.zeroStateApps)
+            assertSame(s1.zeroStateContacts, s2.zeroStateContacts)
+            assertSame(s1.zeroStateFiles, s2.zeroStateFiles)
+            assertSame(s1.zeroStateSettings, s2.zeroStateSettings)
+
+            val s3 = engine.search(baseRequest.copy(recentPackages = listOf("com.android.chrome")))
+            assertNotSame(s1, s3)
+        }
 }

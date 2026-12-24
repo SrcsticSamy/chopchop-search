@@ -56,4 +56,16 @@ data class SettingItem(
         }
         return intent
     }
+
+    internal val preparedTitle: PreparedTarget by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        PreparedTarget.from(title)
+    }
+
+    internal val preparedSummary: PreparedTarget? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        summary?.let(PreparedTarget::from)
+    }
+
+    internal val preparedKeywords: List<PreparedTarget> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        keywords.map(PreparedTarget::from)
+    }
 }

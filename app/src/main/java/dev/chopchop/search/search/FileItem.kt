@@ -100,4 +100,8 @@ data class FileItem(
     val parentDirectory: String,
     val fileType: FileType = resolveFileType(displayName, mimeType),
     val contentUri: String? = null,
-)
+) {
+    internal val preparedDisplayName: PreparedTarget by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        PreparedTarget.from(displayName)
+    }
+}

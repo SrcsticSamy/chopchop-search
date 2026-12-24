@@ -33,8 +33,9 @@ internal object SearchRanker {
             items = apps,
             pq = pq,
             labelSelector = { it.label },
-            usageSelector = { appUsage[it.packageName] ?: UsageStats() },
+            usageSelector = { appUsage[it.packageName] ?: EMPTY_USAGE_STATS },
             nowMillis = nowMillis,
+            targetSelector = { it.preparedLabel },
         )
     }
 
@@ -96,18 +97,19 @@ internal object SearchRanker {
 
         for (contact in contacts) {
             currentCoroutineContext().ensureActive()
-            val usage = contactUsage[contact.id] ?: UsageStats()
+            val usage = contactUsage[contact.id] ?: EMPTY_USAGE_STATS
             val nameResult =
-                FuzzyMatcher.matchPrepared(
-                    candidate = contact.displayName,
+                FuzzyMatcher.matchPreparedTarget(
+                    target = contact.preparedDisplayName,
                     pq = pq,
                     usage = usage,
                     nowMillis = nowMillis,
                 )
+            val nickTarget = contact.preparedNickname
             val nickResult =
-                if (!contact.nickname.isNullOrBlank()) {
-                    FuzzyMatcher.matchPrepared(
-                        candidate = contact.nickname,
+                if (!contact.nickname.isNullOrBlank() && nickTarget != null) {
+                    FuzzyMatcher.matchPreparedTarget(
+                        target = nickTarget,
                         pq = pq,
                         usage = usage,
                         nowMillis = nowMillis,
@@ -181,10 +183,10 @@ internal object SearchRanker {
 
         for (setting in settings) {
             currentCoroutineContext().ensureActive()
-            val usage = settingUsage[setting.id] ?: UsageStats()
+            val usage = settingUsage[setting.id] ?: EMPTY_USAGE_STATS
             val titleMatch =
-                FuzzyMatcher.matchPrepared(
-                    candidate = setting.title,
+                FuzzyMatcher.matchPreparedTarget(
+                    target = setting.preparedTitle,
                     pq = pq,
                     usage = usage,
                     nowMillis = nowMillis,
@@ -200,10 +202,10 @@ internal object SearchRanker {
             if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE) {
                 var bestKeywordScore = -1
                 var bestKeywordTier: MatchTier? = null
-                for (keyword in setting.keywords) {
+                for (keywordTarget in setting.preparedKeywords) {
                     val km =
-                        FuzzyMatcher.matchPrepared(
-                            candidate = keyword,
+                        FuzzyMatcher.matchPreparedTarget(
+                            target = keywordTarget,
                             pq = pq,
                             usage = usage,
                             nowMillis = nowMillis,
@@ -220,10 +222,11 @@ internal object SearchRanker {
                     bestTier = bestKeywordTier
                 }
 
-                if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE && setting.summary != null) {
+                val summaryTarget = setting.preparedSummary
+                if (bestScore < FuzzyMatcher.MAX_BASE_MATCH_SCORE && summaryTarget != null) {
                     val summaryMatch =
-                        FuzzyMatcher.matchPrepared(
-                            candidate = setting.summary,
+                        FuzzyMatcher.matchPreparedTarget(
+                            target = summaryTarget,
                             pq = pq,
                             usage = usage,
                             nowMillis = nowMillis,
@@ -261,6 +264,7 @@ internal object SearchRanker {
                 labelSelector = { it.displayName },
                 fastPassOnly = true,
                 treatDotAsDelimiter = true,
+                targetSelector = { it.preparedDisplayName },
             )
 
         if (fastMatches.size >= FAST_FILE_MATCH_THRESHOLD || pq.trimmed.length < MIN_FUZZY_FILE_QUERY_LENGTH) {
@@ -274,6 +278,7 @@ internal object SearchRanker {
             fastPassOnly = false,
             treatDotAsDelimiter = true,
             maxResults = maxResults,
+            targetSelector = { it.preparedDisplayName },
         )
     }
 }

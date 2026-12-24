@@ -13,4 +13,8 @@ data class AppItem(
     val className: String,
 ) {
     val lowercaseLabel: String = label.lowercase()
+
+    internal val preparedLabel: PreparedTarget by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        PreparedTarget.from(label)
+    }
 }

@@ -134,6 +134,11 @@ class OverlayViewModel(
             )
         }.mapLatest(::computeSearchState)
 
+    private val initialEnabledCategories = settingsRepository.currentSettings.enabledCategories
+    private val initialSelectedCategory =
+        SearchCategory.entries.firstOrNull { initialEnabledCategories.contains(it) }
+            ?: SearchCategory.APPS
+
     /**
      * Combined observable state flow emitted to Compose collectors.
      */
@@ -180,7 +185,11 @@ class OverlayViewModel(
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000),
-                initialValue = OverlayUiState(),
+                initialValue =
+                    OverlayUiState(
+                        selectedCategory = initialSelectedCategory,
+                        enabledCategoriesSet = initialEnabledCategories,
+                    ),
             )
 
     private suspend fun computeSearchState(inputs: SearchInputs): ComputedSearchState {

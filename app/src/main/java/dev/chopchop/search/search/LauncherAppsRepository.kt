@@ -51,6 +51,9 @@ internal class LauncherAppsRepository(
     private var recentAppsJob: Job? = null
     private val refreshLock = Any()
 
+    @Volatile
+    private var hasWarmedInitialIcons = false
+
     private val callback =
         object : LauncherApps.Callback() {
             override fun onPackageAdded(
@@ -133,6 +136,10 @@ internal class LauncherAppsRepository(
                     val apps = queryInstalledApps()
                     coroutineContext.ensureActive()
                     _installedApps.value = apps
+                    if (!hasWarmedInitialIcons && apps.isNotEmpty()) {
+                        hasWarmedInitialIcons = true
+                        AppIconCache.warmIcons(context, apps)
+                    }
                 }
         }
     }
