@@ -163,18 +163,7 @@ data class PermissionStatus(
     val hasAllFilesPermission: Boolean = false,
     val hasUsageAccessPermission: Boolean = false,
 ) {
-    val requiredGranted: Boolean
-        get() = hasOverlayPermission
-
-    val allGranted: Boolean
-        get() =
-            hasOverlayPermission &&
-                hasNotificationPermission &&
-                isIgnoringBatteryOptimizations &&
-                hasContactsPermission &&
-                hasAllFilesPermission
-
-    val grantedCount: Int
+    private val trackedPermissionFlags: List<Boolean>
         get() =
             listOf(
                 hasOverlayPermission,
@@ -182,9 +171,19 @@ data class PermissionStatus(
                 isIgnoringBatteryOptimizations,
                 hasContactsPermission,
                 hasAllFilesPermission,
-            ).count { it }
+            )
 
-    val totalCount: Int get() = 5
+    val requiredGranted: Boolean
+        get() = hasOverlayPermission
+
+    val allGranted: Boolean
+        get() = trackedPermissionFlags.all { it }
+
+    val grantedCount: Int
+        get() = trackedPermissionFlags.count { it }
+
+    val totalCount: Int
+        get() = trackedPermissionFlags.size
 
     fun degradationWarnings(): List<String> {
         val warnings = mutableListOf<String>()
