@@ -25,11 +25,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,15 +39,13 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.theme.DiagnosticsHealthy
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import java.util.Locale
 
 @Composable
 internal fun LiveStatusCards(
     isServiceRunning: Boolean,
     isSensorListening: Boolean,
-    serviceStartTimeMs: Long,
+    uptimeMillis: Long,
     hasAccelerometer: Boolean,
     hasGyroscope: Boolean,
     isInteractive: Boolean,
@@ -77,7 +70,7 @@ internal fun LiveStatusCards(
         ) {
             ServiceStatusCard(
                 isServiceRunning = isServiceRunning,
-                serviceStartTimeMs = serviceStartTimeMs,
+                uptimeMillis = uptimeMillis,
                 isInteractive = isInteractive,
                 isKeyguardLocked = isKeyguardLocked,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -106,22 +99,11 @@ internal fun LiveStatusCards(
 @Composable
 internal fun ServiceStatusCard(
     isServiceRunning: Boolean,
-    serviceStartTimeMs: Long,
+    uptimeMillis: Long,
     isInteractive: Boolean = true,
     isKeyguardLocked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    fun currentUptime(): Long = if (isServiceRunning && serviceStartTimeMs > 0L) System.currentTimeMillis() - serviceStartTimeMs else 0L
-
-    var uptimeMillis by remember { mutableLongStateOf(currentUptime()) }
-
-    LaunchedEffect(isServiceRunning, serviceStartTimeMs) {
-        while (isActive) {
-            uptimeMillis = currentUptime()
-            delay(1000L)
-        }
-    }
-
     StatusCard(tag = "service_status_card", title = "Service", modifier = modifier) {
         StatusBadgeRow(
             dotColor = if (isServiceRunning) DiagnosticsHealthy else SignalRed,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,8 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,13 +48,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
 import dev.chopchop.search.theme.DiagnosticsHealthy
 import dev.chopchop.search.theme.SignalRed
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,10 +74,11 @@ fun DiagnosticsSheet(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val entries by DiagnosticsLogger.entries.collectAsState()
-    val motionState by motionSession.state.collectAsState()
+    val entries by DiagnosticsLogger.entries.collectAsStateWithLifecycle()
+    val motionState by motionSession.state.collectAsStateWithLifecycle()
     val isServiceRunning = motionState.isServiceRunning
     val isSensorListening = motionState.sensorListenersActive
+    val serviceStartTimeMs = motionState.serviceStartTimeMs
 
     val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     val keyguardManager = remember(context) { context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
@@ -92,12 +97,31 @@ fun DiagnosticsSheet(
     var isInteractive by remember { mutableStateOf(powerManager?.isInteractive == true) }
     var isKeyguardLocked by remember { mutableStateOf(keyguardManager?.isKeyguardLocked == true) }
     var permissionStatus by remember { mutableStateOf(readinessReader.readPermissionStatus()) }
+    var uptimeMillis by remember {
+        mutableLongStateOf(
+            if (isServiceRunning && serviceStartTimeMs > 0L) System.currentTimeMillis() - serviceStartTimeMs else 0L,
+        )
+    }
 
-    LaunchedEffect(isServiceRunning) {
+    LaunchedEffect(isServiceRunning, serviceStartTimeMs) {
         while (isActive) {
-            isInteractive = powerManager?.isInteractive == true
-            isKeyguardLocked = keyguardManager?.isKeyguardLocked == true
-            permissionStatus = readinessReader.readPermissionStatus()
+            val (interactive, keyguardLocked, permissions) =
+                withContext(Dispatchers.Default) {
+                    Triple(
+                        powerManager?.isInteractive == true,
+                        keyguardManager?.isKeyguardLocked == true,
+                        readinessReader.readPermissionStatus(),
+                    )
+                }
+            isInteractive = interactive
+            isKeyguardLocked = keyguardLocked
+            permissionStatus = permissions
+            uptimeMillis =
+                if (isServiceRunning && serviceStartTimeMs > 0L) {
+                    System.currentTimeMillis() - serviceStartTimeMs
+                } else {
+                    0L
+                }
             delay(1000L)
         }
     }
@@ -138,13 +162,12 @@ fun DiagnosticsSheet(
                         .fillMaxWidth()
                         .weight(1f),
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item {
+                item(key = "live_status_cards", contentType = "status_cards") {
                     LiveStatusCards(
                         isServiceRunning = isServiceRunning,
                         isSensorListening = isSensorListening,
-                        serviceStartTimeMs = motionState.serviceStartTimeMs,
+                        uptimeMillis = uptimeMillis,
                         hasAccelerometer = hasAccelerometer,
                         hasGyroscope = hasGyroscope,
                         isInteractive = isInteractive,
@@ -157,26 +180,39 @@ fun DiagnosticsSheet(
                         onFixNotificationPermission = onFixNotificationPermission,
                         onFixBatteryExemption = onFixBatteryExemption,
                         onFixUsageAccessPermission = onFixUsageAccessPermission,
+                        modifier = Modifier.padding(bottom = 16.dp),
                     )
                 }
 
-                item {
+                item(key = "test_background_launch_card", contentType = "test_card") {
                     TestBackgroundLaunchCard(
                         onTestBackgroundLaunch = onTestBackgroundLaunch,
+                        modifier = Modifier.padding(bottom = 16.dp),
                     )
                 }
 
-                item {
-                    EventLogHeader(count = entries.size)
+                item(key = "event_log_header", contentType = "log_header") {
+                    EventLogHeader(
+                        count = entries.size,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
                 }
 
                 if (entries.isEmpty()) {
-                    item {
+                    item(key = "empty_log_state", contentType = "empty_log") {
                         EmptyLogState()
                     }
                 } else {
-                    item {
-                        LogEntriesCard(entries = entries)
+                    itemsIndexed(
+                        items = entries,
+                        key = { _, entry -> entry.id },
+                        contentType = { _, _ -> "log_entry" },
+                    ) { index, entry ->
+                        LogEntryCardRow(
+                            entry = entry,
+                            isFirst = index == 0,
+                            isLast = index == entries.lastIndex,
+                        )
                     }
                 }
             }

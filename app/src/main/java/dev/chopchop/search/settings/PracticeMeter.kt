@@ -44,7 +44,7 @@ val PracticeTriggerEvent.gestureType: GestureType
 
 @Composable
 internal fun DotMatrixVisualizer(
-    progress: Float,
+    progressProvider: () -> Float,
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.onSurface,
     inactiveColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -52,6 +52,7 @@ internal fun DotMatrixVisualizer(
 ) {
     val isRtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Canvas(modifier = modifier.fillMaxWidth().height(28.dp).testTag("dot_matrix_visualizer")) {
+        val progress = progressProvider()
         val dotR = 2.8.dp.toPx()
         val activeCols = (progress * 24).toInt().coerceIn(0, 24)
         val colDx = (size.width - 2 * dotR) / 23
@@ -84,7 +85,10 @@ internal fun GesturePracticePanel(
 ) {
     val threshold = if (gestureType == GestureType.DOUBLE_CHOP) sensitivity.thresholdMS2 else sensitivity.thresholdRadS
     val safeThreshold = if (threshold > 0f) threshold else 1f
-    val progressProvider = { (livePracticeReading() / safeThreshold).coerceIn(0f, 1f) }
+    val progressProvider =
+        androidx.compose.runtime.remember(livePracticeReading, safeThreshold) {
+            { (livePracticeReading() / safeThreshold).coerceIn(0f, 1f) }
+        }
     val isTriggered = lastPracticeTrigger != null
     val isActivelyPracticing = isPracticeMode && (isSensorReady || isTriggered)
 
@@ -150,7 +154,7 @@ internal fun GesturePracticePanel(
             AnimatedVisibility(visible = isPracticeMode) {
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     DotMatrixVisualizer(
-                        progress = progressProvider(),
+                        progressProvider = progressProvider,
                         modifier = Modifier.padding(vertical = 4.dp),
                         accentColor = SignalRed,
                     )
@@ -159,16 +163,7 @@ internal fun GesturePracticePanel(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val percent = (progressProvider() * 100).toInt()
-                        Text(
-                            text = "$percent%",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag("sensor_reading_readout"),
-                            maxLines = 1,
-                        )
+                        PracticePercentLabel(progressProvider = progressProvider)
                         Spacer(modifier = Modifier.width(8.dp))
                         val label = gestureType.label.lowercase(Locale.ROOT)
                         val trigger = lastPracticeTrigger?.gestureType?.label
@@ -221,4 +216,21 @@ internal fun GesturePracticePanel(
             }
         }
     }
+}
+
+@Composable
+private fun PracticePercentLabel(
+    progressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val percent = (progressProvider() * 100).toInt()
+    Text(
+        text = "$percent%",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.testTag("sensor_reading_readout"),
+        maxLines = 1,
+    )
 }

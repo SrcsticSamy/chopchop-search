@@ -2,6 +2,7 @@ package dev.chopchop.search.diagnostics
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,8 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -64,26 +71,101 @@ internal fun EventLogHeader(
 }
 
 @Composable
-internal fun LogEntriesCard(
-    entries: List<DiagnosticsEntry>,
+internal fun LogEntryCardRow(
+    entry: DiagnosticsEntry,
+    isFirst: Boolean,
+    isLast: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth().testTag("log_entries_card"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    val cornerRadius = 20.dp
+    val shape =
+        when {
+            isFirst && isLast -> RoundedCornerShape(cornerRadius)
+            isFirst -> RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+            isLast -> RoundedCornerShape(bottomStart = cornerRadius, bottomEnd = cornerRadius)
+            else -> RectangleShape
+        }
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surface)
+                .drawWithContent {
+                    drawContent()
+                    val strokePx = 1.dp.toPx()
+                    val half = strokePx / 2f
+                    val r = cornerRadius.toPx()
+                    val stroke = Stroke(width = strokePx)
+                    when {
+                        isFirst && isLast -> {
+                            drawRoundRect(
+                                color = borderColor,
+                                topLeft = Offset(half, half),
+                                size = androidx.compose.ui.geometry.Size(size.width - strokePx, size.height - strokePx),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - half, r - half),
+                                style = stroke,
+                            )
+                        }
+                        isFirst -> {
+                            val path =
+                                Path().apply {
+                                    moveTo(half, size.height)
+                                    lineTo(half, r)
+                                    arcTo(Rect(half, half, 2 * r - half, 2 * r - half), 180f, 90f, false)
+                                    lineTo(size.width - r, half)
+                                    arcTo(Rect(size.width - 2 * r + half, half, size.width - half, 2 * r - half), 270f, 90f, false)
+                                    lineTo(size.width - half, size.height)
+                                }
+                            drawPath(path, color = borderColor, style = stroke)
+                        }
+                        isLast -> {
+                            val path =
+                                Path().apply {
+                                    moveTo(half, 0f)
+                                    lineTo(half, size.height - r)
+                                    arcTo(
+                                        Rect(half, size.height - 2 * r + half, 2 * r - half, size.height - half),
+                                        180f,
+                                        -90f,
+                                        false,
+                                    )
+                                    lineTo(size.width - r, size.height - half)
+                                    arcTo(
+                                        Rect(
+                                            size.width - 2 * r + half,
+                                            size.height - 2 * r + half,
+                                            size.width - half,
+                                            size.height - half,
+                                        ),
+                                        90f,
+                                        -90f,
+                                        false,
+                                    )
+                                    lineTo(size.width - half, 0f)
+                                }
+                            drawPath(path, color = borderColor, style = stroke)
+                        }
+                        else -> {
+                            drawLine(borderColor, Offset(half, 0f), Offset(half, size.height), strokeWidth = strokePx)
+                            drawLine(
+                                borderColor,
+                                Offset(size.width - half, 0f),
+                                Offset(size.width - half, size.height),
+                                strokeWidth = strokePx,
+                            )
+                        }
+                    }
+                },
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            entries.forEachIndexed { index, entry ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        thickness = 0.5.dp,
-                    )
-                }
-                LogEntryRow(entry = entry)
-            }
+        LogEntryRow(entry = entry)
+        if (!isLast) {
+            HorizontalDivider(
+                color = borderColor,
+                thickness = 0.5.dp,
+            )
         }
     }
 }

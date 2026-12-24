@@ -77,7 +77,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // 1. Top Editorial Header
-                item {
+                item(key = "top_editorial_header", contentType = "editorial_header") {
                     TopEditorialHeader(
                         onOpenOnboarding = { onAction(SettingsAction.OpenOnboarding) },
                     )
@@ -85,7 +85,7 @@ fun SettingsScreen(
 
                 // 2. Missing Permissions Pill Banner (if any)
                 if (uiState.degradationWarnings.isNotEmpty()) {
-                    item {
+                    item(key = "degradation_pill_banner", contentType = "degradation_banner") {
                         DegradationPillBanner(
                             warnings = uiState.degradationWarnings,
                             onFixClicked = { onAction(SettingsAction.OpenOnboarding) },
@@ -94,7 +94,7 @@ fun SettingsScreen(
                 }
 
                 // 3. Bento Hero Row (Status/Readiness + Search Launcher + Theme Mode)
-                item {
+                item(key = "bento_hero_row", contentType = "bento_hero") {
                     BentoHeroRow(
                         readiness = uiState.readiness,
                         isServiceRunning = uiState.isServiceRunning,
@@ -109,7 +109,7 @@ fun SettingsScreen(
                 }
 
                 // 4. Gesture, Sensitivity & Practice Panel
-                item {
+                item(key = "gesture_sensitivity_bento", contentType = "gesture_bento") {
                     GestureAndSensitivityBento(
                         selectedGesture = uiState.userSettings.selectedGesture,
                         selectedSensitivity = uiState.userSettings.sensitivity,
@@ -124,7 +124,7 @@ fun SettingsScreen(
                 }
 
                 // 5. Search Index, Privacy & History Controls
-                item {
+                item(key = "search_index_bento", contentType = "search_index_bento") {
                     SearchIndexBentoRow(
                         enabledCategories = uiState.userSettings.enabledCategories,
                         onCategoryToggled = { category, enabled ->
@@ -143,7 +143,7 @@ fun SettingsScreen(
                 }
 
                 // 6. Developer Lab (CSV recording & System Diagnostics) behind 7-tap unlock
-                item {
+                item(key = "developer_lab_bento", contentType = "developer_lab") {
                     AnimatedVisibility(
                         visible = isDeveloperUnlocked,
                         enter = fadeIn() + expandVertically(),
@@ -171,7 +171,7 @@ fun SettingsScreen(
                 }
 
                 // 7. Minimalist Footer with Dev Unlock Feedback
-                item {
+                item(key = "brand_footer", contentType = "brand_footer") {
                     BrandFooter(
                         isDeveloperUnlocked = isDeveloperUnlocked,
                         feedbackText = devFeedbackText,

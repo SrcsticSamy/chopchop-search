@@ -14,10 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,16 +29,21 @@ import androidx.compose.ui.unit.dp
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun TestBackgroundLaunchCard(
     onTestBackgroundLaunch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
     var countdownSeconds by remember { mutableIntStateOf(0) }
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    LaunchedEffect(countdownSeconds) {
+        if (countdownSeconds > 0) {
+            delay(1000L)
+            countdownSeconds--
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth().testTag("test_background_launch_card"),
@@ -89,12 +94,6 @@ internal fun TestBackgroundLaunchCard(
                 onClick = {
                     onTestBackgroundLaunch()
                     countdownSeconds = 3
-                    scope.launch {
-                        while (countdownSeconds > 0) {
-                            delay(1000L)
-                            countdownSeconds--
-                        }
-                    }
                 },
                 enabled = countdownSeconds == 0,
                 modifier =
