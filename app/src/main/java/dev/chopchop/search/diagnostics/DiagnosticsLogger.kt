@@ -234,8 +234,7 @@ object DiagnosticsLogger {
         }
     }
 
-    fun formatEntry(entry: DiagnosticsEntry): String =
-        "${entry.timestampMs} [${entry.level}] [${entry.tag}] ${entry.message}"
+    fun formatEntry(entry: DiagnosticsEntry): String = "${entry.timestampMs} [${entry.level}] [${entry.tag}] ${entry.message}"
 
     private fun loadFromDisk(file: File) {
         runCatching {

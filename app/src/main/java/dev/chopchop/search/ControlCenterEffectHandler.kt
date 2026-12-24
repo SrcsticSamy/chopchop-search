@@ -146,8 +146,7 @@ internal class ControlCenterEffectHandler(
         permissionLauncher.launch(permission)
     }
 
-    private fun packageScopedIntent(action: String): Intent =
-        Intent(action, Uri.parse("package:${activity.packageName}"))
+    private fun packageScopedIntent(action: String): Intent = Intent(action, Uri.parse("package:${activity.packageName}"))
 
     private fun startIntentWithFallback(
         primary: Intent,

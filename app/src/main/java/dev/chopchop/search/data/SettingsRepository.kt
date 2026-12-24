@@ -294,17 +294,17 @@ class DataStoreSettingsRepository(
             UserSettings(
                 selectedGesture =
                     preferences[SettingsRepository.Keys.GESTURE_TYPE]
-                        ?.let(::parseEnum) ?: GestureType.DOUBLE_CHOP,
+                        ?.let { parseEnum<GestureType>(it) } ?: GestureType.DOUBLE_CHOP,
                 sensitivity =
                     preferences[SettingsRepository.Keys.GESTURE_SENSITIVITY]
-                        ?.let(::parseEnum) ?: GestureSensitivity.MEDIUM,
+                        ?.let { parseEnum<GestureSensitivity>(it) } ?: GestureSensitivity.MEDIUM,
                 enabledCategories =
                     preferences[SettingsRepository.Keys.ENABLED_CATEGORIES]
-                        ?.mapNotNull(::parseEnum<SearchCategory>)
+                        ?.mapNotNull { parseEnum<SearchCategory>(it) }
                         ?.toSet() ?: SearchCategory.entries.toSet(),
                 themeMode =
                     preferences[SettingsRepository.Keys.THEME_MODE]
-                        ?.let(::parseEnum) ?: ThemeMode.SYSTEM,
+                        ?.let { parseEnum<ThemeMode>(it) } ?: ThemeMode.SYSTEM,
                 dynamicColor = preferences[SettingsRepository.Keys.DYNAMIC_COLOR] ?: true,
                 hasCompletedOnboarding = preferences[SettingsRepository.Keys.HAS_COMPLETED_ONBOARDING] ?: false,
                 hiddenApps = preferences[SettingsRepository.Keys.HIDDEN_APPS].orEmpty(),
@@ -313,8 +313,7 @@ class DataStoreSettingsRepository(
         return settings
     }
 
-    private inline fun <reified E : Enum<E>> parseEnum(name: String): E? =
-        runCatching { enumValueOf<E>(name) }.getOrNull()
+    private inline fun <reified E : Enum<E>> parseEnum(name: String): E? = runCatching { enumValueOf<E>(name) }.getOrNull()
 
     companion object {
         @Volatile
