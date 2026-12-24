@@ -1,14 +1,12 @@
 package dev.chopchop.search.search
 
 import android.Manifest
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
@@ -20,8 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,35 +29,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DeviceFileRepo"
-private val WHITESPACE_SPLIT_REGEX = Regex("\\s+")
-
-/**
- * Builds an escaped SQLite `LIKE ... ESCAPE '\'` selection clause and arguments for whitespace-split tokens.
- */
-internal fun buildMediaStoreLikeClause(rawQuery: String): Pair<String, Array<String>> {
-    val trimmed = rawQuery.trim()
-    if (trimmed.isEmpty()) return "" to emptyArray()
-
-    val tokens = trimmed.split(WHITESPACE_SPLIT_REGEX).filter { it.isNotEmpty() }
-    if (tokens.isEmpty()) return "" to emptyArray()
-
-    val clause =
-        tokens.joinToString(separator = " AND ") {
-            "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\'"
-        }
-    val args =
-        tokens
-            .map { token ->
-                val escaped =
-                    token
-                        .replace("\\", "\\\\")
-                        .replace("%", "\\%")
-                        .replace("_", "\\_")
-                "%$escaped%"
-            }.toTypedArray()
-
-    return clause to args
-}
+private const val HOT_SCAN_MAX_DEPTH = 3
+private const val HOT_SCAN_MAX_FILES = 300
+private const val DEEP_SCAN_MAX_DEPTH = 5
+private const val DEEP_SCAN_MAX_FILES = 250
 
 /**
  * Local storage and MediaStore source adapter backing [SearchCatalog].
@@ -169,70 +140,11 @@ internal class DeviceFileRepository(
 
             // 1. Indexed SQLite LIKE query across all of MediaStore
             runCatching {
-                val projection =
-                    arrayOf(
-                        MediaStore.Files.FileColumns._ID,
-                        MediaStore.Files.FileColumns.DISPLAY_NAME,
-                        MediaStore.Files.FileColumns.DATA,
-                        MediaStore.Files.FileColumns.MIME_TYPE,
-                        MediaStore.Files.FileColumns.SIZE,
-                    )
-                val (likeClause, selectionArgs) = buildMediaStoreLikeClause(trimmed)
-                val selection = "${MediaStore.Files.FileColumns.SIZE} > 0 AND $likeClause"
-                val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
-                val externalUri = MediaStore.Files.getContentUri("external")
-
-                val queryArgs =
-                    Bundle().apply {
-                        putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-                        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
-                        putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
-                        putInt(ContentResolver.QUERY_ARG_LIMIT, 250)
-                    }
-
-                context.contentResolver
-                    .query(
-                        externalUri,
-                        projection,
-                        queryArgs,
-                        null,
-                    )?.use { cursor ->
-                        val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
-                        val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                        val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                        val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
-                        val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
-
-                        var count = 0
-                        while (cursor.moveToNext() && count < 250) {
-                            if (count and 63 == 0) {
-                                currentCoroutineContext().ensureActive()
-                            }
-                            val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
-                            if (path.isBlank() || path.contains("/.")) continue
-
-                            val rawName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
-                            val displayName = rawName.ifBlank { path.substringAfterLast('/') }
-                            if (displayName.isBlank() || displayName.startsWith(".")) continue
-
-                            val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
-                            val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
-                            val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                            val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
-
-                            combinedMap[path] =
-                                FileItem(
-                                    id = id,
-                                    displayName = displayName,
-                                    path = path,
-                                    mimeType = mimeType,
-                                    sizeBytes = size,
-                                    parentDirectory = parent,
-                                    contentUri = if (id > 0L) "$externalUri/$id" else null,
-                                )
-                            count++
-                        }
-                    }
+                MediaStoreFileQuery.queryDeepFiles(
+                    contentResolver = context.contentResolver,
+                    query = trimmed,
+                    outMap = combinedMap,
+                )
             }.onFailure { e ->
                 if (e is CancellationException) throw e
                 if (e is SecurityException) {
@@ -253,22 +165,13 @@ internal class DeviceFileRepository(
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
                     )
-                var matchedCount = 0
-                val maxDeepMatches = 250
-                for (dir in deepDirs) {
-                    if (matchedCount >= maxDeepMatches) break
-                    if (dir.exists() && dir.isDirectory) {
-                        matchedCount +=
-                            scanDirectory(
-                                dir = dir,
-                                depth = 0,
-                                maxDepth = 5,
-                                outMap = combinedMap,
-                                budget = maxDeepMatches - matchedCount,
-                                nameFilter = trimmed,
-                            )
-                    }
-                }
+                FileDirectoryScanner.scanDirectories(
+                    dirs = deepDirs,
+                    maxDepth = DEEP_SCAN_MAX_DEPTH,
+                    outMap = combinedMap,
+                    maxFiles = DEEP_SCAN_MAX_FILES,
+                    nameFilter = trimmed,
+                )
             }
 
             SearchEngine.filterFiles(
@@ -280,70 +183,10 @@ internal class DeviceFileRepository(
 
     private suspend fun queryHotFiles(hasBroadAccess: Boolean): List<FileItem> {
         val fileMap = LinkedHashMap<String, FileItem>(1024)
-
-        val projection =
-            arrayOf(
-                MediaStore.Files.FileColumns._ID,
-                MediaStore.Files.FileColumns.DISPLAY_NAME,
-                MediaStore.Files.FileColumns.DATA,
-                MediaStore.Files.FileColumns.MIME_TYPE,
-                MediaStore.Files.FileColumns.SIZE,
-            )
-
-        val selection = "${MediaStore.Files.FileColumns.SIZE} > 0"
-        val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
-        val externalUri = MediaStore.Files.getContentUri("external")
-
-        val queryArgs =
-            Bundle().apply {
-                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-                putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
-                putInt(ContentResolver.QUERY_ARG_LIMIT, 800)
-            }
-
-        context.contentResolver
-            .query(
-                externalUri,
-                projection,
-                queryArgs,
-                null,
-            )?.use { cursor ->
-                val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
-                val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
-                val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
-
-                var count = 0
-                while (cursor.moveToNext() && count < 800) {
-                    if (count and 63 == 0) {
-                        currentCoroutineContext().ensureActive()
-                    }
-                    val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
-                    if (path.isBlank() || path.contains("/.")) continue
-
-                    val rawName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
-                    val displayName = rawName.ifBlank { path.substringAfterLast('/') }
-                    if (displayName.isBlank() || displayName.startsWith(".")) continue
-
-                    val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
-                    val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
-                    val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                    val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
-
-                    fileMap[path] =
-                        FileItem(
-                            id = id,
-                            displayName = displayName,
-                            path = path,
-                            mimeType = mimeType,
-                            sizeBytes = size,
-                            parentDirectory = parent,
-                            contentUri = if (id > 0L) "$externalUri/$id" else null,
-                        )
-                    count++
-                }
-            }
+        MediaStoreFileQuery.queryHotFiles(
+            contentResolver = context.contentResolver,
+            outMap = fileMap,
+        )
 
         if (hasBroadAccess) {
             val publicDirs =
@@ -351,83 +194,15 @@ internal class DeviceFileRepository(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
                 )
-
-            var scannedCount = 0
-            val maxScanFiles = 300
-
-            for (dir in publicDirs) {
-                if (scannedCount >= maxScanFiles) break
-                if (dir.exists() && dir.isDirectory) {
-                    scannedCount +=
-                        scanDirectory(
-                            dir = dir,
-                            depth = 0,
-                            maxDepth = 3,
-                            outMap = fileMap,
-                            budget = maxScanFiles - scannedCount,
-                        )
-                }
-            }
+            FileDirectoryScanner.scanDirectories(
+                dirs = publicDirs,
+                maxDepth = HOT_SCAN_MAX_DEPTH,
+                outMap = fileMap,
+                maxFiles = HOT_SCAN_MAX_FILES,
+            )
         }
 
         return fileMap.values.toList()
-    }
-
-    private suspend fun scanDirectory(
-        dir: File,
-        depth: Int,
-        maxDepth: Int,
-        outMap: MutableMap<String, FileItem>,
-        budget: Int,
-        nameFilter: String? = null,
-    ): Int {
-        currentCoroutineContext().ensureActive()
-        if (depth > maxDepth || budget <= 0) return 0
-        var added = 0
-        val nameTokens =
-            nameFilter
-                ?.trim()
-                ?.split(WHITESPACE_SPLIT_REGEX)
-                ?.filter { it.isNotEmpty() }
-                .orEmpty()
-
-        val children = dir.listFiles() ?: return 0
-        for (file in children) {
-            currentCoroutineContext().ensureActive()
-            if (added >= budget) break
-            val name = file.name
-            if (name.startsWith(".")) continue
-
-            if (file.isDirectory) {
-                added += scanDirectory(file, depth + 1, maxDepth, outMap, budget - added, nameFilter)
-            } else {
-                if (nameTokens.isNotEmpty() && !nameTokens.all { name.contains(it, ignoreCase = true) }) {
-                    continue
-                }
-                val path = file.absolutePath
-                if (!outMap.containsKey(path)) {
-                    val length = file.length()
-                    if (length > 0L) {
-                        val ext = name.substringAfterLast('.', "").lowercase()
-                        val resolvedMime =
-                            android.webkit.MimeTypeMap
-                                .getSingleton()
-                                .getMimeTypeFromExtension(ext) ?: ""
-                        outMap[path] =
-                            FileItem(
-                                id = path.hashCode().toLong(),
-                                displayName = name,
-                                path = path,
-                                mimeType = resolvedMime,
-                                sizeBytes = length,
-                                parentDirectory = dir.name,
-                            )
-                        added++
-                    }
-                }
-            }
-        }
-        return added
     }
 
     fun openFile(fileItem: FileItem): Boolean =
