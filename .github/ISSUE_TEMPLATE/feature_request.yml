@@ -1,0 +1,28 @@
+name: Feature Request
+description: Suggest an improvement, gesture tweak, or search enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What problem would this solve, or what would you like ChopChop Search to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_behavior
+    attributes:
+      label: Proposed Behavior
+      description: Describe how you imagine it working while staying offline and lightweight.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: offline_check
+    attributes:
+      label: Offline & Privacy Fit
+      options:
+        - label: This feature works 100% offline without requiring INTERNET permission.
+          required: false

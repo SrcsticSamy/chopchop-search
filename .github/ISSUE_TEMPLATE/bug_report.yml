@@ -1,0 +1,62 @@
+name: Bug Report
+description: Report a crash, gesture issue, or unexpected behavior in ChopChop Search.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: app_version
+    attributes:
+      label: ChopChop Search Version
+      description: Found at the bottom of Control Center or in Android App Info.
+      placeholder: "e.g. 1.0.4"
+    validations:
+      required: true
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Phone Brand & Model
+      placeholder: "e.g. Pixel 8, Nothing Phone (2), Galaxy S24"
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version / ROM
+      placeholder: "e.g. Android 15 (Nothing OS 3.0)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: summon_method
+    attributes:
+      label: Summon Method
+      options:
+        - Double Chop
+        - Wrist Twist
+        - Home-Screen Widget
+        - Quick Settings Tile
+        - App Icon Shortcut / Notification
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Describe the issue, expected behavior, and exact steps to reproduce it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics_log
+    attributes:
+      label: Diagnostics Log (Optional)
+      description: >
+        If relevant, paste an exported log from Control Center -> Developer Lab.
+        Review it before pasting if you prefer to redact installed app names.
+      render: text
+    validations:
+      required: false
