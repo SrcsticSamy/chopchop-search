@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DeviceContactsRepo"
 
@@ -56,7 +57,10 @@ internal class DeviceContactsRepository(
     private val _contacts = MutableStateFlow<List<ContactItem>>(emptyList())
     val contacts: StateFlow<List<ContactItem>> = _contacts.asStateFlow()
 
-    private val isDirty = AtomicBoolean(true)
+    private val dirtyVersion = AtomicInteger(1)
+
+    @Volatile
+    private var loadedVersion = 0
     private val isRefreshing = AtomicBoolean(false)
 
     @Volatile
@@ -71,7 +75,7 @@ internal class DeviceContactsRepository(
             val observer =
                 object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
-                        isDirty.set(true)
+                        dirtyVersion.incrementAndGet()
                     }
                 }
             context.contentResolver.registerContentObserver(
@@ -94,107 +98,109 @@ internal class DeviceContactsRepository(
         ) == PackageManager.PERMISSION_GRANTED
 
     fun isDirty(): Boolean =
-        isDirty.get() || (_contacts.value.isEmpty() && hasContactsPermission()) || (hasContactsPermission() != lastPermissionGranted)
+        loadedVersion != dirtyVersion.get() ||
+            (_contacts.value.isEmpty() && hasContactsPermission()) ||
+            (hasContactsPermission() != lastPermissionGranted)
 
-    fun refreshContacts() {
+    fun refreshContacts(force: Boolean = false) {
         val currentPermission = hasContactsPermission()
         if (!currentPermission) {
             lastPermissionGranted = false
+            loadedVersion = 0
             _contacts.value = emptyList()
             return
         }
-        if (!isDirty.get() && _contacts.value.isNotEmpty() && lastPermissionGranted) {
+        val targetVersion = dirtyVersion.get()
+        if (!force && loadedVersion == targetVersion && _contacts.value.isNotEmpty() && lastPermissionGranted) {
             return
         }
         if (!isRefreshing.compareAndSet(false, true)) return
 
         coroutineScope.launch(Dispatchers.IO) {
             try {
+                val queryVersion = dirtyVersion.get()
+                val queried = queryContacts()
                 lastPermissionGranted = true
-                isDirty.set(false)
-                _contacts.value = queryContacts()
+                _contacts.value = queried
+                loadedVersion = queryVersion
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                DiagnosticsLogger.warn(TAG, "Contacts query blocked by permission: ${e.message}")
+            } catch (e: Exception) {
+                DiagnosticsLogger.error(TAG, "Contacts query failed", e)
             } finally {
                 isRefreshing.set(false)
             }
         }
     }
 
-    private suspend fun queryContacts(): List<ContactItem> {
-        return runCatching {
-            context.contentResolver
-                .query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    PHONE_PROJECTION,
-                    null,
-                    null,
-                    PHONE_SORT_ORDER,
-                )?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use emptyList<ContactItem>()
+    private suspend fun queryContacts(): List<ContactItem> =
+        context.contentResolver
+            .query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                PHONE_PROJECTION,
+                null,
+                null,
+                PHONE_SORT_ORDER,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use emptyList<ContactItem>()
 
-                    val nicknamesByContactId = queryNicknames()
-                    val count = maxOf(cursor.count, 0)
-                    val resultList = ArrayList<ContactItem>(count)
-                    val seenIndexByKey = HashMap<Pair<Long, String>, Int>(count)
+                val nicknamesByContactId = queryNicknames()
+                val count = maxOf(cursor.count, 0)
+                val resultList = ArrayList<ContactItem>(count)
+                val seenIndexByKey = HashMap<Pair<Long, String>, Int>(count)
 
-                    val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-                    val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
-                    val numberIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    val photoIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
-                    val starredIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.STARRED)
-                    val superPrimaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY)
-                    val primaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
+                val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
+                val numberIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val photoIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
+                val starredIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.STARRED)
+                val superPrimaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY)
+                val primaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
 
-                    var rowCount = 0
-                    do {
-                        if (rowCount and 63 == 0) {
-                            currentCoroutineContext().ensureActive()
+                var rowCount = 0
+                do {
+                    if (rowCount and 63 == 0) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                    rowCount++
+
+                    val contactId = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
+                    val displayName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                    val rawNumber = if (numberIdx >= 0) cursor.getString(numberIdx) ?: "" else ""
+                    val photoUri = if (photoIdx >= 0) cursor.getString(photoIdx) else null
+                    val isStarred = if (starredIdx >= 0) cursor.getInt(starredIdx) != 0 else false
+                    val isSuperPrimary = if (superPrimaryIdx >= 0) cursor.getInt(superPrimaryIdx) != 0 else false
+                    val isPrimaryFlag = if (primaryIdx >= 0) cursor.getInt(primaryIdx) != 0 else false
+                    val isPrimary = isSuperPrimary || isPrimaryFlag
+
+                    val canonicalKey = canonicalPhoneKey(rawNumber)
+                    if (canonicalKey.isNotBlank()) {
+                        val dedupeKey = Pair(contactId, canonicalKey)
+                        val existingIndex = seenIndexByKey[dedupeKey]
+                        val item =
+                            ContactItem(
+                                id = contactId,
+                                displayName = displayName.ifBlank { rawNumber },
+                                phoneNumber = rawNumber,
+                                nickname = nicknamesByContactId[contactId],
+                                photoUri = photoUri,
+                                digitsOnlyPhone = rawNumber.filter { it.isDigit() },
+                                isStarred = isStarred,
+                                isPrimary = isPrimary,
+                            )
+                        if (existingIndex == null) {
+                            seenIndexByKey[dedupeKey] = resultList.size
+                            resultList.add(item)
+                        } else if (isPrimary && !resultList[existingIndex].isPrimary) {
+                            resultList[existingIndex] = item
                         }
-                        rowCount++
+                    }
+                } while (cursor.moveToNext())
 
-                        val contactId = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
-                        val displayName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
-                        val rawNumber = if (numberIdx >= 0) cursor.getString(numberIdx) ?: "" else ""
-                        val photoUri = if (photoIdx >= 0) cursor.getString(photoIdx) else null
-                        val isStarred = if (starredIdx >= 0) cursor.getInt(starredIdx) != 0 else false
-                        val isSuperPrimary = if (superPrimaryIdx >= 0) cursor.getInt(superPrimaryIdx) != 0 else false
-                        val isPrimaryFlag = if (primaryIdx >= 0) cursor.getInt(primaryIdx) != 0 else false
-                        val isPrimary = isSuperPrimary || isPrimaryFlag
-
-                        val canonicalKey = canonicalPhoneKey(rawNumber)
-                        if (canonicalKey.isNotBlank()) {
-                            val dedupeKey = Pair(contactId, canonicalKey)
-                            val existingIndex = seenIndexByKey[dedupeKey]
-                            val item =
-                                ContactItem(
-                                    id = contactId,
-                                    displayName = displayName.ifBlank { rawNumber },
-                                    phoneNumber = rawNumber,
-                                    nickname = nicknamesByContactId[contactId],
-                                    photoUri = photoUri,
-                                    digitsOnlyPhone = rawNumber.filter { it.isDigit() },
-                                    isStarred = isStarred,
-                                    isPrimary = isPrimary,
-                                )
-                            if (existingIndex == null) {
-                                seenIndexByKey[dedupeKey] = resultList.size
-                                resultList.add(item)
-                            } else if (isPrimary && !resultList[existingIndex].isPrimary) {
-                                resultList[existingIndex] = item
-                            }
-                        }
-                    } while (cursor.moveToNext())
-
-                    resultList
-                } ?: emptyList()
-        }.onFailure { e ->
-            if (e is CancellationException) throw e
-            if (e is SecurityException) {
-                DiagnosticsLogger.warn(TAG, "Contacts query blocked by permission: ${e.message}")
-            } else {
-                DiagnosticsLogger.error(TAG, "Contacts query failed", e)
-            }
-        }.getOrDefault(emptyList())
-    }
+                resultList
+            } ?: emptyList()
 
     private fun queryNicknames(): Map<Long, String> {
         val map = mutableMapOf<Long, String>()

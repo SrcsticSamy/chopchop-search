@@ -20,6 +20,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,8 +30,38 @@ import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DeviceFileRepo"
+private val WHITESPACE_SPLIT_REGEX = Regex("\\s+")
+
+/**
+ * Builds an escaped SQLite `LIKE ... ESCAPE '\'` selection clause and arguments for whitespace-split tokens.
+ */
+internal fun buildMediaStoreLikeClause(rawQuery: String): Pair<String, Array<String>> {
+    val trimmed = rawQuery.trim()
+    if (trimmed.isEmpty()) return "" to emptyArray()
+
+    val tokens = trimmed.split(WHITESPACE_SPLIT_REGEX).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return "" to emptyArray()
+
+    val clause =
+        tokens.joinToString(separator = " AND ") {
+            "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\'"
+        }
+    val args =
+        tokens
+            .map { token ->
+                val escaped =
+                    token
+                        .replace("\\", "\\\\")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_")
+                "%$escaped%"
+            }.toTypedArray()
+
+    return clause to args
+}
 
 /**
  * Local storage and MediaStore source adapter backing [SearchCatalog].
@@ -46,7 +78,10 @@ internal class DeviceFileRepository(
     private val _files = MutableStateFlow<List<FileItem>>(emptyList())
     val files: StateFlow<List<FileItem>> = _files.asStateFlow()
 
-    private val isDirty = AtomicBoolean(true)
+    private val dirtyVersion = AtomicInteger(1)
+
+    @Volatile
+    private var loadedVersion = 0
     private val isRefreshing = AtomicBoolean(false)
 
     @Volatile
@@ -61,7 +96,7 @@ internal class DeviceFileRepository(
             val observer =
                 object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
-                        isDirty.set(true)
+                        dirtyVersion.incrementAndGet()
                     }
                 }
             context.contentResolver.registerContentObserver(
@@ -87,20 +122,32 @@ internal class DeviceFileRepository(
             ) == PackageManager.PERMISSION_GRANTED
         }
 
-    fun isDirty(): Boolean = isDirty.get() || (_files.value.isEmpty() && hasFileAccess()) || (hasFileAccess() != lastAccessGranted)
+    fun isDirty(): Boolean =
+        loadedVersion != dirtyVersion.get() ||
+            (_files.value.isEmpty() && hasFileAccess()) ||
+            (hasFileAccess() != lastAccessGranted)
 
-    fun refreshFiles() {
+    fun refreshFiles(force: Boolean = false) {
         val currentAccess = hasFileAccess()
-        if (!isDirty.get() && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {
+        val targetVersion = dirtyVersion.get()
+        if (!force && loadedVersion == targetVersion && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {
             return
         }
         if (!isRefreshing.compareAndSet(false, true)) return
 
         coroutineScope.launch(Dispatchers.IO) {
             try {
+                val queryVersion = dirtyVersion.get()
+                val queried = queryHotFiles(currentAccess)
                 lastAccessGranted = currentAccess
-                isDirty.set(false)
-                _files.value = queryHotFiles(currentAccess)
+                _files.value = queried
+                loadedVersion = queryVersion
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                DiagnosticsLogger.warn(TAG, "Hot file MediaStore query blocked: ${e.message}")
+            } catch (e: Exception) {
+                DiagnosticsLogger.error(TAG, "Hot file MediaStore query failed", e)
             } finally {
                 isRefreshing.set(false)
             }
@@ -130,10 +177,8 @@ internal class DeviceFileRepository(
                         MediaStore.Files.FileColumns.MIME_TYPE,
                         MediaStore.Files.FileColumns.SIZE,
                     )
-                val selection =
-                    "${MediaStore.Files.FileColumns.SIZE} > 0 AND " +
-                        "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?"
-                val selectionArgs = arrayOf("%$trimmed%")
+                val (likeClause, selectionArgs) = buildMediaStoreLikeClause(trimmed)
+                val selection = "${MediaStore.Files.FileColumns.SIZE} > 0 AND $likeClause"
                 val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
                 val externalUri = MediaStore.Files.getContentUri("external")
 
@@ -160,6 +205,9 @@ internal class DeviceFileRepository(
 
                         var count = 0
                         while (cursor.moveToNext() && count < 250) {
+                            if (count and 63 == 0) {
+                                currentCoroutineContext().ensureActive()
+                            }
                             val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
                             if (path.isBlank() || path.contains("/.")) continue
 
@@ -180,7 +228,7 @@ internal class DeviceFileRepository(
                                     mimeType = mimeType,
                                     sizeBytes = size,
                                     parentDirectory = parent,
-                                    contentUri = "$externalUri/$id",
+                                    contentUri = if (id > 0L) "$externalUri/$id" else null,
                                 )
                             count++
                         }
@@ -230,80 +278,72 @@ internal class DeviceFileRepository(
             )
         }
 
-    private fun queryHotFiles(hasBroadAccess: Boolean): List<FileItem> {
+    private suspend fun queryHotFiles(hasBroadAccess: Boolean): List<FileItem> {
         val fileMap = LinkedHashMap<String, FileItem>(1024)
 
-        runCatching {
-            val projection =
-                arrayOf(
-                    MediaStore.Files.FileColumns._ID,
-                    MediaStore.Files.FileColumns.DISPLAY_NAME,
-                    MediaStore.Files.FileColumns.DATA,
-                    MediaStore.Files.FileColumns.MIME_TYPE,
-                    MediaStore.Files.FileColumns.SIZE,
-                )
+        val projection =
+            arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                MediaStore.Files.FileColumns.DATA,
+                MediaStore.Files.FileColumns.MIME_TYPE,
+                MediaStore.Files.FileColumns.SIZE,
+            )
 
-            val selection =
-                "${MediaStore.Files.FileColumns.SIZE} > 0 AND " +
-                    "${MediaStore.Files.FileColumns.MIME_TYPE} IS NOT NULL"
-            val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
-            val externalUri = MediaStore.Files.getContentUri("external")
+        val selection = "${MediaStore.Files.FileColumns.SIZE} > 0"
+        val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+        val externalUri = MediaStore.Files.getContentUri("external")
 
-            val queryArgs =
-                Bundle().apply {
-                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
-                    putInt(ContentResolver.QUERY_ARG_LIMIT, 800)
-                }
-
-            context.contentResolver
-                .query(
-                    externalUri,
-                    projection,
-                    queryArgs,
-                    null,
-                )?.use { cursor ->
-                    val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
-                    val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                    val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                    val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
-                    val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
-
-                    var count = 0
-                    while (cursor.moveToNext() && count < 800) {
-                        val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
-                        if (path.isBlank() || path.contains("/.")) continue
-
-                        val rawName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
-                        val displayName = rawName.ifBlank { path.substringAfterLast('/') }
-                        if (displayName.isBlank() || displayName.startsWith(".")) continue
-
-                        val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
-                        val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
-                        val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                        val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
-
-                        fileMap[path] =
-                            FileItem(
-                                id = id,
-                                displayName = displayName,
-                                path = path,
-                                mimeType = mimeType,
-                                sizeBytes = size,
-                                parentDirectory = parent,
-                                contentUri = "$externalUri/$id",
-                            )
-                        count++
-                    }
-                }
-        }.onFailure { e ->
-            if (e is CancellationException) throw e
-            if (e is SecurityException) {
-                DiagnosticsLogger.warn(TAG, "Hot file MediaStore query blocked: ${e.message}")
-            } else {
-                DiagnosticsLogger.error(TAG, "Hot file MediaStore query failed", e)
+        val queryArgs =
+            Bundle().apply {
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
+                putInt(ContentResolver.QUERY_ARG_LIMIT, 800)
             }
-        }
+
+        context.contentResolver
+            .query(
+                externalUri,
+                projection,
+                queryArgs,
+                null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val dataIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                val mimeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+
+                var count = 0
+                while (cursor.moveToNext() && count < 800) {
+                    if (count and 63 == 0) {
+                        currentCoroutineContext().ensureActive()
+                    }
+                    val path = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                    if (path.isBlank() || path.contains("/.")) continue
+
+                    val rawName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                    val displayName = rawName.ifBlank { path.substringAfterLast('/') }
+                    if (displayName.isBlank() || displayName.startsWith(".")) continue
+
+                    val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
+                    val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                    val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                    val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
+
+                    fileMap[path] =
+                        FileItem(
+                            id = id,
+                            displayName = displayName,
+                            path = path,
+                            mimeType = mimeType,
+                            sizeBytes = size,
+                            parentDirectory = parent,
+                            contentUri = if (id > 0L) "$externalUri/$id" else null,
+                        )
+                    count++
+                }
+            }
 
         if (hasBroadAccess) {
             val publicDirs =
@@ -333,7 +373,7 @@ internal class DeviceFileRepository(
         return fileMap.values.toList()
     }
 
-    private fun scanDirectory(
+    private suspend fun scanDirectory(
         dir: File,
         depth: Int,
         maxDepth: Int,
@@ -341,11 +381,19 @@ internal class DeviceFileRepository(
         budget: Int,
         nameFilter: String? = null,
     ): Int {
+        currentCoroutineContext().ensureActive()
         if (depth > maxDepth || budget <= 0) return 0
         var added = 0
+        val nameTokens =
+            nameFilter
+                ?.trim()
+                ?.split(WHITESPACE_SPLIT_REGEX)
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
 
         val children = dir.listFiles() ?: return 0
         for (file in children) {
+            currentCoroutineContext().ensureActive()
             if (added >= budget) break
             val name = file.name
             if (name.startsWith(".")) continue
@@ -353,7 +401,7 @@ internal class DeviceFileRepository(
             if (file.isDirectory) {
                 added += scanDirectory(file, depth + 1, maxDepth, outMap, budget - added, nameFilter)
             } else {
-                if (nameFilter != null && !name.contains(nameFilter, ignoreCase = true)) {
+                if (nameTokens.isNotEmpty() && !nameTokens.all { name.contains(it, ignoreCase = true) }) {
                     continue
                 }
                 val path = file.absolutePath

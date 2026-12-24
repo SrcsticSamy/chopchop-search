@@ -73,9 +73,9 @@ internal interface SearchCatalogBackend : Closeable {
 
     fun refreshSettings()
 
-    fun refreshContacts()
+    fun refreshContacts(force: Boolean = false)
 
-    fun refreshFiles()
+    fun refreshFiles(force: Boolean = false)
 
     suspend fun searchMoreFiles(
         query: String,
@@ -178,15 +178,15 @@ internal class DefaultSearchCatalog(
             hasWarmStarted = true
             lastFullRefreshMs = clockMs()
         }
-        refreshAllSources()
+        refreshAllSources(force = true)
     }
 
-    private fun refreshAllSources() {
+    private fun refreshAllSources(force: Boolean = false) {
         backend.refreshApps()
         backend.refreshRecentApps()
         backend.refreshSettings()
-        backend.refreshContacts()
-        backend.refreshFiles()
+        backend.refreshContacts(force = force)
+        backend.refreshFiles(force = force)
     }
 
     override suspend fun searchMoreFiles(
@@ -275,9 +275,9 @@ class AndroidSearchCatalog private constructor(
 
                     override fun refreshSettings() = settingsRepo.refreshSettings()
 
-                    override fun refreshContacts() = contactsRepo.refreshContacts()
+                    override fun refreshContacts(force: Boolean) = contactsRepo.refreshContacts(force = force)
 
-                    override fun refreshFiles() = filesRepo.refreshFiles()
+                    override fun refreshFiles(force: Boolean) = filesRepo.refreshFiles(force = force)
 
                     override suspend fun searchMoreFiles(
                         query: String,

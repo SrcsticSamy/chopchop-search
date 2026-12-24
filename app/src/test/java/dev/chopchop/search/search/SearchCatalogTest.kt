@@ -47,7 +47,9 @@ private class FakeCatalogBackend(
     var recentAppsRefreshes: Int = 0
     var settingsRefreshes: Int = 0
     var contactsRefreshes: Int = 0
+    var contactsForceRefreshes: Int = 0
     var filesRefreshes: Int = 0
+    var filesForceRefreshes: Int = 0
     var closedCount: Int = 0
 
     val launchedApps = mutableListOf<AppItem>()
@@ -73,12 +75,14 @@ private class FakeCatalogBackend(
         settingsRefreshes++
     }
 
-    override fun refreshContacts() {
+    override fun refreshContacts(force: Boolean) {
         contactsRefreshes++
+        if (force) contactsForceRefreshes++
     }
 
-    override fun refreshFiles() {
+    override fun refreshFiles(force: Boolean) {
         filesRefreshes++
+        if (force) filesForceRefreshes++
     }
 
     override suspend fun searchMoreFiles(
@@ -267,7 +271,9 @@ class SearchCatalogTest {
             assertEquals(4, backend.recentAppsRefreshes)
             assertEquals(2, backend.settingsRefreshes)
             assertEquals(3, backend.contactsRefreshes)
+            assertEquals(1, backend.contactsForceRefreshes)
             assertEquals(2, backend.filesRefreshes)
+            assertEquals(1, backend.filesForceRefreshes)
         }
 
     @Test
@@ -403,4 +409,22 @@ class SearchCatalogTest {
             assertEquals(GestureType.DOUBLE_WRIST_TWIST, settingsRepository.userSettings.first().selectedGesture)
             sharedIoScope.cancel()
         }
+
+    @Test
+    fun buildMediaStoreLikeClause_escapesWildcardsAndSplitsMultiTokenQueries() {
+        val (blankClause, blankArgs) = buildMediaStoreLikeClause("   ")
+        assertEquals("", blankClause)
+        assertEquals(0, blankArgs.size)
+
+        val (singleClause, singleArgs) = buildMediaStoreLikeClause("100%_report\\final")
+        assertEquals("_display_name LIKE ? ESCAPE '\\'", singleClause)
+        assertEquals(listOf("%100\\%\\_report\\\\final%"), singleArgs.toList())
+
+        val (multiClause, multiArgs) = buildMediaStoreLikeClause("  annual   2025_pdf  ")
+        assertEquals(
+            "_display_name LIKE ? ESCAPE '\\' AND _display_name LIKE ? ESCAPE '\\'",
+            multiClause,
+        )
+        assertEquals(listOf("%annual%", "%2025\\_pdf%"), multiArgs.toList())
+    }
 }
