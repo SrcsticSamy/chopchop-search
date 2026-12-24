@@ -28,11 +28,9 @@
 
 ## Under the Hood
 
-- **Pocket-proof gesture engine (`0 Hz` when locked)** — Separates gravity from real hand motion, checks chop angle and recoil timing (`< 450ms`) with a gyroscope twist lockout, and verifies actual rotation angle on wrist twists so bumps and pockets don't false-fire. All sensors unregister completely (`0 Hz` battery draw) the instant your screen turns off, locks, or enters a call.
-- **Instant, typo-tolerant parallel search** — Searches Apps, Settings, Contacts, and Files simultaneously across four tiers: prefixes and CamelCase (`tube` → *YouTube*), acronyms (`gc` → *Google Chrome*), partial letter sequences, and 1-letter typos (`gmal` → *Gmail*), boosted by 48-hour recency—using pre-tokenized items so threads never wait on a shared lock.
-- **Tiny `~2.8 MB` pure Kotlin & Compose app** — Built with zero heavy code-generation frameworks (no Hilt, KSP, or reflection) and no bloated icon libraries, pairing an 80-icon memory cache with an ART startup profile so the overlay renders on frame one. Includes `v1.0.3` gesture-driven transitions—swipe-down dismiss, Predictive Back, scale-up app launch, and live tab glide.
-- **OS-enforced offline privacy** — ChopChop does not declare Android's `INTERNET` permission, so the operating system itself blocks all network access. Cloud backup is disabled (`allowBackup="false"`), and app discovery uses narrow `<queries>` instead of broad `QUERY_ALL_PACKAGES` scanning.
-- **Play-free reproducible builds & 280+ tests** — Strips Google's encrypted Play metadata block and `.git` build stamps for F-Droid verification, derives `versionCode` deterministically from the version tag, includes a `15,000`-sample sensor CSV recorder for hardware tuning, and runs 280+ automated unit and UI tests on every release.
+| Pocket-Proof Gesture Engine | Typo-Tolerant Parallel Search | OS-Enforced Offline Privacy |
+| :--- | :--- | :--- |
+| Separates gravity from hand motion, verifies chop angle and `< 450ms` recoil with a gyro twist lockout, and unregisters all sensors (`0 Hz`) the moment your screen locks or enters a call. | Ranks Apps, Settings, Contacts, and Files at once across prefixes, CamelCase (`tube` → *YouTube*), acronyms (`gc` → *Chrome*), and typos (`gmal` → *Gmail*). | Declares **zero `INTERNET` permission** so Android itself blocks network access. Cloud backup is disabled (`allowBackup="false"`), using narrow `<queries>` instead of full-device scanning. |
 
 <details>
 <summary><b>Permissions &amp; Privacy Model</b></summary>
