@@ -56,6 +56,11 @@ android {
         compose = true
     }
 
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -86,7 +91,7 @@ dependencies {
 }
 
 ktlint {
-    version.set("1.3.1")
+    version.set(libs.versions.ktlintEngine)
     android.set(true)
     ignoreFailures.set(false)
 }

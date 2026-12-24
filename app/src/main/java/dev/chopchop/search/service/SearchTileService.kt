@@ -1,5 +1,6 @@
 package dev.chopchop.search.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -36,8 +37,13 @@ class SearchTileService : TileService() {
                 )
             startActivityAndCollapse(pendingIntent)
         } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+            startLegacyActivityAndCollapse(intent)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun startLegacyActivityAndCollapse(intent: Intent) {
+        startActivityAndCollapse(intent)
     }
 }

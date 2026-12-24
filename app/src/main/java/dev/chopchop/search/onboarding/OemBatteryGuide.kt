@@ -285,20 +285,11 @@ class AndroidDeviceReadinessReader(
             }
         val appOps = appContext.getSystemService(AppOpsManager::class.java)
         val mode =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps?.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    appContext.packageName,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps?.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    appContext.packageName,
-                )
-            }
+            appOps?.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                appContext.packageName,
+            )
         val usageAccess = mode == AppOpsManager.MODE_ALLOWED
         return PermissionStatus(
             hasOverlayPermission = overlay,

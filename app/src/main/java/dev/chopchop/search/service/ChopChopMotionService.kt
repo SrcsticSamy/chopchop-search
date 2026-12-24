@@ -368,19 +368,17 @@ class ChopChopMotionService :
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel =
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "ChopChop Motion Detection",
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = "Monitors motion gestures to launch search overlay"
-                    setShowBadge(false)
-                }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
-        }
+        val channel =
+            NotificationChannel(
+                CHANNEL_ID,
+                "ChopChop Motion Detection",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Monitors motion gestures to launch search overlay"
+                setShowBadge(false)
+            }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager?.createNotificationChannel(channel)
     }
 
     private fun buildNotification(): Notification {
@@ -406,21 +404,12 @@ class ChopChopMotionService :
                     action = ACTION_RESUME
                 }
             val resumePendingIntent =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    PendingIntent.getForegroundService(
-                        this,
-                        RESUME_REQUEST_CODE,
-                        resumeIntent,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                } else {
-                    PendingIntent.getService(
-                        this,
-                        RESUME_REQUEST_CODE,
-                        resumeIntent,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                }
+                PendingIntent.getForegroundService(
+                    this,
+                    RESUME_REQUEST_CODE,
+                    resumeIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
             builder
                 .setContentTitle(getString(R.string.notification_title_paused))
                 .setContentText(getString(R.string.notification_text_paused))
@@ -435,21 +424,12 @@ class ChopChopMotionService :
                     action = ACTION_PAUSE_1H
                 }
             val pausePendingIntent =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    PendingIntent.getForegroundService(
-                        this,
-                        PAUSE_REQUEST_CODE,
-                        pauseIntent,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                } else {
-                    PendingIntent.getService(
-                        this,
-                        PAUSE_REQUEST_CODE,
-                        pauseIntent,
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                }
+                PendingIntent.getForegroundService(
+                    this,
+                    PAUSE_REQUEST_CODE,
+                    pauseIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
             builder
                 .setContentTitle(getString(R.string.notification_title_active))
                 .setContentText(getString(R.string.notification_text_active))
