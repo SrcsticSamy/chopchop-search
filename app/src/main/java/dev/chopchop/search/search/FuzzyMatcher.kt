@@ -77,9 +77,8 @@ internal object FuzzyMatcher {
     private val targetCacheLock = Any()
     private val targetCache =
         object : LinkedHashMap<String, PreparedTarget>(256, 0.75f, true) {
-            override fun removeEldestEntry(
-                eldest: MutableMap.MutableEntry<String, PreparedTarget>?,
-            ): Boolean = size > MAX_TARGET_CACHE_ENTRIES
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PreparedTarget>?): Boolean =
+                size > MAX_TARGET_CACHE_ENTRIES
         }
 
     internal class PreparedTarget(
@@ -125,11 +124,9 @@ internal object FuzzyMatcher {
             }
         }
 
-        fun wordStarts(treatDotAsDelimiter: Boolean): IntArray =
-            if (treatDotAsDelimiter) wordStartsWithDot else wordStartsDefault
+        fun wordStarts(treatDotAsDelimiter: Boolean): IntArray = if (treatDotAsDelimiter) wordStartsWithDot else wordStartsDefault
 
-        fun wordsLower(treatDotAsDelimiter: Boolean): Array<String> =
-            if (treatDotAsDelimiter) wordsLowerWithDot else wordsLowerDefault
+        fun wordsLower(treatDotAsDelimiter: Boolean): Array<String> = if (treatDotAsDelimiter) wordsLowerWithDot else wordsLowerDefault
     }
 
     internal class PreparedQuery(
