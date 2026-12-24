@@ -44,6 +44,7 @@ private class FakeCatalogBackend(
     var filesDirty: Boolean = false
 
     var appsRefreshes: Int = 0
+    var recentAppsRefreshes: Int = 0
     var settingsRefreshes: Int = 0
     var contactsRefreshes: Int = 0
     var filesRefreshes: Int = 0
@@ -62,6 +63,10 @@ private class FakeCatalogBackend(
 
     override fun refreshApps() {
         appsRefreshes++
+    }
+
+    override fun refreshRecentApps() {
+        recentAppsRefreshes++
     }
 
     override fun refreshSettings() {
@@ -217,7 +222,7 @@ class SearchCatalogTest {
         }
 
     @Test
-    fun refreshIfNeeded_afterStalenessTimeoutElapses_forcesFullRefreshAndResetsWindow() =
+    fun refreshIfNeeded_afterStalenessTimeoutElapses_doesNotReRunFullAppsRefresh_andForceRefreshDoes() =
         runTest {
             var nowMs = 1_000L
             val backend = FakeCatalogBackend()
@@ -230,6 +235,7 @@ class SearchCatalogTest {
 
             catalog.warmUp()
             assertEquals(1, backend.appsRefreshes)
+            assertEquals(1, backend.recentAppsRefreshes)
             assertEquals(1, backend.settingsRefreshes)
             assertEquals(1, backend.contactsRefreshes)
             assertEquals(1, backend.filesRefreshes)
@@ -239,17 +245,28 @@ class SearchCatalogTest {
             backend.filesDirty = false
             catalog.refreshIfNeeded()
 
-            assertEquals(2, backend.appsRefreshes)
-            assertEquals(2, backend.settingsRefreshes)
-            assertEquals(2, backend.contactsRefreshes)
-            assertEquals(2, backend.filesRefreshes)
+            assertEquals(1, backend.appsRefreshes)
+            assertEquals(2, backend.recentAppsRefreshes)
+            assertEquals(1, backend.settingsRefreshes)
+            assertEquals(1, backend.contactsRefreshes)
+            assertEquals(1, backend.filesRefreshes)
 
             nowMs = 45_000L
+            backend.contactsDirty = true
             catalog.refreshIfNeeded()
 
-            assertEquals(2, backend.appsRefreshes)
-            assertEquals(2, backend.settingsRefreshes)
+            assertEquals(1, backend.appsRefreshes)
+            assertEquals(3, backend.recentAppsRefreshes)
+            assertEquals(1, backend.settingsRefreshes)
             assertEquals(2, backend.contactsRefreshes)
+            assertEquals(1, backend.filesRefreshes)
+
+            catalog.forceRefresh()
+
+            assertEquals(2, backend.appsRefreshes)
+            assertEquals(4, backend.recentAppsRefreshes)
+            assertEquals(2, backend.settingsRefreshes)
+            assertEquals(3, backend.contactsRefreshes)
             assertEquals(2, backend.filesRefreshes)
         }
 

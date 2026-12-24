@@ -150,19 +150,17 @@ internal class DefaultSearchCatalog(
     }
 
     override fun refreshIfNeeded() {
-        val now = clockMs()
-        val shouldRefreshAll =
+        val shouldInitialRefresh =
             synchronized(refreshLock) {
-                val isStale = !hasWarmStarted || (now - lastFullRefreshMs) > stalenessTimeoutMs
-                if (isStale) {
+                if (!hasWarmStarted) {
                     hasWarmStarted = true
-                    lastFullRefreshMs = now
+                    lastFullRefreshMs = clockMs()
                     true
                 } else {
                     false
                 }
             }
-        if (shouldRefreshAll) {
+        if (shouldInitialRefresh) {
             refreshAllSources()
         } else {
             backend.refreshRecentApps()

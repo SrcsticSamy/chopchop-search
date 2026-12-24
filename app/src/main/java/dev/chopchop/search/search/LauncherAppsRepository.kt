@@ -14,8 +14,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +49,7 @@ internal class LauncherAppsRepository(
     val recentPackageNames: StateFlow<List<String>> = _recentPackageNames.asStateFlow()
 
     private var refreshJob: Job? = null
+    private var recentAppsJob: Job? = null
     private val refreshLock = Any()
 
     private val callback =
@@ -66,6 +65,7 @@ internal class LauncherAppsRepository(
                 packageName: String,
                 user: UserHandle,
             ) {
+                AppIconCache.invalidatePackage(packageName)
                 debouncedRefreshApps()
             }
 
@@ -73,6 +73,7 @@ internal class LauncherAppsRepository(
                 packageName: String,
                 user: UserHandle,
             ) {
+                AppIconCache.invalidatePackage(packageName)
                 debouncedRefreshApps()
             }
 
@@ -89,6 +90,7 @@ internal class LauncherAppsRepository(
                 user: UserHandle,
                 replacing: Boolean,
             ) {
+                packageNames?.forEach { AppIconCache.invalidatePackage(it) }
                 debouncedRefreshApps()
             }
         }
@@ -106,10 +108,14 @@ internal class LauncherAppsRepository(
     }
 
     fun refreshRecentApps() {
-        coroutineScope.launch(Dispatchers.IO) {
-            val recents = queryRecentPackages()
-            coroutineContext.ensureActive()
-            _recentPackageNames.value = recents
+        synchronized(refreshLock) {
+            recentAppsJob?.cancel()
+            recentAppsJob =
+                coroutineScope.launch(Dispatchers.IO) {
+                    val recents = queryRecentPackages()
+                    coroutineContext.ensureActive()
+                    _recentPackageNames.value = recents
+                }
         }
     }
 
@@ -126,10 +132,8 @@ internal class LauncherAppsRepository(
                         delay(delayMs)
                     }
                     val apps = queryInstalledApps()
-                    val recents = queryRecentPackages()
                     coroutineContext.ensureActive()
                     _installedApps.value = apps
-                    _recentPackageNames.value = recents
                 }
         }
     }
@@ -170,16 +174,10 @@ internal class LauncherAppsRepository(
                 .filter { it.applicationInfo.packageName != context.packageName }
                 .map { info ->
                     coroutineContext.ensureActive()
-                    val iconBitmap =
-                        runCatching {
-                            info.getBadgedIcon(0)?.toBitmap(width = 96, height = 96)?.asImageBitmap()
-                        }.getOrNull()
-
                     AppItem(
                         label = info.label?.toString() ?: info.applicationInfo.packageName,
                         packageName = info.applicationInfo.packageName,
                         className = info.componentName.className,
-                        icon = iconBitmap,
                     )
                 }.sortedBy { it.label.lowercase() }
         } catch (e: CancellationException) {
@@ -258,6 +256,8 @@ internal class LauncherAppsRepository(
         synchronized(refreshLock) {
             refreshJob?.cancel()
             refreshJob = null
+            recentAppsJob?.cancel()
+            recentAppsJob = null
         }
         try {
             launcherApps.unregisterCallback(callback)

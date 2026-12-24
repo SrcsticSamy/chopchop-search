@@ -52,7 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SettingItem
+import dev.chopchop.search.search.rememberAppIcon
 import dev.chopchop.search.theme.SignalRed
 
 @Composable
@@ -76,6 +78,24 @@ internal fun DotMatrixGlyph(
             }
         }
     }
+}
+
+/**
+ * Lazily loads and renders an [AppItem]'s launcher icon from [dev.chopchop.search.search.AppIconCache].
+ */
+@Composable
+internal fun AppIcon(
+    app: AppItem,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(8.dp),
+) {
+    val icon = rememberAppIcon(app.packageName, app.className)
+    AppIcon(
+        icon = icon,
+        contentDescription = app.label,
+        modifier = modifier,
+        shape = shape,
+    )
 }
 
 /**

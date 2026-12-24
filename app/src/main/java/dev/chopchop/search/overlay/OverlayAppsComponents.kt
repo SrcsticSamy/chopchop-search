@@ -185,8 +185,7 @@ internal fun TopAppHeroCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIcon(
-                icon = app.icon,
-                contentDescription = app.label,
+                app = app,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.size(48.dp),
             )
@@ -232,8 +231,7 @@ internal fun ZeroStateAppItem(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppIcon(
-            icon = app.icon,
-            contentDescription = app.label,
+            app = app,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.size(46.dp),
         )
@@ -272,8 +270,7 @@ internal fun CompactAppPill(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AppIcon(
-                icon = app.icon,
-                contentDescription = app.label,
+                app = app,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.size(32.dp),
             )
