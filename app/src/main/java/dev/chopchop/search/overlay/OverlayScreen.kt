@@ -2,9 +2,6 @@ package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -30,16 +25,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -47,7 +39,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -64,10 +55,7 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.theme.ChopChopTheme
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Root Spotlight overlay composable styled as a dot-matrix monochrome + Signal Red search sheet:
@@ -91,7 +79,6 @@ fun OverlayScreen(
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val density = LocalDensity.current
     val isInspectionMode = LocalInspectionMode.current
 
     val categories = uiState.enabledCategories
@@ -106,7 +93,6 @@ fun OverlayScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentQuery by rememberUpdatedState(uiState.query)
     val currentIsDismissing by rememberUpdatedState(effectiveDismissing)
-    val currentOnExitFadeComplete by rememberUpdatedState(onExitFadeComplete)
     val currentOnAction by rememberUpdatedState(onAction)
 
     DisposableEffect(lifecycleOwner) {
@@ -154,47 +140,16 @@ fun OverlayScreen(
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val currentImeBottomPx = WindowInsets.ime.getBottom(density)
-    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
-    var rememberedPortraitImePx by rememberSaveable { mutableIntStateOf(0) }
-    var rememberedLandscapeImePx by rememberSaveable { mutableIntStateOf(0) }
-    val rememberedImeForOrientation = if (isLandscape) rememberedLandscapeImePx else rememberedPortraitImePx
-    LaunchedEffect(imeTargetBottomPx, isLandscape, effectiveDismissing) {
-        if (!effectiveDismissing && imeTargetBottomPx > 0) {
-            if (isLandscape) rememberedLandscapeImePx = imeTargetBottomPx else rememberedPortraitImePx = imeTargetBottomPx
-        }
-    }
-    val effectiveOpenImePx = maxOf(currentImeBottomPx, imeTargetBottomPx, rememberedImeForOrientation)
-    var frozenImeBottomPx by remember { mutableIntStateOf(effectiveOpenImePx) }
-    SideEffect { if (!effectiveDismissing) frozenImeBottomPx = effectiveOpenImePx }
-    val insetImePx = if (effectiveDismissing) frozenImeBottomPx else effectiveOpenImePx
-    val bottomInsetDp = with(density) { maxOf(insetImePx, navBarBottomPx).toDp() }
-
-    val motionProgress = remember { Animatable(if (isInspectionMode) 1f else 0f) }
-    val latestImeBottomPx by rememberUpdatedState(currentImeBottomPx)
-    val currentIsImeAnimating by rememberUpdatedState(isImeAnimating)
-    LaunchedEffect(isVisible, isClosingWithoutLaunch) {
-        if (isClosingWithoutLaunch) {
-            coroutineScope {
-                val fadeJob =
-                    launch {
-                        motionProgress.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
-                        currentOnExitFadeComplete()
-                    }
-                val imeJob =
-                    launch {
-                        withTimeoutOrNull(400) {
-                            snapshotFlow { latestImeBottomPx <= 0 && !currentIsImeAnimating }.first { it }
-                        }
-                    }
-                fadeJob.join()
-                imeJob.join()
-            }
-            currentOnAction(OverlayAction.DismissRequested)
-        } else if (isVisible) {
-            motionProgress.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
-        }
-    }
+    val imeInsets = rememberOverlayImeInsets(imeTargetBottomPx, isLandscape, effectiveDismissing)
+    val motionProgress =
+        rememberOverlayMotionProgress(
+            isVisible = isVisible,
+            isClosingWithoutLaunch = isClosingWithoutLaunch,
+            currentImeBottomPx = imeInsets.currentImeBottomPx,
+            isImeAnimating = isImeAnimating,
+            onExitFadeComplete = onExitFadeComplete,
+            onDismissRequested = { currentOnAction(OverlayAction.DismissRequested) },
+        )
 
     val currentOnBeginDismiss by rememberUpdatedState(onBeginDismiss)
     val currentCategories by rememberUpdatedState(categories)
@@ -262,7 +217,7 @@ fun OverlayScreen(
     BackHandler(enabled = !effectiveDismissing) { triggerDismiss() }
 
     val maxCardHeight =
-        if (isLandscape || effectiveOpenImePx > 0) {
+        if (isLandscape || imeInsets.effectiveOpenImePx > 0) {
             500.dp
         } else {
             minOf(500.dp, (configuration.screenHeightDp * 0.50f).dp)
@@ -283,7 +238,7 @@ fun OverlayScreen(
                     .testTag("overlay_card")
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(16.dp, if (isLandscape) 8.dp else 24.dp, 16.dp, (if (isLandscape) 8.dp else 12.dp) + bottomInsetDp)
+                    .padding(16.dp, if (isLandscape) 8.dp else 24.dp, 16.dp, (if (isLandscape) 8.dp else 12.dp) + imeInsets.bottomInsetDp)
                     .heightIn(max = maxCardHeight)
                     .fillMaxHeight()
                     .fillMaxWidth()
