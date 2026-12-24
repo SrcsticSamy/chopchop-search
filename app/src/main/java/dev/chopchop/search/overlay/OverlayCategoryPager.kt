@@ -24,7 +24,7 @@ internal fun OverlayCategoryPager(
         state = pagerState,
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        beyondViewportPageCount = 0,
+        beyondViewportPageCount = 1,
         key = { categories.getOrNull(it) ?: it },
     ) { pageIndex ->
         when (categories.getOrNull(pageIndex)) {

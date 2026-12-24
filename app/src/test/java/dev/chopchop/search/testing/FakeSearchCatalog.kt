@@ -1,5 +1,6 @@
 package dev.chopchop.search.testing
 
+import android.os.Bundle
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.CatalogSnapshot
 import dev.chopchop.search.search.ContactItem
@@ -35,6 +36,7 @@ class FakeSearchCatalog(
     override val snapshot: StateFlow<CatalogSnapshot> = _snapshot.asStateFlow()
 
     val launchedApps = mutableListOf<AppItem>()
+    val launchedAppOptions = mutableListOf<Bundle?>()
     val launchedSettings = mutableListOf<SettingItem>()
     val dialedContacts = mutableListOf<ContactItem>()
     val messagedContacts = mutableListOf<ContactItem>()
@@ -93,6 +95,14 @@ class FakeSearchCatalog(
     override fun launchApp(app: AppItem): Boolean {
         launchedApps.add(app)
         return true
+    }
+
+    override fun launchApp(
+        app: AppItem,
+        launchOptions: Bundle?,
+    ): Boolean {
+        launchedAppOptions.add(launchOptions)
+        return launchApp(app)
     }
 
     override fun launchSetting(setting: SettingItem): Boolean {

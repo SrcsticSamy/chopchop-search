@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -144,23 +146,33 @@ internal class LauncherAppsRepository(
         }
     }
 
-    fun launchApp(appItem: AppItem): Boolean =
+    fun launchApp(
+        appItem: AppItem,
+        launchOptions: Bundle? = null,
+    ): Boolean =
         try {
             val componentName = ComponentName(appItem.packageName, appItem.className)
-            launcherApps.startMainActivity(componentName, Process.myUserHandle(), null, null)
+            launcherApps.startMainActivity(componentName, Process.myUserHandle(), null, launchOptions)
             true
         } catch (_: Exception) {
-            fallbackLaunch(appItem.packageName)
+            fallbackLaunch(appItem.packageName, launchOptions)
         }
 
-    private fun fallbackLaunch(packageName: String): Boolean =
+    private fun fallbackLaunch(
+        packageName: String,
+        launchOptions: Bundle? = null,
+    ): Boolean =
         try {
             val intent =
                 context.packageManager.getLaunchIntentForPackage(packageName)?.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             if (intent != null) {
-                context.startActivity(intent)
+                if (launchOptions != null) {
+                    context.startActivity(intent, launchOptions)
+                } else {
+                    context.startActivity(intent)
+                }
                 true
             } else {
                 false

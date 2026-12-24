@@ -1,5 +1,6 @@
 package dev.chopchop.search.overlay
 
+import android.os.Bundle
 import androidx.annotation.StringRes
 import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
@@ -38,9 +39,18 @@ internal class OverlayLaunchHandler(
         onDismiss()
     }
 
-    fun launchApp(appItem: AppItem) {
+    fun launchApp(
+        appItem: AppItem,
+        launchOptions: Bundle? = null,
+    ) {
+        val launched =
+            if (launchOptions != null) {
+                searchCatalog.launchApp(appItem, launchOptions)
+            } else {
+                searchCatalog.launchApp(appItem)
+            }
         recordAndDismiss(
-            searchCatalog.launchApp(appItem),
+            launched,
             R.string.overlay_error_launch_app,
         ) { settingsRepository.recordAppLaunch(appItem.packageName) }
     }
@@ -78,6 +88,7 @@ internal class OverlayLaunchHandler(
         currentState: OverlayUiState,
         selection: CategorySelectionState,
         visibleCategory: SearchCategory?,
+        launchOptions: Bundle? = null,
     ) {
         val target =
             OverlayAutoJumpReducer.resolveImeGoCategory(
@@ -88,7 +99,7 @@ internal class OverlayLaunchHandler(
         when (target) {
             SearchCategory.APPS -> {
                 val app = if (currentState.query.isBlank()) currentState.zeroStateApps.firstOrNull() else currentState.topApp
-                if (app != null) launchApp(app)
+                if (app != null) launchApp(app, launchOptions)
             }
             SearchCategory.SETTINGS -> {
                 val setting = currentState.topSetting ?: return

@@ -1,5 +1,6 @@
 package dev.chopchop.search.overlay
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,9 +35,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.theme.SignalRed
+import kotlin.math.abs
 
 @Composable
 internal fun BentoCategoryTabBar(
@@ -44,11 +48,13 @@ internal fun BentoCategoryTabBar(
     matchCounts: Map<SearchCategory, Int>,
     query: String,
     isScrollInProgress: () -> Boolean = { false },
+    currentPageOffsetFraction: () -> Float = { 0f },
     onCategorySelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
     val current = currentPage()
+    val currentPosition = current + currentPageOffsetFraction()
     val scrolling = isScrollInProgress()
     val hasResultsStateDesc = stringResource(R.string.overlay_tab_has_results)
 
@@ -79,17 +85,25 @@ internal fun BentoCategoryTabBar(
             val showLedDot = isSelected || hasQueryMatches
 
             val pillAlpha = if (!isTabEnabled) 0.38f else 1f
+            val selectionFraction = (1f - abs(currentPosition - index)).coerceIn(0f, 1f)
             val pillBackground =
-                if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                }
+                lerp(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    MaterialTheme.colorScheme.primary,
+                    selectionFraction,
+                )
             val contentColor =
-                if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
+                lerp(
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    MaterialTheme.colorScheme.onPrimary,
+                    selectionFraction,
+                )
+            val borderAlpha = lerp(0.55f, 0f, selectionFraction)
+            val borderStroke =
+                if (borderAlpha > 0.01f) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = borderAlpha))
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    null
                 }
 
             Surface(
@@ -110,6 +124,7 @@ internal fun BentoCategoryTabBar(
                         }.testTag("category_pill_${category.name.lowercase()}"),
                 shape = RoundedCornerShape(17.dp),
                 color = pillBackground,
+                border = borderStroke,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

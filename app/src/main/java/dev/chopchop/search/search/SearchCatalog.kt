@@ -1,6 +1,7 @@
 package dev.chopchop.search.search
 
 import android.content.Context
+import android.os.Bundle
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,11 @@ interface SearchCatalog : Closeable {
     ): List<FileItem> = SearchEngine.filterFiles(snapshot.value.files, query, maxResults)
 
     fun launchApp(app: AppItem): Boolean
+
+    fun launchApp(
+        app: AppItem,
+        launchOptions: Bundle?,
+    ): Boolean = launchApp(app)
 
     fun launchSetting(setting: SettingItem): Boolean
 
@@ -83,6 +89,11 @@ internal interface SearchCatalogBackend : Closeable {
     ): List<FileItem>
 
     fun launchApp(app: AppItem): Boolean
+
+    fun launchApp(
+        app: AppItem,
+        launchOptions: Bundle?,
+    ): Boolean = launchApp(app)
 
     fun launchSetting(setting: SettingItem): Boolean
 
@@ -187,6 +198,11 @@ internal class DefaultSearchCatalog(
 
     override fun launchApp(app: AppItem): Boolean = backend.launchApp(app)
 
+    override fun launchApp(
+        app: AppItem,
+        launchOptions: Bundle?,
+    ): Boolean = backend.launchApp(app, launchOptions)
+
     override fun launchSetting(setting: SettingItem): Boolean = backend.launchSetting(setting)
 
     override fun dialContact(contact: ContactItem): Boolean = backend.dialContact(contact)
@@ -276,6 +292,11 @@ class AndroidSearchCatalog private constructor(
                     ): List<FileItem> = filesRepo.searchMoreFiles(query, maxResults)
 
                     override fun launchApp(app: AppItem): Boolean = appsRepo.launchApp(app)
+
+                    override fun launchApp(
+                        app: AppItem,
+                        launchOptions: Bundle?,
+                    ): Boolean = appsRepo.launchApp(app, launchOptions)
 
                     override fun launchSetting(setting: SettingItem): Boolean = settingsRepo.launchSetting(setting)
 

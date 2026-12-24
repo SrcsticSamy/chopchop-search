@@ -1,5 +1,6 @@
 package dev.chopchop.search.overlay
 
+import android.os.Bundle
 import androidx.lifecycle.ViewModelStore
 import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
@@ -2237,5 +2238,23 @@ class OverlayViewModelTest {
             immediateVm.onAction(OverlayAction.QueryChanged("media"))
             runCurrent()
             assertEquals(SearchCategory.CONTACTS, immediateVm.uiState.value.selectedCategory)
+        }
+
+    @Test
+    fun onAppClicked_withLaunchOptions_forwardsOptionsToSearchCatalog() =
+        runTest(testDispatcher) {
+            subscribeUiState()
+            advanceUntilIdle()
+
+            val targetApp = sampleApps[0]
+            val launchOptions = Bundle()
+            viewModel.onAction(OverlayAction.AppClicked(targetApp, launchOptions))
+            advanceUntilIdle()
+
+            assertEquals(1, searchCatalog.launchedApps.size)
+            assertEquals(targetApp, searchCatalog.launchedApps[0])
+            assertEquals(1, searchCatalog.launchedAppOptions.size)
+            assertEquals(launchOptions, searchCatalog.launchedAppOptions[0])
+            assertEquals(1, dismissCount)
         }
 }

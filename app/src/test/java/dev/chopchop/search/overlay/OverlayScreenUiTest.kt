@@ -14,11 +14,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SearchSnapshot
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.theme.ChopChopTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -184,5 +187,107 @@ class OverlayScreenUiTest {
         assertTrue("beginDismissCount=$beginDismissCount, exitFade=$exitFadeCompleted, actions=$actions", beginDismissCount == 1)
         assertTrue("exitFade=$exitFadeCompleted, actions=$actions", exitFadeCompleted)
         assertTrue("actions=$actions", actions.contains(OverlayAction.DismissRequested))
+    }
+
+    @Test
+    fun dragHandle_isDisplayed_andDownwardSwipeDismisses() {
+        var beginDismissCount = 0
+        var exitFadeCompleted = false
+        val actions = mutableListOf<OverlayAction>()
+
+        composeTestRule.setContent {
+            ChopChopTheme {
+                OverlayScreen(
+                    uiState =
+                        OverlayUiState(
+                            SearchSnapshot(
+                                query = "",
+                                isZeroState = true,
+                                zeroStateApps = sampleApps,
+                            ),
+                        ),
+                    onAction = { actions.add(it) },
+                    onBeginDismiss = { beginDismissCount++ },
+                    onExitFadeComplete = { exitFadeCompleted = true },
+                )
+            }
+        }
+
+        composeTestRule.mainClock.advanceTimeBy(350)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 420f, durationMillis = 120)
+        }
+        composeTestRule.mainClock.advanceTimeBy(400)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, beginDismissCount)
+        assertTrue(exitFadeCompleted)
+        assertTrue(actions.contains(OverlayAction.DismissRequested))
+    }
+
+    @Test
+    fun shortSlowDownwardDrag_springsBackWithoutDismissing() {
+        var beginDismissCount = 0
+        val actions = mutableListOf<OverlayAction>()
+
+        composeTestRule.setContent {
+            ChopChopTheme {
+                OverlayScreen(
+                    uiState =
+                        OverlayUiState(
+                            SearchSnapshot(
+                                query = "",
+                                isZeroState = true,
+                                zeroStateApps = sampleApps,
+                            ),
+                        ),
+                    onAction = { actions.add(it) },
+                    onBeginDismiss = { beginDismissCount++ },
+                )
+            }
+        }
+
+        composeTestRule.mainClock.advanceTimeBy(350)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("overlay_drag_handle", useUnmergedTree = true).performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 45f, durationMillis = 600)
+        }
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, beginDismissCount)
+        assertFalse(actions.contains(OverlayAction.DismissRequested))
+    }
+
+    @Test
+    fun appClick_emitsAppClickedAction() {
+        val actions = mutableListOf<OverlayAction>()
+
+        composeTestRule.setContent {
+            ChopChopTheme {
+                OverlayScreen(
+                    uiState =
+                        OverlayUiState(
+                            SearchSnapshot(
+                                query = "",
+                                isZeroState = true,
+                                zeroStateApps = sampleApps,
+                            ),
+                        ),
+                    onAction = { actions.add(it) },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Camera").performClick()
+        composeTestRule.waitForIdle()
+
+        val clicked = actions.filterIsInstance<OverlayAction.AppClicked>().firstOrNull()
+        assertEquals(sampleApps[0], clicked?.app)
     }
 }

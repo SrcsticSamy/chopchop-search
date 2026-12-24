@@ -1,5 +1,8 @@
 package dev.chopchop.search.overlay
 
+import android.app.ActivityOptions
+import android.os.Bundle
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
@@ -14,10 +17,32 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
+import kotlin.math.roundToInt
+
+internal fun buildScaleUpLaunchOptions(
+    rootView: View,
+    bounds: Rect?,
+): Bundle? {
+    val rect = bounds ?: return null
+    val width = rect.width.roundToInt()
+    val height = rect.height.roundToInt()
+    if (width <= 0 || height <= 0) return null
+    return runCatching {
+        ActivityOptions
+            .makeScaleUpAnimation(
+                rootView,
+                rect.left.roundToInt(),
+                rect.top.roundToInt(),
+                width,
+                height,
+            ).toBundle()
+    }.getOrNull()
+}
 
 internal data class OverlayImeInsets(
     val effectiveOpenImePx: Int,

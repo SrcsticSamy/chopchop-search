@@ -244,9 +244,14 @@ class OverlayViewModel(
             OverlayAction.ClearQuery -> handleClearQuery()
             is OverlayAction.CategorySelected -> handleCategorySelected(action.category)
             is OverlayAction.ImeGo ->
-                launchHandler.handleImeGo(uiState.value, categorySelectionFlow.value, action.visibleCategory)
+                launchHandler.handleImeGo(
+                    uiState.value,
+                    categorySelectionFlow.value,
+                    action.visibleCategory,
+                    action.launchOptions,
+                )
             OverlayAction.LoadMoreFiles -> handleLoadMoreFiles()
-            is OverlayAction.AppClicked -> launchHandler.launchApp(action.app)
+            is OverlayAction.AppClicked -> launchHandler.launchApp(action.app, action.launchOptions)
             is OverlayAction.ContactDialClicked -> launchHandler.dialContact(action.contact)
             is OverlayAction.ContactMessageClicked -> launchHandler.messageContact(action.contact)
             is OverlayAction.FileClicked -> launchHandler.openFile(action.file)

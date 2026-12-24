@@ -1,5 +1,6 @@
 package dev.chopchop.search.overlay
 
+import android.os.Bundle
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.ContactItem
@@ -20,12 +21,14 @@ sealed interface OverlayAction {
 
     data class ImeGo(
         val visibleCategory: SearchCategory? = null,
+        val launchOptions: Bundle? = null,
     ) : OverlayAction
 
     data object LoadMoreFiles : OverlayAction
 
     data class AppClicked(
         val app: AppItem,
+        val launchOptions: Bundle? = null,
     ) : OverlayAction
 
     data class ContactDialClicked(

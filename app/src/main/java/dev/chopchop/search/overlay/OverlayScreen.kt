@@ -1,7 +1,6 @@
 package dev.chopchop.search.overlay
 
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,12 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -143,7 +146,10 @@ fun OverlayScreen(
 
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
+    val hostView = LocalView.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    val dismissGestureState = rememberOverlayDismissGestureState()
     val imeInsets = rememberOverlayImeInsets(imeAnimatedBottomPx, isImeAnimating, isLandscape, effectiveDismissing)
     val motionProgress =
         rememberOverlayMotionProgress(
@@ -152,10 +158,13 @@ fun OverlayScreen(
             onExitFadeComplete = onExitFadeComplete,
             onDismissRequested = { currentOnAction(OverlayAction.DismissRequested) },
         )
+    val maxDragRangePx = with(density) { 176.dp.toPx() }
     val currentOnBlurProgressChanged by rememberUpdatedState(onBlurProgressChanged)
-    LaunchedEffect(Unit) {
-        snapshotFlow { motionProgress.value.coerceIn(0f, 1f) }
-            .collect { progress -> currentOnBlurProgressChanged(progress) }
+    LaunchedEffect(maxDragRangePx) {
+        snapshotFlow {
+            (motionProgress.value.coerceIn(0f, 1f) * dismissGestureState.scrimAttenuation(maxDragRangePx))
+                .coerceIn(0f, 1f)
+        }.collect { progress -> currentOnBlurProgressChanged(progress) }
     }
 
     val currentOnBeginDismiss by rememberUpdatedState(onBeginDismiss)
@@ -172,11 +181,17 @@ fun OverlayScreen(
             }
         }
     val dispatchLaunchAction: (OverlayAction) -> Unit =
-        remember(keyboardController) {
+        remember(keyboardController, hostView) {
             { action: OverlayAction ->
                 if (!currentIsDismissing) {
                     keyboardController?.hide()
-                    currentOnAction(action)
+                    val resolvedAction =
+                        if (action is OverlayAction.AppClicked && action.launchOptions == null) {
+                            action.copy(launchOptions = buildScaleUpLaunchOptions(hostView.rootView, cardBounds))
+                        } else {
+                            action
+                        }
+                    currentOnAction(resolvedAction)
                 }
             }
         }
@@ -201,14 +216,19 @@ fun OverlayScreen(
             }
         }
     val onGo =
-        remember(pagerState) {
+        remember(pagerState, hostView) {
             {
                 if (!currentIsDismissing) {
                     val cats = currentCategories
                     val defaultCat = cats.firstOrNull() ?: SearchCategory.APPS
                     val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage
                     val active = cats.getOrNull(page)
-                    currentOnAction(OverlayAction.ImeGo(active?.takeIf { it != defaultCat || currentSelectedCategory != defaultCat }))
+                    currentOnAction(
+                        OverlayAction.ImeGo(
+                            visibleCategory = active?.takeIf { it != defaultCat || currentSelectedCategory != defaultCat },
+                            launchOptions = buildScaleUpLaunchOptions(hostView.rootView, cardBounds),
+                        ),
+                    )
                 }
             }
         }
@@ -220,7 +240,11 @@ fun OverlayScreen(
             }
         }
     val onLoadMoreFiles = remember { { currentOnAction(OverlayAction.LoadMoreFiles) } }
-    BackHandler(enabled = !effectiveDismissing) { triggerDismiss() }
+    OverlayPredictiveBackEffect(
+        enabled = !effectiveDismissing,
+        gestureState = dismissGestureState,
+        onDismiss = triggerDismiss,
+    )
 
     val topInsetDp = with(density) { WindowInsets.safeDrawing.getTop(density).toDp() }
     val maxCardHeight =
@@ -233,7 +257,8 @@ fun OverlayScreen(
             .fillMaxSize()
             .drawBehind {
                 val t = motionProgress.value.coerceIn(0f, 1f)
-                drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * t)
+                val attenuation = dismissGestureState.scrimAttenuation(maxDragRangePx)
+                drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * t * attenuation)
             }.testTag("overlay_scrim")
             .semantics { contentDescription = dismissSearchCd }
             .clickable(interactionSource = null, indication = null, onClick = triggerDismiss),
@@ -249,13 +274,16 @@ fun OverlayScreen(
                     .fillMaxHeight()
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
+                    .onGloballyPositioned { coordinates -> cardBounds = coordinates.boundsInWindow() }
                     .graphicsLayer {
                         val t = motionProgress.value.coerceIn(0f, 1f)
-                        val scale = if (isClosingWithoutLaunch) 0.95f + 0.05f * t else 0.94f + 0.06f * t
+                        val baseScale = if (isClosingWithoutLaunch) 0.95f + 0.05f * t else 0.94f + 0.06f * t
+                        val gestureScale = dismissGestureState.cardScale(maxDragRangePx)
                         alpha = t
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = (18.dp * (1f - t)).toPx()
+                        scaleX = baseScale * gestureScale
+                        scaleY = baseScale * gestureScale
+                        translationX = dismissGestureState.cardTranslationX(8.dp.toPx())
+                        translationY = (18.dp * (1f - t)).toPx() + dismissGestureState.cardTranslationY(20.dp.toPx())
                     }.clickable(interactionSource = null, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -266,15 +294,21 @@ fun OverlayScreen(
                 modifier = Modifier.fillMaxSize().padding(if (isLandscape) 10.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 12.dp),
             ) {
-                OverlaySearchBar(
-                    query = localQuery,
-                    onQueryChange = onQueryChange,
-                    onClearQuery = onClearQuery,
-                    onGo = onGo,
-                    focusRequester = focusRequester,
-                    minHeight = if (isLandscape) 48.dp else 56.dp,
-                    enabled = true,
-                )
+                Column(
+                    modifier = Modifier.overlaySwipeToDismiss(!effectiveDismissing, dismissGestureState, triggerDismiss),
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp),
+                ) {
+                    OverlayDragHandle()
+                    OverlaySearchBar(
+                        query = localQuery,
+                        onQueryChange = onQueryChange,
+                        onClearQuery = onClearQuery,
+                        onGo = onGo,
+                        focusRequester = focusRequester,
+                        minHeight = if (isLandscape) 48.dp else 56.dp,
+                        enabled = true,
+                    )
+                }
 
                 OverlayCategoryPager(
                     pagerState = pagerState,
@@ -292,7 +326,9 @@ fun OverlayScreen(
                     matchCounts = uiState.categoryCounts,
                     query = uiState.query,
                     isScrollInProgress = { pagerState.isScrollInProgress },
+                    currentPageOffsetFraction = { pagerState.currentPageOffsetFraction },
                     onCategorySelected = onCategorySelected,
+                    modifier = Modifier.overlaySwipeToDismiss(!effectiveDismissing, dismissGestureState, triggerDismiss),
                 )
             }
         }
