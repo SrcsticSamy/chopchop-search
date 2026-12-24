@@ -113,6 +113,18 @@
             <action android:name="android.settings.LOCALE_SETTINGS" />
         </intent>
         <intent>
+            <action android:name="android.settings.INPUT_METHOD_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.HARD_KEYBOARD_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.MANAGE_DEFAULT_APPS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.DATA_USAGE_SETTINGS" />
+        </intent>
+        <intent>
             <action android:name="android.settings.AIRPLANE_MODE_SETTINGS" />
         </intent>
         <intent>

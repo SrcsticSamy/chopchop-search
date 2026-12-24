@@ -80,7 +80,15 @@ class DeviceSystemSettingsRepositoryTest {
                     className = "com.android.settings.wifi.WifiSettings",
                     keywords = listOf("wifi"),
                 ),
-                // Another unique sub-setting
+                // Another unique standalone sub-setting
+                SettingItem(
+                    id = "com.android.settings/com.android.settings.ZenModeSettingsActivity",
+                    title = "Do Not Disturb",
+                    packageName = "com.android.settings",
+                    className = "com.android.settings.ZenModeSettingsActivity",
+                    keywords = listOf("dnd"),
+                ),
+                // Non-standalone SubSettings container must be filtered out
                 SettingItem(
                     id = "com.android.settings/com.android.settings.SubSettings",
                     title = "Advanced Options",
@@ -104,8 +112,32 @@ class DeviceSystemSettingsRepositoryTest {
         val titles = result.map { it.title }
         assertTrue(titles.contains("Wi-Fi"))
         assertTrue(titles.contains("Display"))
-        assertTrue(titles.contains("Advanced Options"))
+        assertTrue(titles.contains("Do Not Disturb"))
+        assertFalse(titles.contains("Advanced Options"))
         assertEquals(1, titles.count { it == "Wi-Fi" })
+    }
+
+    @Test
+    fun isStandaloneSettingsClassName_excludesNonStandaloneScreensAndAcceptsValidOnes() {
+        assertFalse(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.Settings"))
+        assertFalse(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.SubSettings"))
+        assertFalse(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.SettingsHomepageActivity"))
+        assertFalse(
+            DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.inputmethod.KeyboardLayoutPickerActivity"),
+        )
+        assertFalse(
+            DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.bluetooth.RequestPermissionDialogActivity"),
+        )
+        assertFalse(
+            DeviceSystemSettingsRepository.isStandaloneSettingsClassName(
+                "com.android.settings.notification.AppNotificationSettingsActivity",
+            ),
+        )
+        assertFalse(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.password.ChooseLockGeneric"))
+
+        assertTrue(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.PrivateDnsActivity"))
+        assertTrue(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.ZenModeSettingsActivity"))
+        assertTrue(DeviceSystemSettingsRepository.isStandaloneSettingsClassName("com.android.settings.Settings\$WifiSettingsActivity"))
     }
 
     @Test

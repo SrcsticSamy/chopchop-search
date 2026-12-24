@@ -26,6 +26,11 @@ class SystemSettingsCatalogTest {
         assertTrue("VPN must be in catalog", titles.any { it.contains("VPN", ignoreCase = true) })
         assertTrue("Developer Options must be in catalog", titles.any { it.contains("Developer", ignoreCase = true) })
         assertTrue("Accessibility must be in catalog", titles.any { it.contains("Accessibility", ignoreCase = true) })
+        assertTrue("Languages must be in catalog", titles.any { it == "Languages" })
+        assertTrue("On-screen Keyboard must be in catalog", titles.any { it == "On-screen Keyboard" })
+        assertTrue("Physical Keyboard must be in catalog", titles.any { it == "Physical Keyboard" })
+        assertTrue("Default Apps must be in catalog", titles.any { it == "Default Apps" })
+        assertTrue("Data Usage must be in catalog", titles.any { it == "Data Usage" })
     }
 
     @Test

@@ -345,19 +345,76 @@ object SystemSettingsCatalog {
             ),
             SettingItem(
                 id = "settings.language",
-                title = "Language & Keyboard",
-                summary = "Languages, on-screen keyboard, spell checker",
+                title = "Languages",
+                summary = "System languages & region",
                 intentAction = Settings.ACTION_LOCALE_SETTINGS,
                 keywords =
                     listOf(
                         "language",
                         "languages",
-                        "keyboard",
-                        "input",
                         "locale",
+                        "region",
+                        "translation",
+                    ),
+            ),
+            SettingItem(
+                id = "settings.on_screen_keyboard",
+                title = "On-screen Keyboard",
+                summary = "Virtual keyboard, Gboard, voice typing",
+                intentAction = Settings.ACTION_INPUT_METHOD_SETTINGS,
+                keywords =
+                    listOf(
+                        "keyboard",
+                        "on-screen keyboard",
+                        "virtual keyboard",
+                        "input",
+                        "input method",
                         "gboard",
-                        "spell check",
                         "voice typing",
+                        "spell check",
+                    ),
+            ),
+            SettingItem(
+                id = "settings.physical_keyboard",
+                title = "Physical Keyboard",
+                summary = "External keyboard layout & shortcuts",
+                intentAction = Settings.ACTION_HARD_KEYBOARD_SETTINGS,
+                keywords =
+                    listOf(
+                        "physical keyboard",
+                        "hardware keyboard",
+                        "keyboard layout",
+                        "external keyboard",
+                        "keyboard",
+                    ),
+            ),
+            SettingItem(
+                id = "settings.default_apps",
+                title = "Default Apps",
+                summary = "Default browser, home app, phone, SMS",
+                intentAction = Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+                keywords =
+                    listOf(
+                        "default apps",
+                        "default browser",
+                        "default launcher",
+                        "home app",
+                        "phone app",
+                        "sms app",
+                    ),
+            ),
+            SettingItem(
+                id = "settings.data_usage",
+                title = "Data Usage",
+                summary = "Mobile data, Wi-Fi usage, data saver",
+                intentAction = Settings.ACTION_DATA_USAGE_SETTINGS,
+                keywords =
+                    listOf(
+                        "data usage",
+                        "mobile data",
+                        "cellular data",
+                        "data saver",
+                        "wifi usage",
                     ),
             ),
             SettingItem(
