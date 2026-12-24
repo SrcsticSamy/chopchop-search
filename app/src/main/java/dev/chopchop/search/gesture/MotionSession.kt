@@ -39,6 +39,15 @@ class MotionSession(
 
     val pausedUntilEpochMs: StateFlow<Long> = pauseController.pausedUntilEpochMs
 
+    @Volatile
+    private var selectedGestureFast: GestureType = GestureType.DOUBLE_CHOP
+
+    @Volatile
+    private var isPracticeModeFast: Boolean = false
+
+    @Volatile
+    private var isRecordingCsvFast: Boolean = false
+
     private var hardwareAdapter: MotionHardwareAdapter? = null
     private var isInteractive: Boolean = false
     private var isKeyguardLocked: Boolean = false
@@ -50,7 +59,9 @@ class MotionSession(
         }
     }
 
-    fun isPaused(nowEpochMs: Long = nowEpochMsProvider()): Boolean = pauseController.isPaused(nowEpochMs)
+    fun isPaused(): Boolean = pauseController.isPaused()
+
+    fun isPaused(nowEpochMs: Long): Boolean = pauseController.isPaused(nowEpochMs)
 
     fun pauseUntil(untilEpochMs: Long) {
         pauseController.pauseUntil(untilEpochMs)
@@ -126,6 +137,7 @@ class MotionSession(
         synchronized(lock) {
             if (doubleChopDetector.sensitivity != sensitivity) doubleChopDetector.sensitivity = sensitivity
             if (wristTwistDetector.sensitivity != sensitivity) wristTwistDetector.sensitivity = sensitivity
+            selectedGestureFast = gesture
             _state.update { current ->
                 if (current.selectedGesture != gesture || current.sensitivity != sensitivity) {
                     current.copy(selectedGesture = gesture, sensitivity = sensitivity)
@@ -187,15 +199,15 @@ class MotionSession(
         wristTwistDetector.reset()
     }
 
-    private fun applyRecordingSnapshotLocked(
-        currentState: MotionSessionState,
-        snapshot: RecordingSnapshot,
-    ) {
-        if (currentState.recordedSampleCount != snapshot.sampleCount ||
-            currentState.isRecordingCsv != snapshot.isRecording
-        ) {
-            _state.update {
-                it.copy(isRecordingCsv = snapshot.isRecording, recordedSampleCount = snapshot.sampleCount)
+    private fun applyRecordingSnapshotLocked(snapshot: RecordingSnapshot) {
+        isRecordingCsvFast = snapshot.isRecording
+        _state.update { currentState ->
+            if (currentState.recordedSampleCount != snapshot.sampleCount ||
+                currentState.isRecordingCsv != snapshot.isRecording
+            ) {
+                currentState.copy(isRecordingCsv = snapshot.isRecording, recordedSampleCount = snapshot.sampleCount)
+            } else {
+                currentState
             }
         }
     }
@@ -207,10 +219,11 @@ class MotionSession(
         timestampNs: Long,
     ) = processSensorSample(
         record = { recordingController.recordAccelSample(x, y, z, timestampNs) },
-        detect = { currentState ->
-            if (currentState.selectedGesture == GestureType.DOUBLE_CHOP) {
-                val triggered = doubleChopDetector.onSample(x, y, z, timestampNs)
-                if (currentState.isPracticeMode) {
+        detect = {
+            if (selectedGestureFast == GestureType.DOUBLE_CHOP) {
+                val practiceMode = isPracticeModeFast
+                val triggered = doubleChopDetector.onSample(x, y, z, timestampNs, updateMagnitude = practiceMode)
+                if (practiceMode) {
                     _livePracticeReading.value = doubleChopDetector.lastLinearMagnitude
                 }
                 if (triggered) GestureType.DOUBLE_CHOP else null
@@ -227,14 +240,14 @@ class MotionSession(
         timestampNs: Long,
     ) = processSensorSample(
         record = { recordingController.recordGyroSample(x, y, z, timestampNs) },
-        detect = { currentState ->
-            when (currentState.selectedGesture) {
+        detect = {
+            when (selectedGestureFast) {
                 GestureType.DOUBLE_CHOP -> {
                     doubleChopDetector.onGyroSample(x, y, z, timestampNs)
                     null
                 }
                 GestureType.DOUBLE_WRIST_TWIST -> {
-                    if (currentState.isPracticeMode) _livePracticeReading.value = abs(y)
+                    if (isPracticeModeFast) _livePracticeReading.value = abs(y)
                     if (wristTwistDetector.onSample(x, y, z, timestampNs)) GestureType.DOUBLE_WRIST_TWIST else null
                 }
             }
@@ -243,19 +256,18 @@ class MotionSession(
 
     private inline fun processSensorSample(
         record: () -> RecordingSnapshot,
-        detect: (MotionSessionState) -> GestureType?,
+        detect: () -> GestureType?,
     ) {
         var shouldSyncSubscriptions = false
         val triggeredGesture: GestureType? =
             synchronized(lock) {
-                if (isPaused()) return@synchronized null
-                val currentState = _state.value
-                if (currentState.isRecordingCsv) {
+                if (pauseController.isPaused()) return@synchronized null
+                if (isRecordingCsvFast) {
                     val snapshot = record()
                     shouldSyncSubscriptions = snapshot.stoppedByLimit
-                    applyRecordingSnapshotLocked(currentState, snapshot)
+                    applyRecordingSnapshotLocked(snapshot)
                 }
-                detect(currentState)
+                detect()
             }
         if (shouldSyncSubscriptions) syncSensorSubscriptions()
         if (triggeredGesture != null) handleDetectedGesture(triggeredGesture)
@@ -326,6 +338,7 @@ class MotionSession(
 
     fun setPracticeMode(enabled: Boolean) {
         synchronized(lock) {
+            isPracticeModeFast = enabled
             if (!enabled) _livePracticeReading.value = 0f
             _state.update { current ->
                 val targetLastTrigger = if (!enabled) null else current.lastPracticeTrigger
@@ -353,6 +366,7 @@ class MotionSession(
 
     fun startCsvRecording() {
         synchronized(lock) {
+            isRecordingCsvFast = true
             recordingController.startRecording()
             _state.update { it.copy(isRecordingCsv = true, recordedSampleCount = 0) }
         }
@@ -361,6 +375,7 @@ class MotionSession(
 
     suspend fun stopAndExportCsv(cacheDir: File): File? {
         synchronized(lock) {
+            isRecordingCsvFast = false
             recordingController.finishRecording()
             _state.update { it.copy(isRecordingCsv = false, recordedSampleCount = 0) }
         }

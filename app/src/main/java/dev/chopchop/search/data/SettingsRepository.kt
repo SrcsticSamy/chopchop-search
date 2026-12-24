@@ -109,23 +109,41 @@ class DataStoreSettingsRepository(
     private var warmSettingUsageFlow: StateFlow<Map<String, UsageStats>>? = null
     private var warmContactUsageFlow: StateFlow<Map<Long, UsageStats>>? = null
 
+    private val safePreferences: Flow<Preferences> =
+        dataStore.data
+            .catch { exception ->
+                if (exception is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw exception
+                }
+            }
+
     private val coldUserSettings: Flow<UserSettings> =
-        safePreferencesFlow(::mapPreferencesToUserSettings)
+        safePreferences
+            .map(::mapPreferencesToUserSettings)
+            .distinctUntilChanged()
 
     private val coldAppUsage: Flow<Map<String, UsageStats>> =
-        safePreferencesFlow { preferences ->
-            UsageStatsSerializer.parse(preferences[SettingsRepository.Keys.APP_USAGE])
-        }
+        safePreferences
+            .map { it[SettingsRepository.Keys.APP_USAGE] }
+            .distinctUntilChanged()
+            .map(UsageStatsSerializer::parse)
+            .distinctUntilChanged()
 
     private val coldSettingUsage: Flow<Map<String, UsageStats>> =
-        safePreferencesFlow { preferences ->
-            UsageStatsSerializer.parse(preferences[SettingsRepository.Keys.SETTING_USAGE])
-        }
+        safePreferences
+            .map { it[SettingsRepository.Keys.SETTING_USAGE] }
+            .distinctUntilChanged()
+            .map(UsageStatsSerializer::parse)
+            .distinctUntilChanged()
 
     private val coldContactUsage: Flow<Map<Long, UsageStats>> =
-        safePreferencesFlow { preferences ->
-            UsageStatsSerializer.parseLongKeyed(preferences[SettingsRepository.Keys.CONTACT_USAGE])
-        }
+        safePreferences
+            .map { it[SettingsRepository.Keys.CONTACT_USAGE] }
+            .distinctUntilChanged()
+            .map(UsageStatsSerializer::parseLongKeyed)
+            .distinctUntilChanged()
 
     override val userSettings: Flow<UserSettings>
         get() = warmStateFlow ?: coldUserSettings
@@ -262,17 +280,6 @@ class DataStoreSettingsRepository(
             preferences[SettingsRepository.Keys.HIDDEN_APPS] = hiddenApps
         }
     }
-
-    private fun <T> safePreferencesFlow(transform: (Preferences) -> T): Flow<T> =
-        dataStore.data
-            .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
-            }.map(transform)
-            .distinctUntilChanged()
 
     private suspend fun editUsage(
         keyPreference: Preferences.Key<Set<String>>,

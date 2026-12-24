@@ -11,8 +11,29 @@ import kotlin.math.abs
  * - Distinguishes deliberate wrist twists from brief micro-twitches or incidental handling.
  */
 internal class WristTwistDetector(
-    @Volatile var sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
+    sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
 ) {
+    @Volatile
+    var sensitivity: GestureSensitivity = sensitivity
+        set(value) {
+            field = value
+            updateCachedThresholds(value)
+        }
+
+    private var peakThreshold: Float = 0f
+    private var returnThreshold: Float = 0f
+    private var minTwistAngleRad: Float = 0f
+
+    init {
+        updateCachedThresholds(sensitivity)
+    }
+
+    private fun updateCachedThresholds(sens: GestureSensitivity) {
+        val peak = getPeakThreshold(sens)
+        peakThreshold = peak
+        returnThreshold = peak * RETURN_RATIO
+        minTwistAngleRad = getMinTwistAngleRad(sens)
+    }
     enum class State {
         IDLE,
         WAIT_FOR_FIRST_RETURN,
@@ -54,6 +75,13 @@ internal class WristTwistDetector(
         gyroZ: Float,
         timestampNs: Long,
     ): Boolean {
+        val absGyroY = abs(gyroY)
+        if (state == State.IDLE && absGyroY < peakThreshold) {
+            lastSampleTimestampNs = timestampNs
+            hasLastSample = true
+            return false
+        }
+
         val dtSec =
             if (hasLastSample && timestampNs > lastSampleTimestampNs) {
                 ((timestampNs - lastSampleTimestampNs) / NANOS_PER_SECOND).coerceIn(MIN_DT_SEC, MAX_DT_SEC)
@@ -63,20 +91,16 @@ internal class WristTwistDetector(
         lastSampleTimestampNs = timestampNs
         hasLastSample = true
 
-        val peakThreshold = getPeakThreshold(sensitivity)
-        val minTwistAngleRad = getMinTwistAngleRad(sensitivity)
-        val returnThreshold = peakThreshold * RETURN_RATIO
-
         val pitchYawSq = gyroX * gyroX + gyroZ * gyroZ
         val isAxialRollDominant = (gyroY * gyroY) >= pitchYawSq * AXIAL_ROLL_MIN_RATIO_SQ
 
         when (state) {
             State.IDLE -> {
-                if (abs(gyroY) >= peakThreshold && isAxialRollDominant) {
+                if (isAxialRollDominant) {
                     twistSign = if (gyroY >= 0f) 1f else -1f
                     firstPeakTimestampNs = timestampNs
-                    firstPeakMag = abs(gyroY)
-                    currentStrokeAngleRad = abs(gyroY) * dtSec
+                    firstPeakMag = absGyroY
+                    currentStrokeAngleRad = absGyroY * dtSec
                     state = State.WAIT_FOR_FIRST_RETURN
                 }
             }
@@ -113,7 +137,7 @@ internal class WristTwistDetector(
                     return false
                 }
 
-                if (abs(gyroY) < STILLNESS_MAX_RAD_S) {
+                if (absGyroY < STILLNESS_MAX_RAD_S) {
                     if (!hasRestStartTime) {
                         hasRestStartTime = true
                         restStartTimeNs = timestampNs

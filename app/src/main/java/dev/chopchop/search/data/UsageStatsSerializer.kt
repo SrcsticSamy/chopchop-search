@@ -6,20 +6,18 @@ internal object UsageStatsSerializer {
     fun parse(rawSet: Set<String>?): Map<String, UsageStats> {
         if (rawSet.isNullOrEmpty()) return emptyMap()
         val map = LinkedHashMap<String, UsageStats>(rawSet.size)
-        for (entry in rawSet) {
-            val parsed = parseEntry(entry) ?: continue
-            map[parsed.first] = parsed.second
+        forEachParsedEntry(rawSet) { key, count, timestamp ->
+            map[key] = UsageStats(launchCount = count, lastLaunchedAtMillis = timestamp)
         }
         return map
     }
 
     fun parseLongKeyed(rawSet: Set<String>?): Map<Long, UsageStats> {
-        val stringMap = parse(rawSet)
-        if (stringMap.isEmpty()) return emptyMap()
-        val longMap = LinkedHashMap<Long, UsageStats>(stringMap.size)
-        for ((key, stats) in stringMap) {
-            val id = key.toLongOrNull() ?: continue
-            longMap[id] = stats
+        if (rawSet.isNullOrEmpty()) return emptyMap()
+        val longMap = LinkedHashMap<Long, UsageStats>(rawSet.size)
+        forEachParsedEntry(rawSet) { key, count, timestamp ->
+            val id = key.toLongOrNull() ?: return@forEachParsedEntry
+            longMap[id] = UsageStats(launchCount = count, lastLaunchedAtMillis = timestamp)
         }
         return longMap
     }
@@ -32,9 +30,8 @@ internal object UsageStatsSerializer {
     ): Set<String> {
         val usageMap = HashMap<String, UsageStats>((currentSet?.size ?: 0) + 1)
         if (!currentSet.isNullOrEmpty()) {
-            for (entry in currentSet) {
-                val parsed = parseEntry(entry) ?: continue
-                usageMap[parsed.first] = parsed.second
+            forEachParsedEntry(currentSet) { key, count, ts ->
+                usageMap[key] = UsageStats(launchCount = count, lastLaunchedAtMillis = ts)
             }
         }
 
@@ -59,15 +56,20 @@ internal object UsageStatsSerializer {
         return newSet
     }
 
-    private fun parseEntry(entry: String): Pair<String, UsageStats>? {
-        val lastColon = entry.lastIndexOf(':')
-        if (lastColon <= 0) return null
-        val secondLastColon = entry.lastIndexOf(':', lastColon - 1)
-        if (secondLastColon <= 0) return null
-        val key = entry.substring(0, secondLastColon)
-        val count = entry.substring(secondLastColon + 1, lastColon).toIntOrNull() ?: return null
-        val timestamp = entry.substring(lastColon + 1).toLongOrNull() ?: return null
-        return key to UsageStats(launchCount = count, lastLaunchedAtMillis = timestamp)
+    private inline fun forEachParsedEntry(
+        rawSet: Set<String>,
+        onEntry: (key: String, count: Int, timestamp: Long) -> Unit,
+    ) {
+        for (entry in rawSet) {
+            val lastColon = entry.lastIndexOf(':')
+            if (lastColon <= 0) continue
+            val secondLastColon = entry.lastIndexOf(':', lastColon - 1)
+            if (secondLastColon <= 0) continue
+            val key = entry.substring(0, secondLastColon)
+            val count = entry.substring(secondLastColon + 1, lastColon).toIntOrNull() ?: continue
+            val timestamp = entry.substring(lastColon + 1).toLongOrNull() ?: continue
+            onEntry(key, count, timestamp)
+        }
     }
 
     private fun formatEntry(

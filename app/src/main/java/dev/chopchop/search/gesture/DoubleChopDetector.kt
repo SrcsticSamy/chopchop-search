@@ -34,18 +34,25 @@ internal class DoubleChopDetector(
     var sensitivity: GestureSensitivity = sensitivity
         set(value) {
             field = value
-            updateTimingWindow(value)
+            updateSensitivityConfig(value)
             reset()
         }
 
     private var minGapNs: Long = DEFAULT_MIN_GAP_NS
     private var maxGapNs: Long = DEFAULT_MAX_GAP_NS
+    private var peakThreshold: Float = 0f
+    private var peakThresholdSq: Float = 0f
+    private var recoilThreshold: Float = 0f
 
     init {
-        updateTimingWindow(sensitivity)
+        updateSensitivityConfig(sensitivity)
     }
 
-    private fun updateTimingWindow(sens: GestureSensitivity) {
+    private fun updateSensitivityConfig(sens: GestureSensitivity) {
+        val threshold = getDynamicThreshold(sens)
+        peakThreshold = threshold
+        peakThresholdSq = threshold * threshold
+        recoilThreshold = threshold * RECOIL_RATIO
         when (sens) {
             GestureSensitivity.LOW -> {
                 minGapNs = LOW_MIN_GAP_NS
@@ -93,16 +100,17 @@ internal class DoubleChopDetector(
         accelY: Float,
         accelZ: Float,
         timestampNs: Long,
+        updateMagnitude: Boolean = true,
     ): Boolean {
-        val rawMag = sqrt(accelX * accelX + accelY * accelY + accelZ * accelZ)
+        val rawMagSq = accelX * accelX + accelY * accelY + accelZ * accelZ
         // Initialize gravity immediately on resting sample; otherwise freeze during active chop strokes
-        if (!gravityInitialized && rawMag in GRAVITY_INIT_MIN_MS2..GRAVITY_INIT_MAX_MS2) {
+        if (!gravityInitialized && rawMagSq in GRAVITY_INIT_MIN_SQ..GRAVITY_INIT_MAX_SQ) {
             gravityX = accelX
             gravityY = accelY
             gravityZ = accelZ
-            gravityMag = sqrt(gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ)
+            gravityMag = sqrt(rawMagSq)
             gravityInitialized = true
-        } else if (state == State.IDLE && rawMag in GRAVITY_UPDATE_MIN_MS2..GRAVITY_UPDATE_MAX_MS2) {
+        } else if (state == State.IDLE && rawMagSq in GRAVITY_UPDATE_MIN_SQ..GRAVITY_UPDATE_MAX_SQ) {
             gravityX = GRAVITY_ALPHA * gravityX + (1f - GRAVITY_ALPHA) * accelX
             gravityY = GRAVITY_ALPHA * gravityY + (1f - GRAVITY_ALPHA) * accelY
             gravityZ = GRAVITY_ALPHA * gravityZ + (1f - GRAVITY_ALPHA) * accelZ
@@ -112,7 +120,15 @@ internal class DoubleChopDetector(
         val linX = accelX - gravityX
         val linY = accelY - gravityY
         val linZ = accelZ - gravityZ
-        val linMag = sqrt(linX * linX + linY * linY + linZ * linZ)
+        val linMagSq = linX * linX + linY * linY + linZ * linZ
+        if (state == State.IDLE && linMagSq < peakThresholdSq) {
+            if (updateMagnitude) {
+                lastLinearMagnitude = sqrt(linMagSq)
+            }
+            return false
+        }
+
+        val linMag = sqrt(linMagSq)
         lastLinearMagnitude = linMag
 
         // Axial gyro lockout guard: reject chops if phone was rotating around Y-axis (wrist twist)
@@ -134,9 +150,6 @@ internal class DoubleChopDetector(
                 inPlaneMag
             }
         val isGravityAligned = gravityDot >= linMag * GRAVITY_ALIGNMENT_MIN_RATIO
-
-        val peakThreshold = getDynamicThreshold(sensitivity)
-        val recoilThreshold = peakThreshold * RECOIL_RATIO
 
         val signedProj = linX * dirX + linY * dirY + linZ * dirZ
 
@@ -310,10 +323,10 @@ internal class DoubleChopDetector(
         const val REST_RESET_DURATION_NS: Long = 160_000_000L
         const val MAX_SECOND_RECOIL_WAIT_NS: Long = 350_000_000L
         private const val STANDARD_GRAVITY_MS2: Float = 9.81f
-        private const val GRAVITY_INIT_MIN_MS2: Float = 7.0f
-        private const val GRAVITY_INIT_MAX_MS2: Float = 12.5f
-        private const val GRAVITY_UPDATE_MIN_MS2: Float = 8.5f
-        private const val GRAVITY_UPDATE_MAX_MS2: Float = 11.2f
+        private const val GRAVITY_INIT_MIN_SQ: Float = 7.0f * 7.0f
+        private const val GRAVITY_INIT_MAX_SQ: Float = 12.5f * 12.5f
+        private const val GRAVITY_UPDATE_MIN_SQ: Float = 8.5f * 8.5f
+        private const val GRAVITY_UPDATE_MAX_SQ: Float = 11.2f * 11.2f
         private const val LOW_MIN_GAP_NS: Long = 85_000_000L
         private const val LOW_MAX_GAP_NS: Long = 680_000_000L
         private const val DEFAULT_MIN_GAP_NS: Long = 80_000_000L

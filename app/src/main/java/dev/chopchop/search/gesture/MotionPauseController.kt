@@ -23,9 +23,16 @@ internal class MotionPauseController(
 
     private var autoResumeJob: Job? = null
 
-    fun isPaused(nowEpochMs: Long = nowEpochMsProvider()): Boolean {
-        val until = _pausedUntilEpochMs.value
-        return until > 0L && until > nowEpochMs
+    fun isPaused(): Boolean {
+        val deadline = _pausedUntilEpochMs.value
+        if (deadline <= 0L) return false
+        return deadline > nowEpochMsProvider()
+    }
+
+    fun isPaused(nowEpochMs: Long): Boolean {
+        val deadline = _pausedUntilEpochMs.value
+        if (deadline <= 0L) return false
+        return deadline > nowEpochMs
     }
 
     fun pauseUntil(untilEpochMs: Long): Boolean {
