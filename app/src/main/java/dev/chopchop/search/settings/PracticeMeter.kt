@@ -1,20 +1,15 @@
 package dev.chopchop.search.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +33,9 @@ import dev.chopchop.search.R
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.gesture.PracticeTriggerEvent
+import dev.chopchop.search.theme.BentoCard
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.StatusDot
 import java.util.Locale
 
 val PracticeTriggerEvent.gestureType: GestureType
@@ -97,11 +94,8 @@ internal fun GesturePracticePanel(
     val isTriggered = lastPracticeTrigger != null
     val isActivelyPracticing = isPracticeMode && (isSensorReady || isTriggered)
 
-    Surface(
+    BentoCard(
         modifier = modifier.fillMaxWidth().testTag("gesture_practice_panel"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
@@ -120,7 +114,11 @@ internal fun GesturePracticePanel(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                    Box(modifier = Modifier.size(9.dp).background(dotColor, CircleShape).testTag("practice_mode_indicator"))
+                    StatusDot(
+                        color = dotColor,
+                        size = 9.dp,
+                        modifier = Modifier.testTag("practice_mode_indicator"),
+                    )
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
                             resolvedTitle,

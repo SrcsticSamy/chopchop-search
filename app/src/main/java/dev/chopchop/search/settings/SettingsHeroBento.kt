@@ -1,9 +1,6 @@
 package dev.chopchop.search.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -14,10 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,7 +37,9 @@ import dev.chopchop.search.R
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.theme.BentoCard
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.StatusDot
 
 @Composable
 internal fun BentoHeroRow(
@@ -144,12 +141,10 @@ private fun MotionEngineHeroTile(
                 ).testTag("motion_engine_hero_tile")
         }
 
-    Surface(
+    BentoCard(
         modifier = tileModifier,
-        shape = MaterialTheme.shapes.large,
         color = colors.surface,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -170,7 +165,7 @@ private fun MotionEngineHeroTile(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(pillDotColor))
+                        StatusDot(color = pillDotColor, size = 6.dp)
                         Text(
                             text = pillLabel,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),

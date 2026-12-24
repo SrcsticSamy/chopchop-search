@@ -1,6 +1,5 @@
 package dev.chopchop.search.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
+import dev.chopchop.search.theme.BentoCard
 import dev.chopchop.search.theme.SignalRed
 
 @Composable
@@ -76,11 +75,8 @@ internal fun SensorLabBento(
     onStopAndShareCsv: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    BentoCard(
         modifier = modifier.fillMaxWidth().testTag("sensor_lab_bento"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(20.dp),

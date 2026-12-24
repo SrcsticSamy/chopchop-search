@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,9 +39,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
+import dev.chopchop.search.theme.BentoCard
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
+import dev.chopchop.search.theme.StatusDot
 
 @Composable
 internal fun TopEditorialHeader(
@@ -115,11 +115,9 @@ internal fun DegradationPillBanner(
     modifier: Modifier = Modifier,
 ) {
     val warningsText = warningResIds.map { stringResource(it) }.joinToString(" · ")
-    Surface(
+    BentoCard(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, SignalRed.copy(alpha = 0.45f)),
+        borderColor = SignalRed.copy(alpha = 0.45f),
     ) {
         Row(
             modifier =
@@ -134,13 +132,7 @@ internal fun DegradationPillBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(SignalRed),
-                )
+                StatusDot(color = SignalRed, size = 9.dp)
                 Text(
                     text = warningsText,
                     style = MaterialTheme.typography.bodySmall,
@@ -228,13 +220,7 @@ internal fun BrandFooter(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(SignalRed),
-                )
+                StatusDot(color = SignalRed, size = 6.dp)
                 Text(
                     text = stringResource(R.string.settings_dev_lab_active),
                     style = MaterialTheme.typography.labelSmall,

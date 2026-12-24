@@ -1,6 +1,5 @@
 package dev.chopchop.search.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.theme.BentoCard
 import dev.chopchop.search.theme.ChopChopIcons
 
 @Composable
@@ -43,12 +43,9 @@ internal fun QuickSearchLauncherTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
+    BentoCard(
         onClick = onOpenOverlay,
         modifier = modifier.testTag("quick_search_launcher_tile"),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -103,11 +100,8 @@ internal fun ThemeModePillTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
+    BentoCard(
         modifier = modifier.testTag("theme_selector_tile"),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),

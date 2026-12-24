@@ -1,6 +1,5 @@
 package dev.chopchop.search.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +39,8 @@ import dev.chopchop.search.R
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.gesture.PracticeTriggerEvent
+import dev.chopchop.search.theme.BentoCard
+import dev.chopchop.search.theme.BentoSectionHeader
 import dev.chopchop.search.theme.SignalRed
 
 @Composable
@@ -64,19 +65,12 @@ internal fun GestureAndSensitivityBento(
                 .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.settings_gesture_section),
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
         )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
+        BentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier =
                     Modifier
@@ -268,10 +262,8 @@ internal fun GestureAndSensitivityBento(
             }
         }
 
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.settings_live_practice_section),
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp),
         )
 

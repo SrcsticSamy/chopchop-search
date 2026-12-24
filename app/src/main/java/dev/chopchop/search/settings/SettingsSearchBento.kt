@@ -1,23 +1,17 @@
 package dev.chopchop.search.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +32,10 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
+import dev.chopchop.search.theme.BentoCard
+import dev.chopchop.search.theme.BentoSectionHeader
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.StatusDot
 
 @Composable
 internal fun SearchIndexBentoRow(
@@ -59,10 +56,8 @@ internal fun SearchIndexBentoRow(
         modifier = modifier.fillMaxWidth().testTag("search_index_bento"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.settings_search_index_section),
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
         )
 
@@ -83,10 +78,8 @@ internal fun SearchIndexBentoRow(
             UsageAccessCard(hasUsageAccessPermission = hasUsageAccessPermission, onClick = onRequestUsageAccess)
         }
 
-        Text(
+        BentoSectionHeader(
             text = stringResource(R.string.settings_search_privacy_section),
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
         )
 
@@ -102,7 +95,7 @@ internal fun SearchIndexBentoRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
+            StatusDot(color = MaterialTheme.colorScheme.onSurface, size = 6.dp)
             Text(
                 text = stringResource(R.string.privacy_guarantee),
                 style = MaterialTheme.typography.bodySmall,
@@ -136,7 +129,7 @@ private fun SearchCategoryTile(
     val titleColor = if (isChecked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
     val subColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Surface(
+    BentoCard(
         modifier =
             modifier
                 .clip(MaterialTheme.shapes.large)
@@ -145,12 +138,10 @@ private fun SearchCategoryTile(
                     role = Role.Switch,
                     onValueChange = { onClick() },
                 ).testTag("search_category_switch_${category.name.lowercase()}"),
-        shape = MaterialTheme.shapes.large,
         color = surfaceColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+            StatusDot(color = dotColor)
             Column {
                 Text(
                     text = stringResource(category.labelRes),
@@ -183,12 +174,9 @@ private fun UsageAccessCard(
     hasUsageAccessPermission: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
+    BentoCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().testTag("app_switcher_usage_access_card"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -201,7 +189,7 @@ private fun UsageAccessCard(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+            StatusDot(color = dotColor)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.settings_usage_access_title),
@@ -236,11 +224,8 @@ private fun SearchPrivacyControlsCard(
     onHideAppsClick: () -> Unit,
     onClearUsageHistory: () -> Unit,
 ) {
-    Surface(
+    BentoCard(
         modifier = Modifier.fillMaxWidth().testTag("search_privacy_controls_card"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Row(
