@@ -1,0 +1,5 @@
+v1.0.4:
+- Moved the overlay dismiss handle to the bottom below the tab bar and switched to drag-upward-to-close with smooth upward exit glide.
+- Eliminated launcher zoom animations on widget, tile, shortcut, and in-app overlay launches via a no-display widget trampoline.
+- Fixed keyboard close flash with adjustNothing, clean focus clearing, and IME-synced exit teardown.
+- Added featureGraphic.png, issue forms, SECURITY.md, and CONTRIBUTING.md.

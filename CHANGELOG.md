@@ -4,6 +4,16 @@ All notable changes to ChopChop Search are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-24
+
+### Changed
+- Moved the overlay dismiss handle to the bottom of the card below the category tab bar and flipped the gesture to drag upward to close, gliding upward cleanly on exit.
+- Restyled `README.md` Under the Hood into a 3-column summary table, added `featureGraphic.png`, and added GitHub issue forms, `SECURITY.md`, `CONTRIBUTING.md`, and monthly Dependabot config.
+
+### Fixed
+- Eliminated launcher zoom animations on widget, shortcut, Quick Settings tile, and in-app overlay launches via `WidgetSearchTrampolineActivity` (`Theme.NoDisplay`) and zero-animation `ActivityOptions`.
+- Eliminated the keyboard close flash on overlay dismissal by switching to `adjustNothing`, clearing focus cleanly, removing duplicate IME hide/relayout calls, and waiting for the IME hide animation before tearing down `OverlayActivity`.
+
 ## [1.0.3] - 2026-12-24
 
 ### Added
