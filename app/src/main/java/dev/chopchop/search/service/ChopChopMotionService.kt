@@ -2,9 +2,6 @@ package dev.chopchop.search.service
 
 import android.app.ActivityOptions
 import android.app.KeyguardManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -26,16 +23,13 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import dev.chopchop.search.R
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import dev.chopchop.search.gesture.CallAudioState
 import dev.chopchop.search.gesture.MotionHardwareAdapter
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.gesture.SensorSubscriptionState
-import dev.chopchop.search.overlay.OverlayActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,46 +67,20 @@ class ChopChopMotionService :
                 needGyroscope: Boolean,
             ): SensorSubscriptionState =
                 synchronized(this@ChopChopMotionService) {
-                    if (needAccelerometer && !registeredAccel) {
-                        accelerometerSensor?.let { accel ->
-                            val success =
-                                sensorManager?.registerListener(
-                                    this@ChopChopMotionService,
-                                    accel,
-                                    SensorManager.SENSOR_DELAY_GAME,
-                                    sensorHandler,
-                                ) == true
-                            registeredAccel = success
-                            DiagnosticsLogger.info(TAG, "Registered accelerometer: success=$success")
-                        }
-                    } else if (!needAccelerometer && registeredAccel) {
-                        accelerometerSensor?.let { accel ->
-                            sensorManager?.unregisterListener(this@ChopChopMotionService, accel)
-                        }
-                        registeredAccel = false
-                        DiagnosticsLogger.info(TAG, "Unregistered accelerometer")
-                    }
-
-                    if (needGyroscope && !registeredGyro) {
-                        gyroscopeSensor?.let { gyro ->
-                            val success =
-                                sensorManager?.registerListener(
-                                    this@ChopChopMotionService,
-                                    gyro,
-                                    SensorManager.SENSOR_DELAY_GAME,
-                                    sensorHandler,
-                                ) == true
-                            registeredGyro = success
-                            DiagnosticsLogger.info(TAG, "Registered gyroscope: success=$success")
-                        }
-                    } else if (!needGyroscope && registeredGyro) {
-                        gyroscopeSensor?.let { gyro ->
-                            sensorManager?.unregisterListener(this@ChopChopMotionService, gyro)
-                        }
-                        registeredGyro = false
-                        DiagnosticsLogger.info(TAG, "Unregistered gyroscope")
-                    }
-
+                    registeredAccel =
+                        syncSensorListener(
+                            sensor = accelerometerSensor,
+                            needed = needAccelerometer,
+                            currentlyRegistered = registeredAccel,
+                            label = "accelerometer",
+                        )
+                    registeredGyro =
+                        syncSensorListener(
+                            sensor = gyroscopeSensor,
+                            needed = needGyroscope,
+                            currentlyRegistered = registeredGyro,
+                            label = "gyroscope",
+                        )
                     SensorSubscriptionState(
                         accelerometerActive = registeredAccel,
                         gyroscopeActive = registeredGyro,
@@ -140,12 +108,36 @@ class ChopChopMotionService :
             }
         }
 
+    private fun syncSensorListener(
+        sensor: Sensor?,
+        needed: Boolean,
+        currentlyRegistered: Boolean,
+        label: String,
+    ): Boolean {
+        if (needed && !currentlyRegistered) {
+            sensor ?: return false
+            val success =
+                sensorManager?.registerListener(
+                    this,
+                    sensor,
+                    SensorManager.SENSOR_DELAY_GAME,
+                    sensorHandler,
+                ) == true
+            DiagnosticsLogger.info(TAG, "Registered $label: success=$success")
+            return success
+        }
+        if (!needed && currentlyRegistered) {
+            sensor?.let { sensorManager?.unregisterListener(this, it) }
+            DiagnosticsLogger.info(TAG, "Unregistered $label")
+            return false
+        }
+        return currentlyRegistered
+    }
+
     private fun syncEnvironment() {
-        val isInteractive = powerManager?.isInteractive == true
-        val isKeyguardLocked = keyguardManager?.isKeyguardLocked != false
         motionSession.updateDeviceInteractiveState(
-            isInteractive = isInteractive,
-            isKeyguardLocked = isKeyguardLocked,
+            isInteractive = powerManager?.isInteractive == true,
+            isKeyguardLocked = keyguardManager?.isKeyguardLocked != false,
         )
     }
 
@@ -165,11 +157,10 @@ class ChopChopMotionService :
                 intent: Intent?,
             ) {
                 val action = intent?.action
-                val isInteractive = powerManager?.isInteractive
-                val isLocked = keyguardManager?.isKeyguardLocked
                 DiagnosticsLogger.info(
                     TAG,
-                    "Broadcast received: action=$action, isInteractive=$isInteractive, isKeyguardLocked=$isLocked",
+                    "Broadcast received: action=$action, isInteractive=${powerManager?.isInteractive}, " +
+                        "isKeyguardLocked=${keyguardManager?.isKeyguardLocked}",
                 )
                 when (action) {
                     Intent.ACTION_SCREEN_OFF -> {
@@ -178,11 +169,9 @@ class ChopChopMotionService :
                     }
                     Intent.ACTION_SCREEN_ON -> {
                         dispatchSyncEnvironment()
-                        sensorHandler?.postDelayed({ dispatchSyncEnvironment() }, 300L)
+                        sensorHandler?.postDelayed({ dispatchSyncEnvironment() }, SCREEN_ON_RESYNC_DELAY_MS)
                     }
-                    Intent.ACTION_USER_PRESENT -> {
-                        dispatchSyncEnvironment()
-                    }
+                    Intent.ACTION_USER_PRESENT -> dispatchSyncEnvironment()
                 }
             }
         }
@@ -190,10 +179,7 @@ class ChopChopMotionService :
     override fun onCreate() {
         super.onCreate()
         DiagnosticsLogger.init(applicationContext)
-        DiagnosticsLogger.info(
-            TAG,
-            "Service onCreate: pid=${android.os.Process.myPid()}, service instance created",
-        )
+        DiagnosticsLogger.info(TAG, "Service onCreate: pid=${android.os.Process.myPid()}, service instance created")
         sensorManager = getSystemService(SensorManager::class.java)
         accelerometerSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         gyroscopeSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
@@ -201,11 +187,11 @@ class ChopChopMotionService :
         keyguardManager = getSystemService(KeyguardManager::class.java)
         audioManager = getSystemService(AudioManager::class.java)
 
-        val thread = HandlerThread("ChopChopSensorThread").apply { start() }
+        val thread = HandlerThread(SENSOR_THREAD_NAME).apply { start() }
         sensorThread = thread
         sensorHandler = Handler(thread.looper)
 
-        createNotificationChannel()
+        MotionServiceNotification.createChannel(this)
 
         val filter =
             IntentFilter().apply {
@@ -213,12 +199,7 @@ class ChopChopMotionService :
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             }
-        ContextCompat.registerReceiver(
-            this,
-            screenReceiver,
-            filter,
-            ContextCompat.RECEIVER_EXPORTED,
-        )
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
 
         observeSettings()
         observePauseState()
@@ -237,28 +218,21 @@ class ChopChopMotionService :
         startId: Int,
     ): Int {
         when (intent?.action) {
-            ACTION_PAUSE_1H -> {
-                motionSession.pauseUntil(System.currentTimeMillis() + 3_600_000L)
-            }
-            ACTION_RESUME -> {
-                motionSession.resume()
-            }
+            ACTION_PAUSE_1H -> motionSession.pauseUntil(System.currentTimeMillis() + PAUSE_DURATION_MS)
+            ACTION_RESUME -> motionSession.resume()
         }
 
-        val notification = buildNotification()
+        val notification = MotionServiceNotification.build(this, motionSession.isPaused())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
 
         DiagnosticsLogger.info(
             TAG,
-            "Service onStartCommand: action=${intent?.action}, flags=$flags, startId=$startId, foreground service notification posted",
+            "Service onStartCommand: action=${intent?.action}, flags=$flags, startId=$startId, " +
+                "foreground service notification posted",
         )
 
         motionSession.onHostStartCommand(
@@ -284,9 +258,8 @@ class ChopChopMotionService :
     }
 
     private fun observeSettings() {
-        val repository = container.settingsRepository
         serviceScope.launch {
-            repository.userSettings
+            container.settingsRepository.userSettings
                 .distinctUntilChangedBy { it.selectedGesture to it.sensitivity }
                 .collectLatest { settings ->
                     motionSession.configure(settings.selectedGesture, settings.sensitivity)
@@ -297,14 +270,9 @@ class ChopChopMotionService :
     private fun observePauseState() {
         serviceScope.launch {
             motionSession.pausedUntilEpochMs.collectLatest {
-                refreshNotification()
+                MotionServiceNotification.refresh(this@ChopChopMotionService, motionSession.isPaused())
             }
         }
-    }
-
-    private fun refreshNotification() {
-        val notificationManager = getSystemService(NotificationManager::class.java)
-        notificationManager?.notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun warmSearchRepositories() {
@@ -320,24 +288,13 @@ class ChopChopMotionService :
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event == null) return
-
+        event ?: return
         when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> {
-                motionSession.onAccelerometerSample(
-                    event.values[0],
-                    event.values[1],
-                    event.values[2],
-                    event.timestamp,
-                )
+                motionSession.onAccelerometerSample(event.values[0], event.values[1], event.values[2], event.timestamp)
             }
             Sensor.TYPE_GYROSCOPE -> {
-                motionSession.onGyroscopeSample(
-                    event.values[0],
-                    event.values[1],
-                    event.values[2],
-                    event.timestamp,
-                )
+                motionSession.onGyroscopeSample(event.values[0], event.values[1], event.values[2], event.timestamp)
             }
         }
     }
@@ -350,108 +307,35 @@ class ChopChopMotionService :
     private fun triggerHapticFeedback() {
         val vibrator =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                vibratorManager?.defaultVibrator
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
                 getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             } ?: return
 
-        val timings = longArrayOf(0L, 28L, 65L, 38L)
         val effect =
             if (vibrator.hasAmplitudeControl()) {
-                VibrationEffect.createWaveform(timings, intArrayOf(0, 220, 0, 255), -1)
+                VibrationEffect.createWaveform(HAPTIC_TIMINGS_MS, HAPTIC_AMPLITUDES, -1)
             } else {
-                VibrationEffect.createWaveform(timings, -1)
+                VibrationEffect.createWaveform(HAPTIC_TIMINGS_MS, -1)
             }
         vibrator.vibrate(effect)
     }
 
-    private fun createNotificationChannel() {
-        val channel =
-            NotificationChannel(
-                CHANNEL_ID,
-                "ChopChop Motion Detection",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Monitors motion gestures to launch search overlay"
-                setShowBadge(false)
-            }
-        val manager = getSystemService(NotificationManager::class.java)
-        manager?.createNotificationChannel(channel)
-    }
-
-    private fun buildNotification(): Notification {
-        val overlayPendingIntent = getOrCreateOverlayPendingIntent(this)
-        val isPaused = motionSession.isPaused()
-
-        val builder =
-            NotificationCompat
-                .Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_search)
-                .setOngoing(true)
-                .setContentIntent(overlayPendingIntent)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .addAction(
-                    0,
-                    getString(R.string.notification_action_search),
-                    overlayPendingIntent,
-                )
-
-        if (isPaused) {
-            val resumeIntent =
-                Intent(this, ChopChopMotionService::class.java).apply {
-                    action = ACTION_RESUME
-                }
-            val resumePendingIntent =
-                PendingIntent.getForegroundService(
-                    this,
-                    RESUME_REQUEST_CODE,
-                    resumeIntent,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-            builder
-                .setContentTitle(getString(R.string.notification_title_paused))
-                .setContentText(getString(R.string.notification_text_paused))
-                .addAction(
-                    0,
-                    getString(R.string.notification_action_resume),
-                    resumePendingIntent,
-                )
-        } else {
-            val pauseIntent =
-                Intent(this, ChopChopMotionService::class.java).apply {
-                    action = ACTION_PAUSE_1H
-                }
-            val pausePendingIntent =
-                PendingIntent.getForegroundService(
-                    this,
-                    PAUSE_REQUEST_CODE,
-                    pauseIntent,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-            builder
-                .setContentTitle(getString(R.string.notification_title_active))
-                .setContentText(getString(R.string.notification_text_active))
-                .addAction(
-                    0,
-                    getString(R.string.notification_action_pause_1h),
-                    pausePendingIntent,
-                )
-        }
-
-        return builder.build()
-    }
-
     companion object {
         const val TAG = "ChopChopMotionService"
-        const val CHANNEL_ID = "chopchop_motion_channel"
-        const val NOTIFICATION_ID = 1001
-        const val ACTION_PAUSE_1H = "dev.chopchop.search.action.PAUSE_1H"
-        const val ACTION_RESUME = "dev.chopchop.search.action.RESUME"
-        private const val OVERLAY_REQUEST_CODE = 2001
-        private const val PAUSE_REQUEST_CODE = 2002
-        private const val RESUME_REQUEST_CODE = 2003
+        const val CHANNEL_ID = MotionServiceNotification.CHANNEL_ID
+        const val NOTIFICATION_ID = MotionServiceNotification.NOTIFICATION_ID
+        const val ACTION_PAUSE_1H = MotionServiceNotification.ACTION_PAUSE_1H
+        const val ACTION_RESUME = MotionServiceNotification.ACTION_RESUME
+
+        private const val SENSOR_THREAD_NAME = "ChopChopSensorThread"
+        private const val PAUSE_DURATION_MS = 3_600_000L
+        private const val SCREEN_ON_RESYNC_DELAY_MS = 300L
+        private const val OVERLAY_LAUNCH_TAG = "OverlayLaunch"
+        private const val MILLIS_PER_SECOND = 1000L
+        private val HAPTIC_TIMINGS_MS = longArrayOf(0L, 28L, 65L, 38L)
+        private val HAPTIC_AMPLITUDES = intArrayOf(0, 220, 0, 255)
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
@@ -464,29 +348,8 @@ class ChopChopMotionService :
             context.stopService(Intent(context, ChopChopMotionService::class.java))
         }
 
-        @Volatile
-        private var cachedOverlayPendingIntent: PendingIntent? = null
-
         fun getOrCreateOverlayPendingIntent(context: Context): PendingIntent =
-            cachedOverlayPendingIntent ?: synchronized(this) {
-                cachedOverlayPendingIntent ?: run {
-                    val overlayIntent =
-                        Intent(context.applicationContext, OverlayActivity::class.java).apply {
-                            flags =
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                                Intent.FLAG_ACTIVITY_NO_ANIMATION
-                        }
-                    PendingIntent
-                        .getActivity(
-                            context.applicationContext,
-                            OVERLAY_REQUEST_CODE,
-                            overlayIntent,
-                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                        ).also { cachedOverlayPendingIntent = it }
-                }
-            }
+            MotionServiceNotification.getOrCreateOverlayPendingIntent(context)
 
         fun launchOverlay(context: Context) {
             context.appContainer().motionSession.recordManualOverlayLaunch()
@@ -498,23 +361,15 @@ class ChopChopMotionService :
                                 ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
                             )
                         }
-                    val pendingIntent = getOrCreateOverlayPendingIntent(context)
-                    pendingIntent.send(context, 0, null, null, null, null, options.toBundle())
+                    getOrCreateOverlayPendingIntent(context)
+                        .send(context, 0, null, null, null, null, options.toBundle())
                 } else {
-                    val overlayIntent =
-                        Intent(context, OverlayActivity::class.java).apply {
-                            flags =
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                                Intent.FLAG_ACTIVITY_NO_ANIMATION
-                        }
-                    context.startActivity(overlayIntent)
+                    context.startActivity(MotionServiceNotification.createOverlayIntent(context))
                 }
             }.onSuccess {
-                DiagnosticsLogger.info("OverlayLaunch", "Overlay activity launched successfully")
+                DiagnosticsLogger.info(OVERLAY_LAUNCH_TAG, "Overlay activity launched successfully")
             }.onFailure { exception ->
-                DiagnosticsLogger.error("OverlayLaunch", "Failed to launch overlay", exception)
+                DiagnosticsLogger.error(OVERLAY_LAUNCH_TAG, "Failed to launch overlay", exception)
             }
         }
 
@@ -523,15 +378,15 @@ class ChopChopMotionService :
             delaySeconds: Int = 3,
         ) {
             DiagnosticsLogger.info(
-                "OverlayLaunch",
+                OVERLAY_LAUNCH_TAG,
                 "Scheduled background overlay test in $delaySeconds seconds. Switch away from app now.",
             )
             Handler(Looper.getMainLooper()).postDelayed(
                 {
-                    DiagnosticsLogger.info("OverlayLaunch", "Executing scheduled background overlay test")
+                    DiagnosticsLogger.info(OVERLAY_LAUNCH_TAG, "Executing scheduled background overlay test")
                     launchOverlay(context.applicationContext)
                 },
-                delaySeconds * 1000L,
+                delaySeconds * MILLIS_PER_SECOND,
             )
         }
     }
