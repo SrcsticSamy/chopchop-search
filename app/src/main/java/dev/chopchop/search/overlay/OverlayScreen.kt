@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -39,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -71,8 +73,9 @@ fun OverlayScreen(
     modifier: Modifier = Modifier,
     isBlurEnabled: Boolean = false,
     isDismissing: Boolean = false,
-    imeTargetBottomPx: Int = 0,
+    imeAnimatedBottomPx: Int = 0,
     isImeAnimating: Boolean = false,
+    onBlurProgressChanged: (Float) -> Unit = {},
     onBeginDismiss: () -> Unit = {},
     onExitFadeComplete: () -> Unit = {},
 ) {
@@ -139,17 +142,21 @@ fun OverlayScreen(
     }
 
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val imeInsets = rememberOverlayImeInsets(imeTargetBottomPx, isLandscape, effectiveDismissing)
+    val imeInsets = rememberOverlayImeInsets(imeAnimatedBottomPx, isImeAnimating, isLandscape, effectiveDismissing)
     val motionProgress =
         rememberOverlayMotionProgress(
             isVisible = isVisible,
             isClosingWithoutLaunch = isClosingWithoutLaunch,
-            currentImeBottomPx = imeInsets.currentImeBottomPx,
-            isImeAnimating = isImeAnimating,
             onExitFadeComplete = onExitFadeComplete,
             onDismissRequested = { currentOnAction(OverlayAction.DismissRequested) },
         )
+    val currentOnBlurProgressChanged by rememberUpdatedState(onBlurProgressChanged)
+    LaunchedEffect(Unit) {
+        snapshotFlow { motionProgress.value.coerceIn(0f, 1f) }
+            .collect { progress -> currentOnBlurProgressChanged(progress) }
+    }
 
     val currentOnBeginDismiss by rememberUpdatedState(onBeginDismiss)
     val currentCategories by rememberUpdatedState(categories)
@@ -215,19 +222,19 @@ fun OverlayScreen(
     val onLoadMoreFiles = remember { { currentOnAction(OverlayAction.LoadMoreFiles) } }
     BackHandler(enabled = !effectiveDismissing) { triggerDismiss() }
 
+    val topInsetDp = with(density) { WindowInsets.safeDrawing.getTop(density).toDp() }
     val maxCardHeight =
-        if (isLandscape || imeInsets.effectiveOpenImePx > 0) {
-            500.dp
-        } else {
-            minOf(500.dp, (configuration.screenHeightDp * 0.50f).dp)
-        }
+        (configuration.screenHeightDp.dp - topInsetDp - imeInsets.bottomInsetDp - 24.dp)
+            .coerceIn(240.dp, 500.dp)
 
     val dismissSearchCd = stringResource(R.string.overlay_dismiss_cd)
     Box(
         modifier
             .fillMaxSize()
-            .drawBehind { drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * motionProgress.value) }
-            .testTag("overlay_scrim")
+            .drawBehind {
+                val t = motionProgress.value.coerceIn(0f, 1f)
+                drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * t)
+            }.testTag("overlay_scrim")
             .semantics { contentDescription = dismissSearchCd }
             .clickable(interactionSource = null, indication = null, onClick = triggerDismiss),
     ) {
@@ -243,12 +250,12 @@ fun OverlayScreen(
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
                     .graphicsLayer {
-                        val t = motionProgress.value
-                        val scale = if (isClosingWithoutLaunch) 0.97f + 0.03f * t else 1f
+                        val t = motionProgress.value.coerceIn(0f, 1f)
+                        val scale = if (isClosingWithoutLaunch) 0.95f + 0.05f * t else 0.94f + 0.06f * t
                         alpha = t
                         scaleX = scale
                         scaleY = scale
-                        translationY = ((if (isClosingWithoutLaunch) 10.dp else 12.dp) * (1f - t)).toPx()
+                        translationY = (18.dp * (1f - t)).toPx()
                     }.clickable(interactionSource = null, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,

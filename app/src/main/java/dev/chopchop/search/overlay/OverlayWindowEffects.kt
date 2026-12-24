@@ -1,6 +1,8 @@
 package dev.chopchop.search.overlay
 
 import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.view.Window
 import android.view.WindowManager
@@ -14,21 +16,24 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.function.Consumer
+import kotlin.math.roundToInt
 
 /**
  * Manages translucent overlay window appearance: Android 12+ cross-window blur,
- * IME animation tracking, IME show/hide, and zero-latency activity transitions.
+ * IME animation tracking & persistence, touchability, and zero-latency activity transitions.
  */
 internal class OverlayWindowEffects(
     private val activity: Activity,
     private val isDismissing: () -> Boolean,
 ) {
     private var blurListener: Consumer<Boolean>? = null
+    private var lastAppliedBlurRadiusPx: Int = -1
+    private var lastRequestedBlurProgress: Float = 0f
 
     var isCrossWindowBlurActive by mutableStateOf(false)
         private set
 
-    var imeTargetBottomPx by mutableIntStateOf(0)
+    var imeAnimatedBottomPx by mutableIntStateOf(0)
         private set
 
     var isImeAnimating by mutableStateOf(false)
@@ -45,6 +50,7 @@ internal class OverlayWindowEffects(
      * so Compose animates the backdrop scrim smoothly without a dim-to-blur flash.
      */
     fun setupWindowAppearance() {
+        setWindowTouchable(true)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0f)
         ViewCompat.setWindowInsetsAnimationCallback(
@@ -56,9 +62,6 @@ internal class OverlayWindowEffects(
                 ): WindowInsetsAnimationCompat.BoundsCompat {
                     if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
                         isImeAnimating = true
-                        if (!isDismissing() && bounds.upperBound.bottom > 0) {
-                            imeTargetBottomPx = bounds.upperBound.bottom
-                        }
                     }
                     return super.onStart(animation, bounds)
                 }
@@ -66,18 +69,26 @@ internal class OverlayWindowEffects(
                 override fun onProgress(
                     insets: WindowInsetsCompat,
                     runningAnimations: MutableList<WindowInsetsAnimationCompat>,
-                ): WindowInsetsCompat = insets
+                ): WindowInsetsCompat {
+                    val hasImeAnimation =
+                        runningAnimations.any { (it.typeMask and WindowInsetsCompat.Type.ime()) != 0 }
+                    if (hasImeAnimation && !isDismissing()) {
+                        imeAnimatedBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                    }
+                    return insets
+                }
 
                 override fun onEnd(animation: WindowInsetsAnimationCompat) {
                     if ((animation.typeMask and WindowInsetsCompat.Type.ime()) != 0) {
                         isImeAnimating = false
                         if (!isDismissing()) {
-                            val settled =
-                                ViewCompat
-                                    .getRootWindowInsets(window.decorView)
-                                    ?.getInsets(WindowInsetsCompat.Type.ime())
-                                    ?.bottom ?: 0
-                            if (settled > 0) imeTargetBottomPx = settled
+                            val rootInsets = ViewCompat.getRootWindowInsets(window.decorView)
+                            val settledIme = rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+                            val navBar = rootInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+                            imeAnimatedBottomPx = settledIme
+                            val isLandscape =
+                                activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                            persistImeHeightPxIfValid(activity, isLandscape, settledIme, navBar)
                         }
                     }
                 }
@@ -95,8 +106,9 @@ internal class OverlayWindowEffects(
         val listener =
             Consumer<Boolean> { enabled ->
                 if (isDismissing() || activity.isFinishing || activity.isDestroyed) return@Consumer
+                isCrossWindowBlurActive = enabled
                 if (enabled) {
-                    applyBlurEffects()
+                    applyBlurRadius(quantizeBlurRadius(lastRequestedBlurProgress))
                 } else {
                     removeBlurEffects()
                 }
@@ -110,40 +122,73 @@ internal class OverlayWindowEffects(
             return
         }
 
-        if (windowManager.isCrossWindowBlurEnabled) {
-            applyBlurEffects()
+        val enabled = windowManager.isCrossWindowBlurEnabled
+        isCrossWindowBlurActive = enabled
+        if (enabled) {
+            applyBlurRadius(quantizeBlurRadius(lastRequestedBlurProgress))
         } else {
             removeBlurEffects()
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun applyBlurEffects() {
-        val params = window.attributes
-        val needsFlag = (params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0
-        if (needsFlag || params.blurBehindRadius != BLUR_BEHIND_RADIUS_PX) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.apply { blurBehindRadius = BLUR_BEHIND_RADIUS_PX }
+    fun setWindowBlurProgress(progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        lastRequestedBlurProgress = clamped
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (!isCrossWindowBlurActive) {
+            if (lastAppliedBlurRadiusPx > 0) {
+                removeBlurEffects()
+            }
+            return
         }
-        isCrossWindowBlurActive = true
+        applyBlurRadius(quantizeBlurRadius(clamped))
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun applyBlurRadius(targetRadiusPx: Int) {
+        val clampedRadius = targetRadiusPx.coerceIn(0, BLUR_BEHIND_RADIUS_PX)
+        if (lastAppliedBlurRadiusPx == clampedRadius) return
+        lastAppliedBlurRadiusPx = clampedRadius
+
+        if (clampedRadius <= 0) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val params = window.attributes
+            if (params.blurBehindRadius != 0) {
+                params.blurBehindRadius = 0
+                window.attributes = params
+            }
+        } else {
+            val params = window.attributes
+            val needsFlag = (params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0
+            if (needsFlag) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            }
+            if (needsFlag || params.blurBehindRadius != clampedRadius) {
+                window.attributes = window.attributes.apply { blurBehindRadius = clampedRadius }
+            }
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun removeBlurEffects() {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        val params = window.attributes
-        if (params.blurBehindRadius != 0) {
-            params.blurBehindRadius = 0
-            window.attributes = params
-        }
+        applyBlurRadius(0)
         if (!isDismissing()) {
             isCrossWindowBlurActive = false
         }
     }
 
     fun clearWindowBlur() {
+        lastRequestedBlurProgress = 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            removeBlurEffects()
+            applyBlurRadius(0)
+        }
+    }
+
+    fun setWindowTouchable(touchable: Boolean) {
+        if (touchable) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         }
     }
 
@@ -189,7 +234,40 @@ internal class OverlayWindowEffects(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val BLUR_BEHIND_RADIUS_PX = 32
+        const val IME_PREFS_NAME = "chopchop_overlay_ime"
+        const val KEY_IME_PORTRAIT_PX = "ime_portrait_px"
+        const val KEY_IME_LANDSCAPE_PX = "ime_landscape_px"
+
+        internal fun quantizeBlurRadius(progress: Float): Int {
+            val clamped = progress.coerceIn(0f, 1f)
+            return (((clamped * BLUR_BEHIND_RADIUS_PX).roundToInt() / 2) * 2).coerceIn(0, BLUR_BEHIND_RADIUS_PX)
+        }
+
+        internal fun imePrefKey(isLandscape: Boolean): String =
+            if (isLandscape) KEY_IME_LANDSCAPE_PX else KEY_IME_PORTRAIT_PX
+
+        internal fun readPersistedImeHeightPx(
+            context: Context,
+            isLandscape: Boolean,
+        ): Int =
+            context
+                .getSharedPreferences(IME_PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(imePrefKey(isLandscape), 0)
+
+        internal fun persistImeHeightPxIfValid(
+            context: Context,
+            isLandscape: Boolean,
+            imeBottomPx: Int,
+            navBarBottomPx: Int,
+        ) {
+            if (imeBottomPx <= navBarBottomPx) return
+            val prefs = context.getSharedPreferences(IME_PREFS_NAME, Context.MODE_PRIVATE)
+            val key = imePrefKey(isLandscape)
+            if (prefs.getInt(key, 0) != imeBottomPx) {
+                prefs.edit().putInt(key, imeBottomPx).apply()
+            }
+        }
     }
 }

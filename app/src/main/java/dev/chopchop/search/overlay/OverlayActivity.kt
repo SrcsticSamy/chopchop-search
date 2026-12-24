@@ -142,8 +142,9 @@ class OverlayActivity : ComponentActivity() {
                     onAction = viewModel::onAction,
                     isBlurEnabled = windowEffects.isCrossWindowBlurActive,
                     isDismissing = isDismissing,
-                    imeTargetBottomPx = windowEffects.imeTargetBottomPx,
+                    imeAnimatedBottomPx = windowEffects.imeAnimatedBottomPx,
                     isImeAnimating = windowEffects.isImeAnimating,
+                    onBlurProgressChanged = windowEffects::setWindowBlurProgress,
                     onBeginDismiss = ::beginDismissUiCleanup,
                     onExitFadeComplete = windowEffects::clearWindowBlur,
                 )
@@ -153,6 +154,7 @@ class OverlayActivity : ComponentActivity() {
 
     private fun beginDismissUiCleanup() {
         isDismissing = true
+        windowEffects.setWindowTouchable(false)
         windowEffects.hideIme()
     }
 
@@ -160,6 +162,7 @@ class OverlayActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (!isFinishing && !isDestroyed && !isDismissing) {
+            windowEffects.setWindowTouchable(true)
             viewModel.onAction(OverlayAction.ClearQuery)
             if (hasWindowFocus()) {
                 windowEffects.showImeIfActive()
@@ -180,6 +183,9 @@ class OverlayActivity : ComponentActivity() {
             finish()
             return
         }
+        if (!isDismissing) {
+            windowEffects.setWindowTouchable(true)
+        }
         if (hasWindowFocus()) {
             windowEffects.showImeIfActive()
         }
@@ -190,11 +196,6 @@ class OverlayActivity : ComponentActivity() {
     override fun onPause() {
         container.motionSession.setOverlayVisible(false)
         super.onPause()
-    }
-
-    override fun onStop() {
-        viewModel.onAction(OverlayAction.ClearQuery)
-        super.onStop()
     }
 
     override fun finish() {
