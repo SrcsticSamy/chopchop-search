@@ -1,0 +1,6 @@
+v1.0.2:
+- Added a resizable monochrome home-screen search widget (4x1 down to 1x1).
+- Supported local APK installer handoff with Downloads/file-manager fallback and richer MIME resolution.
+- Filtered non-standalone Settings activities and fixed keyboard settings deep-links.
+- Prevented overlay freezes on failed launches with clear toast feedback.
+- Reduced 50Hz sensor overhead, zero-lock search matching, and Frame-1 startup latency.

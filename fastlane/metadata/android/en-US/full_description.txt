@@ -1,10 +1,10 @@
-ChopChop Search is a fast, keyboard-first Spotlight search overlay for Android triggered anywhere on an unlocked device by physical motion gestures (Double Chop or Double Wrist Twist).
+ChopChop Search is a fast, keyboard-first Spotlight search overlay for Android triggered anywhere on an unlocked device by physical motion gestures (Double Chop or Double Wrist Twist) or a resizable home-screen search widget.
 
 Key Features:
 - Hands-free motion launch: Double Chop (two downward chops) or Double Wrist Twist (two quick rotations) with tunable Firm, Standard, and Gentle sensitivity, plus a live practice card.
 - Unified local search: Search installed apps, Android system settings, contacts (with one-tap Call and SMS actions), and device files from one bar.
 - Fuzzy and usage-ranked results: Matches prefixes, acronyms, typos, and multi-word queries, prioritized by recency and usage frequency.
-- Quick Settings tile and launcher shortcut: Summon the search overlay without gestures whenever needed.
+- Multiple ways to summon: Resizable monochrome home-screen search widget (4x1 down to 1x1), Quick Settings tile, launcher shortcut, and notification actions.
 - Privacy controls and Developer Lab: Hide specific apps from search, clear local usage history, and inspect sensor/service diagnostics or record raw motion CSV traces locally.
 
 100% Offline Privacy Guarantee:
@@ -19,3 +19,4 @@ Permissions Explained:
 - READ_CONTACTS: Optional permission to search device contacts and trigger Call or SMS intents; skipped cleanly if denied.
 - MANAGE_EXTERNAL_STORAGE (and READ_EXTERNAL_STORAGE on Android <= 12): Optional All Files access to index documents and downloads locally; falls back to MediaStore media if skipped.
 - PACKAGE_USAGE_STATS: Optional Usage Access to surface recently opened apps in the quick switcher and improve local ranking.
+- REQUEST_INSTALL_PACKAGES: Used strictly when you tap a local .apk file in search results to hand it off to Android's built-in PackageInstaller (with Downloads/file-manager fallback); zero INTERNET permission is declared.

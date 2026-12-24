@@ -25,40 +25,78 @@
   <img src="https://img.shields.io/badge/Privacy-100%25%20On--Device%20(Zero%20Network)-success" alt="Privacy Guarantee" />
 </p>
 
+<div align="center">
+
+| Search Overlay | Control Center | Gesture Practice | Developer Lab |
+| :---: | :---: | :---: | :---: |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_overlay_search.png" width="190" alt="Spotlight Search Overlay" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_control_center.png" width="190" alt="Control Center Settings" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_gesture_practice.png" width="190" alt="Live Gesture Practice Meter" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_diagnostics.png" width="190" alt="Developer Lab Diagnostics" /> |
+
+</div>
+
 ---
 
 ## Installation (FOSS & Obtainium)
 
 - **GitHub Releases:** Download the signed `chopchop-search-vX.Y.Z.apk` and verify its checksum against `chopchop-search-vX.Y.Z.apk.sha256` from [GitHub Releases](https://github.com/SrcsticSamy/chopchop-search/releases).
 - **Obtainium:** Import [`obtainium.json`](obtainium.json) directly into [Obtainium](https://obtainium.imranr.dev/) (or add `https://github.com/SrcsticSamy/chopchop-search` with APK regex `^chopchop-search-v.*\.apk$`) to track signed releases automatically.
-- **Fastlane Metadata:** Store listing metadata and graphics live under [`fastlane/metadata/android/en-US/`](fastlane/metadata/android/en-US/).
+- **Documentation & Policies:** Read the [Privacy Policy](PRIVACY.md), [Changelog](CHANGELOG.md), and [Fastlane Store Metadata](fastlane/metadata/android/en-US/).
 
 ---
 
 ## Features
 
-- **Hands-Free Motion Launch:** Trigger the floating search overlay from anywhere on an unlocked device using physical motion gestures.
-- **Unified Local Search:** Search installed apps, system settings, contacts, and local files from a single keyboard-first bar.
-- **Fuzzy & Usage-Ranked Matching:** Handles prefixes, acronyms, typos, and multi-word queries, prioritized by recency and usage.
-- **100% On-Device Privacy:** Declares zero `INTERNET` permission; all indexing and queries stay strictly on the device.
-- **Guided Setup & Persistence:** Built-in permission onboarding and OEM battery-optimization guides keep background detection reliable.
+- **Hands-Free Motion Launch:** Trigger the floating search overlay from anywhere on an unlocked device using physical motion gestures (`Double Chop` or `Double Wrist Twist`) with Firm, Standard, and Gentle sensitivity and a live practice meter.
+- **Unified Local Search:** Search installed apps, Android system settings, contacts (one-tap Call and SMS), and local files (with APK installer handoff) from a single keyboard-first bar.
+- **Fuzzy & Usage-Ranked Matching:** Handles prefixes, acronyms, typos, and multi-word queries, prioritized by recency and usage frequency.
+- **100% On-Device Privacy:** Declares zero `INTERNET` permission; all indexing and queries stay strictly on the device (see [`PRIVACY.md`](PRIVACY.md)).
+- **Guided Setup & Persistence:** Built-in permission onboarding, OEM battery-optimization guides, app hiding, and local Developer Lab CSV motion diagnostics.
+
+---
+
+## Ways to Summon
+
+| Trigger | How It Works | Notes |
+| :--- | :--- | :--- |
+| **Double Chop** | Two quick downward knife-chops with the phone | Uses accelerometer + axial gyro wrist-twist lockout (`180 ms`) |
+| **Double Wrist Twist** | Two quick axial roll twists of the wrist | Uses gyroscope angular velocity + integrated twist angle |
+| **Home-Screen Search Widget** | Monochrome pill widget (`4×1` default, horizontally resizable down to `1×1`) | Opens `OverlayActivity` directly without waiting for sensors |
+| **Quick Settings Tile** | `SearchTileService` tile in the Android notification shade | Launches the search overlay from any app |
+| **App-Icon Long-Press Shortcut** | Static launcher shortcut (`open_search`) | Long-press the ChopChop Search launcher icon |
+| **Notification Actions** | Persistent motion-listener status notification | One-tap **Search** trigger or **Pause 1h** toggle |
+
+---
+
+## Architecture
+
+ChopChop Search uses manual dependency injection (`AppContainer` in [`ChopChopApplication.kt`](app/src/main/java/dev/chopchop/search/ChopChopApplication.kt)) with zero KSP/reflection overhead, keeping cold start and APK size minimal. All source packages live under `app/src/main/java/dev/chopchop/search/`:
+
+| Package | Responsibility |
+| :--- | :--- |
+| `data/` | Jetpack DataStore preferences, `UserSettings`, and `UsageStatsSerializer` |
+| `gesture/` | `MotionSession`, `DoubleChopDetector`, `WristTwistDetector`, `MotionPauseController`, and CSV trace recording |
+| `search/` | `SearchEngine`, `SearchRanker`, `FuzzyMatcher`, `ZeroStateBuilder`, `AppIconCache`, and device catalog adapters |
+| `service/` | `ChopChopMotionService` foreground sensor host, notification actions, and `SearchTileService` Quick Settings tile |
+| `overlay/` | Floating Spotlight `OverlayActivity`, `OverlayViewModel`, category pager, and launch error feedback |
+| `widget/` | `SearchWidgetProvider` resizable monochrome home-screen launcher pill |
+| `settings/` | Control Center screen, Bento cards, practice meter, and hidden-apps manager |
+| `onboarding/` | Permission readiness reader, guided setup flow, and OEM battery guides |
+| `diagnostics/` | `DiagnosticsLogger`, Developer Lab status/test cards, and local CSV export |
+| `theme/` | Material 3 monochrome/dynamic color tokens, typography, vector icons, and shared Bento primitives |
 
 ---
 
 ## Prerequisites
 
 - **Java Development Kit (JDK):** JDK 17 (OpenJDK 17 or Eclipse Temurin 17).
+  - Verify `java -version` reports `17` (or set `JAVA_HOME` to your OS JDK 17 path).
+- **Android SDK:** Configured per `compileSdk` (`35`) / `minSdk` (`29`) in [`app/build.gradle.kts`](app/build.gradle.kts).
   ```bash
-  export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
-  ```
-- **Android SDK:** Configured per `compileSdk` / `minSdk` in [`app/build.gradle.kts`](app/build.gradle.kts).
-  ```bash
-  export ANDROID_HOME="$HOME/Library/Android/sdk"
+  export ANDROID_HOME="$HOME/Android/Sdk" # macOS default: "$HOME/Library/Android/sdk"
   export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
   ```
 - **Local SDK Configuration:** Create `local.properties` in the repository root:
   ```properties
-  sdk.dir=/Users/<username>/Library/Android/sdk
+  sdk.dir=/path/to/Android/Sdk
   ```
 - **Android Studio (Optional):** Current stable release with Compose support.
 
@@ -73,7 +111,8 @@ Build configuration lives in [`app/build.gradle.kts`](app/build.gradle.kts) and 
 | `./gradlew assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` | Compiles the debug APK |
 | `./gradlew assembleRelease` | `app/build/outputs/apk/release/app-release-unsigned.apk` | Compiles the R8-minified release APK |
 | `./gradlew installDebug` | Connected device or emulator | Builds and installs the debug APK via ADB |
-| `./gradlew test` | `app/build/reports/tests/testDebugUnitTest/` | Runs the local JVM unit test suite |
+| `./gradlew testDebugUnitTest` | `app/build/reports/tests/testDebugUnitTest/` | Runs the local JVM and Robolectric unit test suite |
+| `./gradlew lintDebug` | `app/build/reports/lint-results-debug.html` | Runs Android Lint checks on debug sources |
 | `./gradlew ktlintCheck` | Console report | Validates Kotlin code style with ktlint |
 | `./gradlew ktlintFormat` | In-place source files | Formats Kotlin sources to match ktlint rules |
 | `./gradlew clean` | `app/build/` | Deletes build outputs |
@@ -116,7 +155,7 @@ A physical Android device is recommended to test hardware motion sensors.
 
 ## Optional: Android Emulator
 
-Hardware motion gestures require a physical phone, but the UI, search filters, and settings screens can run on an emulator:
+Hardware motion gestures require a physical phone, but the UI, search filters, widget, and settings screens can run on an emulator:
 
 ```bash
 # 1. Install emulator tools and a system image matching compileSdk
@@ -143,10 +182,9 @@ $ANDROID_HOME/emulator/emulator -avd chopchop_dev
     ```
 
 - **`JAVA_HOME` Misconfigured:**
-  - Point `JAVA_HOME` to a JDK 17 installation:
+  - Verify JDK 17 is active and matches `JAVA_HOME`:
     ```bash
-    export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
-    $JAVA_HOME/bin/java -version
+    "$JAVA_HOME/bin/java" -version
     ```
 
 - **Android SDK Location Missing:**
@@ -159,18 +197,19 @@ $ANDROID_HOME/emulator/emulator -avd chopchop_dev
 
 ## Permission Justification (F-Droid / IzzyOnDroid Review)
 
-ChopChop Search is **100% offline**: it declares **no `INTERNET` permission**, embeds **no analytics or ad SDKs**, and uses scoped `<queries>` intents instead of `QUERY_ALL_PACKAGES`.
+ChopChop Search is **100% offline**: it declares **no `INTERNET` permission**, embeds **no analytics or ad SDKs**, and uses scoped `<queries>` intents instead of `QUERY_ALL_PACKAGES`. See [`PRIVACY.md`](PRIVACY.md) for the full policy.
 
 | Permission | Scope | Justification |
 | :--- | :--- | :--- |
 | `SYSTEM_ALERT_WINDOW` | Required | Launches and displays the floating Spotlight search overlay above other apps when a physical motion gesture fires. |
-| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` | Required | Keeps hardware accelerometer/gyroscope gesture listening active while the device is unlocked (`specialUse` subtype documented in `AndroidManifest.xml`). |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` | Required | Keeps hardware accelerometer/gyroscope gesture listening active while the screen is unlocked (`specialUse` subtype documented in `AndroidManifest.xml`). |
 | `POST_NOTIFICATIONS` | Required (Android 13+) | Displays the persistent motion-listener status notification with quick **Search** and **Pause 1h** actions. |
 | `VIBRATE` | Optional (system) | Triggers brief haptic feedback when a Double Chop or Double Wrist Twist gesture activates the overlay. |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Optional | Guides users to exempt the motion service from aggressive OEM task killers so gestures remain responsive. |
 | `READ_CONTACTS` | Optional | Indexes device contacts locally for name/number search and one-tap Call/SMS actions; category is hidden if skipped. |
 | `MANAGE_EXTERNAL_STORAGE` / `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) | Optional | Indexes local documents and downloads on-device; falls back to `MediaStore` media if skipped. |
 | `PACKAGE_USAGE_STATS` | Optional | Surfaces recently opened apps in the quick switcher and improves local app result ranking; disabled cleanly if not granted. |
+| `REQUEST_INSTALL_PACKAGES` | Optional (user-tapped APK) | Hands off a local `.apk` file tapped by the user in search results to Android's `PackageInstaller` (with Downloads/File Manager fallback); zero `INTERNET` permission is declared. |
 
 ---
 
@@ -180,14 +219,14 @@ ChopChop Search is **100% offline**: it declares **no `INTERNET` permission**, e
 
 - **No Google Dependency Metadata:** `dependenciesInfo { includeInApk = false; includeInBundle = false }` removes the encrypted Google Play `DEPENDENCY_INFO_BLOCK` (`0x504b4453`) from release APKs.
 - **No VCS Metadata:** `vcsInfo.include = false` omits `META-INF/version-control-info.textproto`.
-- **Deterministic Versioning:** `appVersionCode` is derived directly from `appVersionName` (`major * 10_000 + minor * 100 + patch`, e.g., `1.0.0` -> `10000`).
+- **Deterministic Versioning:** `appVersionCode` is derived directly from `appVersionName` (`major * 10_000 + minor * 100 + patch`, e.g., `1.0.2` -> `10002`).
 - **Environment-Backed Release Signing:** Release signing is configured only when `SIGNING_STORE_FILE` (plus `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`) is provided; local builds without signing env vars produce a clean `app-release-unsigned.apk`.
 
 ### Verify Unsigned Release Reproducibility Locally
 
 ```bash
 ./gradlew assembleRelease
-unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep -E "version-control-info|DEPENDENCY_INFO" || echo "Clean"
+unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep -E "version-control-info|DEPENDENCY_INFO|DebugProbesKt" || echo "Clean"
 ```
 
 ### Automated CI Release Pipeline
