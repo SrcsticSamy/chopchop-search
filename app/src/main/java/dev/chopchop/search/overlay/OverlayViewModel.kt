@@ -7,15 +7,12 @@ import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.data.SettingsRepository
 import dev.chopchop.search.data.UsageStats
 import dev.chopchop.search.data.UserSettings
-import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.CatalogSnapshot
-import dev.chopchop.search.search.ContactItem
 import dev.chopchop.search.search.FileItem
 import dev.chopchop.search.search.SearchCatalog
 import dev.chopchop.search.search.SearchEngine
 import dev.chopchop.search.search.SearchQueryRequest
 import dev.chopchop.search.search.SearchSnapshot
-import dev.chopchop.search.search.SettingItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +72,15 @@ class OverlayViewModel(
     private val telemetryScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val effectiveTelemetryScope: CoroutineScope get() = telemetryScope ?: viewModelScope
+    private val launchHandler by lazy {
+        OverlayLaunchHandler(
+            searchCatalog = searchCatalog,
+            settingsRepository = settingsRepository,
+            telemetryScope = effectiveTelemetryScope,
+            searchDispatcher = searchDispatcher,
+            onDismiss = { _dismissEvent.tryEmit(Unit) },
+        )
+    }
 
     private val queryFlow = MutableStateFlow("")
     private val deepFileSearchFlow = MutableStateFlow(DeepFileSearchState())
@@ -215,13 +221,14 @@ class OverlayViewModel(
             is OverlayAction.QueryChanged -> handleQueryChanged(action.query)
             OverlayAction.ClearQuery -> handleClearQuery()
             is OverlayAction.CategorySelected -> handleCategorySelected(action.category)
-            is OverlayAction.ImeGo -> handleImeGo(action.visibleCategory)
+            is OverlayAction.ImeGo ->
+                launchHandler.handleImeGo(uiState.value, categorySelectionFlow.value, action.visibleCategory)
             OverlayAction.LoadMoreFiles -> handleLoadMoreFiles()
-            is OverlayAction.AppClicked -> handleAppClicked(action.app)
-            is OverlayAction.ContactDialClicked -> handleContactDialClicked(action.contact)
-            is OverlayAction.ContactMessageClicked -> handleContactMessageClicked(action.contact)
-            is OverlayAction.FileClicked -> handleFileClicked(action.file)
-            is OverlayAction.SettingClicked -> handleSettingClicked(action.setting)
+            is OverlayAction.AppClicked -> launchHandler.launchApp(action.app)
+            is OverlayAction.ContactDialClicked -> launchHandler.dialContact(action.contact)
+            is OverlayAction.ContactMessageClicked -> launchHandler.messageContact(action.contact)
+            is OverlayAction.FileClicked -> launchHandler.openFile(action.file)
+            is OverlayAction.SettingClicked -> launchHandler.launchSetting(action.setting)
             OverlayAction.DismissRequested -> _dismissEvent.tryEmit(Unit)
         }
     }
@@ -279,64 +286,6 @@ class OverlayViewModel(
                     }
                 }
             }
-    }
-
-    private inline fun recordAndDismiss(
-        launched: Boolean,
-        crossinline recordUsage: suspend () -> Unit = {},
-    ) {
-        if (!launched) return
-        effectiveTelemetryScope.launch(searchDispatcher) { recordUsage() }
-        _dismissEvent.tryEmit(Unit)
-    }
-
-    private fun handleAppClicked(appItem: AppItem) {
-        recordAndDismiss(searchCatalog.launchApp(appItem)) { settingsRepository.recordAppLaunch(appItem.packageName) }
-    }
-
-    private fun handleContactDialClicked(contact: ContactItem) {
-        recordAndDismiss(searchCatalog.dialContact(contact)) { settingsRepository.recordContactUse(contact.id) }
-    }
-
-    private fun handleContactMessageClicked(contact: ContactItem) {
-        recordAndDismiss(searchCatalog.messageContact(contact)) { settingsRepository.recordContactUse(contact.id) }
-    }
-
-    private fun handleFileClicked(fileItem: FileItem) {
-        if (searchCatalog.openFile(fileItem)) _dismissEvent.tryEmit(Unit)
-    }
-
-    private fun handleSettingClicked(settingItem: SettingItem) {
-        recordAndDismiss(searchCatalog.launchSetting(settingItem)) { settingsRepository.recordSettingLaunch(settingItem.id) }
-    }
-
-    private fun handleImeGo(visibleCategory: SearchCategory?) {
-        val currentState = uiState.value
-        val target =
-            OverlayAutoJumpReducer.resolveImeGoCategory(
-                currentState = currentState,
-                selection = categorySelectionFlow.value,
-                visibleCategory = visibleCategory,
-            )
-        when (target) {
-            SearchCategory.APPS -> {
-                val app = if (currentState.query.isBlank()) currentState.zeroStateApps.firstOrNull() else currentState.topApp
-                if (app != null) recordAndDismiss(searchCatalog.launchApp(app)) { settingsRepository.recordAppLaunch(app.packageName) }
-            }
-            SearchCategory.SETTINGS -> {
-                val setting = currentState.topSetting ?: return
-                recordAndDismiss(searchCatalog.launchSetting(setting)) { settingsRepository.recordSettingLaunch(setting.id) }
-            }
-            SearchCategory.CONTACTS -> {
-                if (currentState.query.isBlank()) return
-                val contact = currentState.topContact ?: return
-                recordAndDismiss(searchCatalog.dialContact(contact)) { settingsRepository.recordContactUse(contact.id) }
-            }
-            SearchCategory.FILES -> {
-                val file = currentState.topFile ?: return
-                if (searchCatalog.openFile(file)) _dismissEvent.tryEmit(Unit)
-            }
-        }
     }
 
     /**
