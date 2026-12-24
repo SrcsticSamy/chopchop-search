@@ -28,11 +28,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.gesture.PracticeTriggerEvent
@@ -80,9 +82,12 @@ internal fun GesturePracticePanel(
     lastPracticeTrigger: PracticeTriggerEvent?,
     onTogglePracticeMode: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Practice gesture",
-    inactiveHint: String = "Turn on ChopChop above to test live gesture.",
+    title: String? = null,
+    inactiveHint: String? = null,
 ) {
+    val resolvedTitle = title ?: stringResource(R.string.practice_title)
+    val resolvedInactiveHint = inactiveHint ?: stringResource(R.string.practice_inactive_hint)
+    val gestureLabel = stringResource(gestureType.labelRes)
     val threshold = if (gestureType == GestureType.DOUBLE_CHOP) sensitivity.thresholdMS2 else sensitivity.thresholdRadS
     val safeThreshold = if (threshold > 0f) threshold else 1f
     val progressProvider =
@@ -118,14 +123,14 @@ internal fun GesturePracticePanel(
                     Box(modifier = Modifier.size(9.dp).background(dotColor, CircleShape).testTag("practice_mode_indicator"))
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            title,
+                            resolvedTitle,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
                         Spacer(modifier = Modifier.height(1.dp))
-                        val hint = "Test ${gestureType.label.lowercase(Locale.ROOT)} without opening overlay"
+                        val hint = stringResource(R.string.practice_subtitle, gestureLabel.lowercase(Locale.getDefault()))
                         Text(
                             hint,
                             style = MaterialTheme.typography.bodySmall,
@@ -165,13 +170,13 @@ internal fun GesturePracticePanel(
                     ) {
                         PracticePercentLabel(progressProvider = progressProvider)
                         Spacer(modifier = Modifier.width(8.dp))
-                        val label = gestureType.label.lowercase(Locale.ROOT)
-                        val trigger = lastPracticeTrigger?.gestureType?.label
+                        val label = gestureLabel.lowercase(Locale.getDefault())
+                        val trigger = lastPracticeTrigger?.gestureType?.let { stringResource(it.labelRes) }
                         val (statusText, statusTag) =
                             when {
-                                isTriggered -> "Detected $trigger!" to "practice_trigger_pill"
-                                isSensorReady -> "Listening for $label..." to "practice_listening_status"
-                                else -> "Standby" to "practice_standby_status"
+                                isTriggered -> stringResource(R.string.practice_detected, trigger.orEmpty()) to "practice_trigger_pill"
+                                isSensorReady -> stringResource(R.string.practice_listening, label) to "practice_listening_status"
+                                else -> stringResource(R.string.practice_standby) to "practice_standby_status"
                             }
 
                         if (isTriggered) {
@@ -206,7 +211,7 @@ internal fun GesturePracticePanel(
 
                     if (!isSensorReady) {
                         Text(
-                            text = inactiveHint,
+                            text = resolvedInactiveHint,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.testTag("practice_inactive_hint"),
@@ -225,7 +230,7 @@ private fun PracticePercentLabel(
 ) {
     val percent = (progressProvider() * 100).toInt()
     Text(
-        text = "$percent%",
+        text = stringResource(R.string.practice_percent_format, percent),
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = FontFamily.Monospace,

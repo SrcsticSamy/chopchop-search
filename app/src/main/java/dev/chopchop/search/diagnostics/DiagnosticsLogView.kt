@@ -27,11 +27,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
@@ -56,7 +58,7 @@ internal fun EventLogHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Event Log",
+            text = stringResource(R.string.diagnostics_event_log_title),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -203,19 +205,19 @@ internal fun LogEntryRow(
                             Triple(
                                 MaterialTheme.colorScheme.surfaceContainerHigh,
                                 MaterialTheme.colorScheme.onSurfaceVariant,
-                                "INFO",
+                                stringResource(R.string.diagnostics_log_level_info),
                             )
                         LogLevel.WARN ->
                             Triple(
                                 if (isDark) WarnBadgeBgDark else WarnBadgeBgLight,
                                 if (isDark) WarnBadgeTextDark else WarnBadgeTextLight,
-                                "WARN",
+                                stringResource(R.string.diagnostics_log_level_warn),
                             )
                         LogLevel.ERROR ->
                             Triple(
                                 SignalRed.copy(alpha = if (isDark) 0.18f else 0.12f),
                                 if (isDark) SignalRedTextDark else SignalRed,
-                                "ERROR",
+                                stringResource(R.string.diagnostics_log_level_error),
                             )
                     }
                 Surface(
@@ -290,12 +292,12 @@ internal fun EmptyLogState(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "No events recorded",
+                    text = stringResource(R.string.diagnostics_empty_log_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Diagnostics events appear here as motion gestures and system states change.",
+                    text = stringResource(R.string.diagnostics_empty_log_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

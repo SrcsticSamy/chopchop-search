@@ -26,6 +26,7 @@ data class SettingsUiState(
     val permissionStatus: PermissionStatus = PermissionStatus(),
     val oemGuide: OemBatteryGuide = OemBatteryGuideResolver.forManufacturer("generic"),
     val degradationWarnings: List<String> = emptyList(),
+    val degradationWarningResIds: List<Int> = emptyList(),
     val isOnboardingManualOpen: Boolean = false,
     val isServiceRunning: Boolean = false,
     val isSensorListening: Boolean = false,

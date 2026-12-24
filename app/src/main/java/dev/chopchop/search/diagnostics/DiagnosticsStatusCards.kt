@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,29 +15,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.DiagnosticsHealthy
-import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
-import dev.chopchop.search.theme.SignalRedTextDark
 import java.util.Locale
 
 @Composable
@@ -105,14 +97,31 @@ internal fun ServiceStatusCard(
     isKeyguardLocked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    StatusCard(tag = "service_status_card", title = "Service", modifier = modifier) {
+    StatusCard(tag = "service_status_card", title = stringResource(R.string.diagnostics_card_service), modifier = modifier) {
         StatusBadgeRow(
             dotColor = if (isServiceRunning) DiagnosticsHealthy else SignalRed,
-            label = if (isServiceRunning) "Active" else "Stopped",
+            label =
+                if (isServiceRunning) {
+                    stringResource(R.string.diagnostics_service_active)
+                } else {
+                    stringResource(R.string.diagnostics_service_stopped)
+                },
         )
-        CardTelemetryText("Uptime: ${formatUptime(uptimeMillis)}")
+        CardTelemetryText(stringResource(R.string.diagnostics_uptime_format, formatUptime(uptimeMillis)))
+        val screenState =
+            if (isInteractive) {
+                stringResource(R.string.diagnostics_screen_on)
+            } else {
+                stringResource(R.string.diagnostics_screen_off)
+            }
+        val lockState =
+            if (isKeyguardLocked) {
+                stringResource(R.string.diagnostics_screen_locked)
+            } else {
+                stringResource(R.string.diagnostics_screen_unlocked)
+            }
         Text(
-            text = "Screen ${if (isInteractive) "On" else "Off"} · ${if (isKeyguardLocked) "Locked" else "Unlocked"}",
+            text = stringResource(R.string.diagnostics_screen_state_format, screenState, lockState),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -127,164 +136,35 @@ internal fun SensorStatusCard(
     hasGyroscope: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    StatusCard(tag = "sensor_status_card", title = "Sensors", modifier = modifier) {
+    StatusCard(tag = "sensor_status_card", title = stringResource(R.string.diagnostics_card_sensors), modifier = modifier) {
         StatusBadgeRow(
             dotColor = if (isSensorListening) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
-            label = if (isSensorListening) "Listening" else "Idle",
+            label =
+                if (isSensorListening) {
+                    stringResource(R.string.diagnostics_sensors_listening)
+                } else {
+                    stringResource(R.string.diagnostics_sensors_idle)
+                },
         )
-        CardTelemetryText("Accel: ${if (hasAccelerometer) "OK" else "N/A"}")
-        CardTelemetryText("Gyro: ${if (hasGyroscope) "OK" else "N/A"}")
-    }
-}
-
-@Composable
-internal fun PermissionsCard(
-    canDrawOverlays: Boolean,
-    isBatteryOptimizedBypassed: Boolean,
-    hasNotificationPermission: Boolean = true,
-    hasUsageAccessPermission: Boolean = false,
-    onFixOverlayPermission: () -> Unit = {},
-    onFixNotificationPermission: () -> Unit = {},
-    onFixBatteryExemption: () -> Unit = {},
-    onFixUsageAccessPermission: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    val isDark = LocalIsDarkTheme.current
-    val missingOverlayColor = if (isDark) SignalRedTextDark else SignalRed
-
-    StatusCard(
-        tag = "permissions_card",
-        title = "Permissions & Background Launch",
-        spacing = 0.dp,
-        modifier = modifier,
-    ) {
-        PermissionStatusRow(
-            label = "Overlay",
-            statusText = if (canDrawOverlays) "Granted" else "Missing (Required)",
-            isGranted = canDrawOverlays,
-            isRequired = true,
-            dotColor = if (canDrawOverlays) DiagnosticsHealthy else SignalRed,
-            statusTextColor = if (canDrawOverlays) MaterialTheme.colorScheme.onSurfaceVariant else missingOverlayColor,
-            onFix = onFixOverlayPermission,
-        )
-        RowDivider()
-        PermissionStatusRow(
-            label = "Battery",
-            statusText = if (isBatteryOptimizedBypassed) "Unrestricted" else "Restricted",
-            isGranted = isBatteryOptimizedBypassed,
-            isRequired = false,
-            dotColor = if (isBatteryOptimizedBypassed) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
-            statusTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            onFix = onFixBatteryExemption,
-        )
-        RowDivider()
-        PermissionStatusRow(
-            label = "Notifications",
-            statusText = if (hasNotificationPermission) "Granted" else "Missing",
-            isGranted = hasNotificationPermission,
-            isRequired = false,
-            dotColor = if (hasNotificationPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
-            statusTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            onFix = onFixNotificationPermission,
-        )
-        RowDivider()
-        PermissionStatusRow(
-            label = "Usage Access",
-            statusText = if (hasUsageAccessPermission) "Granted" else "Missing",
-            isGranted = hasUsageAccessPermission,
-            isRequired = false,
-            dotColor = if (hasUsageAccessPermission) DiagnosticsHealthy else MaterialTheme.colorScheme.outline,
-            statusTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            onFix = onFixUsageAccessPermission,
-        )
-    }
-}
-
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant,
-        thickness = 0.5.dp,
-        modifier = Modifier.padding(vertical = 8.dp),
-    )
-}
-
-@Composable
-private fun PermissionStatusRow(
-    label: String,
-    statusText: String,
-    isGranted: Boolean,
-    isRequired: Boolean,
-    dotColor: Color,
-    statusTextColor: Color,
-    onFix: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = statusTextColor,
-                    maxLines = 1,
-                )
-            }
-        }
-        if (!isGranted) {
-            if (isRequired) {
-                Button(
-                    onClick = onFix,
-                    shape = RoundedCornerShape(50),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = SignalRed,
-                            contentColor = Color.White,
-                        ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
-                ) {
-                    Text(
-                        text = "Fix",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    )
-                }
+        val accelState =
+            if (hasAccelerometer) {
+                stringResource(R.string.diagnostics_sensor_ok)
             } else {
-                OutlinedButton(
-                    onClick = onFix,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
-                ) {
-                    Text(
-                        text = "Fix",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                stringResource(R.string.diagnostics_sensor_na)
             }
-        }
+        val gyroState =
+            if (hasGyroscope) {
+                stringResource(R.string.diagnostics_sensor_ok)
+            } else {
+                stringResource(R.string.diagnostics_sensor_na)
+            }
+        CardTelemetryText(stringResource(R.string.diagnostics_accel_format, accelState))
+        CardTelemetryText(stringResource(R.string.diagnostics_gyro_format, gyroState))
     }
 }
 
 @Composable
-private fun StatusCard(
+internal fun StatusCard(
     tag: String,
     title: String,
     modifier: Modifier = Modifier,

@@ -22,10 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.SignalRed
 
 @Composable
@@ -59,7 +61,7 @@ internal fun DeveloperLabHeader(modifier: Modifier = Modifier) {
             }
         }
         Text(
-            text = "DEVELOPER LAB",
+            text = stringResource(R.string.settings_dev_lab_header),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -86,7 +88,7 @@ internal fun SensorLabBento(
         ) {
             Column {
                 Text(
-                    text = "CSV Trace Recording",
+                    text = stringResource(R.string.settings_csv_title),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -95,7 +97,7 @@ internal fun SensorLabBento(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Capture raw motion samples and export a CSV trace for tuning",
+                    text = stringResource(R.string.settings_csv_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -103,7 +105,12 @@ internal fun SensorLabBento(
                 )
             }
 
-            val buttonText = if (!isRecordingCsv) "Record CSV" else "Stop ($recordedSampleCount)"
+            val buttonText =
+                if (!isRecordingCsv) {
+                    stringResource(R.string.settings_csv_record)
+                } else {
+                    stringResource(R.string.settings_csv_stop, recordedSampleCount)
+                }
             val buttonClick = if (!isRecordingCsv) onStartCsvRecording else onStopAndShareCsv
             val buttonTag = if (!isRecordingCsv) "record_csv_button" else "stop_csv_button"
 

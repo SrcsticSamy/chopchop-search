@@ -46,4 +46,213 @@
         <item>Say the word...</item>
         <item>Looking for something?</item>
     </string-array>
+
+    <!-- Enums & Categories -->
+    <string name="gesture_double_chop_label">Double Chop</string>
+    <string name="gesture_double_chop_desc">Two sharp downward chops to open search</string>
+    <string name="gesture_double_chop_bento_desc">Two crisp downward chops</string>
+    <string name="gesture_wrist_twist_full_label">Double Wrist Twist</string>
+    <string name="gesture_wrist_twist_short_label">Wrist Twist</string>
+    <string name="gesture_wrist_twist_desc">Two quick wrist twists to open search</string>
+    <string name="gesture_wrist_twist_bento_desc">Two quick wrist rotations</string>
+    <string name="sensitivity_low_label">Firm</string>
+    <string name="sensitivity_medium_label">Standard</string>
+    <string name="sensitivity_high_label">Gentle</string>
+    <string name="category_apps">Apps</string>
+    <string name="category_settings">Settings</string>
+    <string name="category_contacts">Contacts</string>
+    <string name="category_files">Files</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <!-- MainActivity & Sharing -->
+    <string name="share_sensor_csv_title">Share Sensor CSV</string>
+    <string name="share_diagnostics_log_title">Share Diagnostics Log</string>
+    <string name="share_diagnostics_log_subject">ChopChop Diagnostics Log</string>
+
+    <!-- Onboarding & Permissions -->
+    <string name="onboarding_title">Set up ChopChop</string>
+    <string name="onboarding_subtitle">Configure permissions for gesture detection and instant search overlay.</string>
+    <string name="onboarding_required_ready">Required ready</string>
+    <string name="onboarding_required_step">Required step</string>
+    <string name="onboarding_optional_count">%1$d of %2$d optional enabled</string>
+    <string name="onboarding_section_required">Required</string>
+    <string name="onboarding_section_optional">Optional</string>
+    <string name="onboarding_overlay_title">Show search over any app</string>
+    <string name="onboarding_overlay_desc">Allows search bar to float immediately above any running app.</string>
+    <string name="onboarding_overlay_action">Allow Overlay Access</string>
+    <string name="onboarding_notif_title">Keep gesture listening</string>
+    <string name="onboarding_notif_desc">Keeps sensor active in background while device is unlocked.</string>
+    <string name="onboarding_battery_title">Prevent background sleep</string>
+    <string name="onboarding_battery_desc">Prevents %1$s from pausing background gesture detection.</string>
+    <string name="onboarding_contacts_title">Search your contacts</string>
+    <string name="onboarding_contacts_desc">Instant Call &amp; SMS actions. Omitted if skipped.</string>
+    <string name="onboarding_files_title">Search your files</string>
+    <string name="onboarding_files_desc">Index documents and downloads. Falls back to media if skipped.</string>
+    <string name="onboarding_action_allow">Allow</string>
+    <string name="onboarding_status_granted">Granted</string>
+    <string name="onboarding_status_required">Required</string>
+    <string name="onboarding_status_exempted">Exempted</string>
+    <string name="onboarding_hide_guide">Hide %1$s guide</string>
+    <string name="onboarding_view_guide">View %1$s guide</string>
+    <string name="onboarding_step_number">%1$d.</string>
+    <string name="onboarding_open_app_info">Open App Info</string>
+    <string name="onboarding_overlay_still_off">Overlay permission is still off. Allow it above to finish setup.</string>
+    <string name="onboarding_overlay_hint">Allow overlay access above to summon search over any app.</string>
+    <string name="onboarding_finish_setup">Finish setup</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="privacy_guarantee">100% on-device, no internet permission</string>
+
+    <!-- Degradation Warnings -->
+    <string name="warning_overlay_required">Overlay permission required to summon search over other apps.</string>
+    <string name="warning_battery_optimization">Battery optimization active: OEM task killer may pause motion detection.</string>
+    <string name="warning_contacts_skipped">Contacts access skipped: Contacts category hidden from search.</string>
+    <string name="warning_all_files_skipped">All Files access skipped: File search limited to MediaStore media.</string>
+
+    <!-- OEM Battery Guides -->
+    <string name="oem_brand_nothing">Nothing OS</string>
+    <string name="oem_brand_samsung">Samsung One UI</string>
+    <string name="oem_brand_xiaomi">Xiaomi MIUI / HyperOS</string>
+    <string name="oem_brand_oneplus_oppo">OnePlus / OxygenOS / ColorOS</string>
+    <string name="oem_brand_google">Google Pixel</string>
+    <string name="oem_brand_generic">Android Standard</string>
+
+    <string name="oem_nothing_title">Nothing OS Background Setup</string>
+    <string name="oem_nothing_summary">Configure Nothing OS to keep ChopChop motion detection responsive in the background.</string>
+    <string name="oem_nothing_step_1">Open App Info -&gt; Battery.</string>
+    <string name="oem_nothing_step_2">Select \'Unrestricted\' background usage.</string>
+    <string name="oem_nothing_step_3">Disable \'Manage app if unused\'.</string>
+
+    <string name="oem_samsung_title">Samsung One UI Background Setup</string>
+    <string name="oem_samsung_summary">Prevent Samsung Device Care and Sleeping Apps from pausing ChopChop background sensors.</string>
+    <string name="oem_samsung_step_1">Open App Info -&gt; Battery -&gt; Select \'Unrestricted\'.</string>
+    <string name="oem_samsung_step_2">Go to Settings -&gt; Battery -&gt; Background usage limits.</string>
+    <string name="oem_samsung_step_3">Add ChopChop Search to \'Never auto sleeping apps\'.</string>
+
+    <string name="oem_xiaomi_title">Xiaomi MIUI / HyperOS Setup</string>
+    <string name="oem_xiaomi_summary">Grant autostart and remove battery saver restrictions to ensure reliable gestures.</string>
+    <string name="oem_xiaomi_step_1">Enable \'Autostart\' in App Info.</string>
+    <string name="oem_xiaomi_step_2">Set Battery Saver to \'No restrictions\'.</string>
+    <string name="oem_xiaomi_step_3">Lock ChopChop in Recent Apps if needed.</string>
+
+    <string name="oem_oneplus_title">OnePlus / OxygenOS Background Setup</string>
+    <string name="oem_oneplus_summary">Allow background activity and auto-launch so chop motion stays awake.</string>
+    <string name="oem_oneplus_step_1">Open App Info -&gt; Battery usage.</string>
+    <string name="oem_oneplus_step_2">Enable \'Allow background activity\' and \'Allow auto-launch\'.</string>
+
+    <string name="oem_google_title">Google Pixel Background Setup</string>
+    <string name="oem_google_summary">Set battery usage to Unrestricted for uninterrupted foreground and gesture service operation.</string>
+    <string name="oem_google_step_1">Open App Info -&gt; App battery usage.</string>
+    <string name="oem_google_step_2">Tap \'Allow background usage\' and select \'Unrestricted\'.</string>
+
+    <string name="oem_generic_title">Android Background Setup</string>
+    <string name="oem_generic_summary">Disable battery optimization so Android doesn\'t put ChopChop sensor listeners to sleep.</string>
+    <string name="oem_generic_step_1">Tap \'Allow Unrestricted Battery\' above.</string>
+    <string name="oem_generic_step_2">In System Settings -&gt; Apps -&gt; ChopChop Search -&gt; Battery, select \'Unrestricted\'.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_run_setup_wizard">Run setup wizard</string>
+    <string name="settings_fix_action">Fix</string>
+    <string name="settings_brand_footer">ChopChop · Gesture Search</string>
+    <string name="settings_dev_lab_active">DEV LAB ACTIVE</string>
+    <string name="dev_lab_unlocked">Developer Lab Unlocked</string>
+    <plurals name="dev_lab_unlock_countdown">
+        <item quantity="one">Tap %1$d more time to unlock Developer Lab</item>
+        <item quantity="other">Tap %1$d more times to unlock Developer Lab</item>
+    </plurals>
+
+    <string name="hero_readiness_ready_pill">Ready</string>
+    <string name="hero_readiness_ready_sub">Listening · screen on only</string>
+    <string name="hero_readiness_needs_perm_pill">Needs permission</string>
+    <string name="hero_readiness_needs_perm_sub">Overlay permission required</string>
+    <string name="hero_readiness_sensor_inactive_pill">Sensors paused</string>
+    <string name="hero_readiness_sensor_inactive_sub">Service on · waiting for sensors</string>
+    <string name="hero_readiness_standby_pill">Standby</string>
+    <string name="hero_readiness_standby_sub">Tap switch to activate</string>
+    <string name="hero_motion_engine_title">Motion Engine</string>
+    <string name="hero_fix_overlay_permission">Fix overlay permission</string>
+    <string name="hero_gesture_sensitivity_summary">%1$s · %2$s</string>
+    <string name="hero_quick_search_title">Search</string>
+    <string name="hero_quick_search_sub">Open overlay</string>
+    <string name="hero_theme_title">Theme</string>
+
+    <string name="settings_gesture_section">Gesture &amp; sensitivity</string>
+    <string name="settings_sensitivity_label">Sensitivity</string>
+    <string name="settings_live_practice_section">Live practice</string>
+    <string name="practice_title">Practice gesture</string>
+    <string name="practice_inactive_hint">Turn on ChopChop above to test live gesture.</string>
+    <string name="practice_subtitle">Test %1$s without opening overlay</string>
+    <string name="practice_detected">Detected %1$s!</string>
+    <string name="practice_listening">Listening for %1$s...</string>
+    <string name="practice_standby">Standby</string>
+    <string name="practice_percent_format">%1$d%%</string>
+
+    <string name="settings_search_index_section">Search index</string>
+    <string name="settings_search_privacy_section">Search privacy</string>
+    <string name="settings_category_active">Active</string>
+    <string name="settings_category_off">Off</string>
+    <string name="settings_usage_access_title">App Switcher (Recent Apps)</string>
+    <string name="settings_usage_access_active">Usage access active · Showing open apps</string>
+    <string name="settings_usage_access_inactive">Tap to grant optional Usage Access for open apps</string>
+    <string name="settings_hide_apps_title">Hide apps from search</string>
+    <string name="settings_hide_apps_none">None</string>
+    <string name="settings_hide_apps_count">%1$d hidden</string>
+    <string name="settings_clear_usage_history">Clear usage history</string>
+    <string name="settings_usage_history_cleared">Usage history cleared</string>
+    <string name="hide_apps_search_placeholder">Search apps...</string>
+    <string name="hide_apps_empty">No matching apps</string>
+    <string name="hide_apps_done">Done</string>
+
+    <string name="settings_dev_lab_header">DEVELOPER LAB</string>
+    <string name="settings_csv_title">CSV Trace Recording</string>
+    <string name="settings_csv_desc">Capture raw motion samples and export a CSV trace for tuning</string>
+    <string name="settings_csv_record">Record CSV</string>
+    <string name="settings_csv_stop">Stop (%1$d)</string>
+    <string name="settings_diagnostics_title">System Diagnostics</string>
+    <string name="settings_diagnostics_desc">Live states, background launch test, and event log</string>
+    <string name="settings_diagnostics_status_listening">ACTIVE · LISTENING</string>
+    <string name="settings_diagnostics_status_idle">ACTIVE · IDLE</string>
+    <string name="settings_diagnostics_status_standby">STANDBY</string>
+
+    <!-- Diagnostics Sheet -->
+    <string name="diagnostics_clear">Clear</string>
+    <string name="diagnostics_share">Share</string>
+    <string name="diagnostics_close_cd">Close diagnostics</string>
+    <string name="diagnostics_card_service">Service</string>
+    <string name="diagnostics_service_active">Active</string>
+    <string name="diagnostics_service_stopped">Stopped</string>
+    <string name="diagnostics_uptime_format">Uptime: %1$s</string>
+    <string name="diagnostics_screen_state_format">Screen %1$s · %2$s</string>
+    <string name="diagnostics_screen_on">On</string>
+    <string name="diagnostics_screen_off">Off</string>
+    <string name="diagnostics_screen_locked">Locked</string>
+    <string name="diagnostics_screen_unlocked">Unlocked</string>
+    <string name="diagnostics_card_sensors">Sensors</string>
+    <string name="diagnostics_sensors_listening">Listening</string>
+    <string name="diagnostics_sensors_idle">Idle</string>
+    <string name="diagnostics_accel_format">Accel: %1$s</string>
+    <string name="diagnostics_gyro_format">Gyro: %1$s</string>
+    <string name="diagnostics_sensor_ok">OK</string>
+    <string name="diagnostics_sensor_na">N/A</string>
+    <string name="diagnostics_card_permissions">Permissions &amp; Background Launch</string>
+    <string name="diagnostics_perm_overlay">Overlay</string>
+    <string name="diagnostics_perm_battery">Battery</string>
+    <string name="diagnostics_perm_notifications">Notifications</string>
+    <string name="diagnostics_perm_usage_access">Usage Access</string>
+    <string name="diagnostics_status_missing_required">Missing (Required)</string>
+    <string name="diagnostics_status_missing">Missing</string>
+    <string name="diagnostics_status_unrestricted">Unrestricted</string>
+    <string name="diagnostics_status_restricted">Restricted</string>
+    <string name="diagnostics_event_log_title">Event Log</string>
+    <string name="diagnostics_log_level_info">INFO</string>
+    <string name="diagnostics_log_level_warn">WARN</string>
+    <string name="diagnostics_log_level_error">ERROR</string>
+    <string name="diagnostics_empty_log_title">No events recorded</string>
+    <string name="diagnostics_empty_log_desc">Diagnostics events appear here as motion gestures and system states change.</string>
+    <string name="diagnostics_bg_test_title">Background Launch Test</string>
+    <string name="diagnostics_bg_test_desc">Tap, then immediately press Home. Tests if Android or OEM ROM blocks background activity launches.</string>
+    <string name="diagnostics_countdown_seconds">%1$ds</string>
+    <string name="diagnostics_bg_test_launching">Launching in %1$ds... Press Home now</string>
+    <string name="diagnostics_bg_test_cta">Test Background Launch (3s)</string>
 </resources>

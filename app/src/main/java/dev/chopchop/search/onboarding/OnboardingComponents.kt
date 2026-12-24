@@ -29,9 +29,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
@@ -80,14 +82,19 @@ internal fun OnboardingProgressSummary(
                             .background(requiredDotColor),
                 )
                 Text(
-                    text = if (hasOverlayPermission) "Required ready" else "Required step",
+                    text =
+                        if (hasOverlayPermission) {
+                            stringResource(R.string.onboarding_required_ready)
+                        } else {
+                            stringResource(R.string.onboarding_required_step)
+                        },
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = requiredTextColor,
                 )
             }
 
             Text(
-                text = "$optionalGrantedCount of ${optionalStates.size} optional enabled",
+                text = stringResource(R.string.onboarding_optional_count, optionalGrantedCount, optionalStates.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -195,7 +202,7 @@ internal fun PermissionRow(
     actionLabel: String,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
-    grantedLabel: String = "Granted",
+    grantedLabel: String = stringResource(R.string.onboarding_status_granted),
 ) {
     if (isRequired) {
         Column(
@@ -219,7 +226,7 @@ internal fun PermissionRow(
                 StatusPill(
                     isGranted = isGranted,
                     grantedLabel = grantedLabel,
-                    pendingLabel = "Required",
+                    pendingLabel = stringResource(R.string.onboarding_status_required),
                     isRequired = true,
                 )
             }

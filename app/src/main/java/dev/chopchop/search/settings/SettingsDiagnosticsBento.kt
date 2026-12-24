@@ -22,10 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.ChopChopIcons
 import dev.chopchop.search.theme.SignalRed
 
@@ -39,9 +41,9 @@ internal fun SystemDiagnosticsBento(
     val isHealthy = isServiceRunning && isSensorListening
     val statusSummary =
         when {
-            isHealthy -> "ACTIVE · LISTENING"
-            isServiceRunning -> "ACTIVE · IDLE"
-            else -> "STANDBY"
+            isHealthy -> stringResource(R.string.settings_diagnostics_status_listening)
+            isServiceRunning -> stringResource(R.string.settings_diagnostics_status_idle)
+            else -> stringResource(R.string.settings_diagnostics_status_standby)
         }
     val indicatorColor = if (isHealthy) MaterialTheme.colorScheme.onSurface else SignalRed
 
@@ -76,7 +78,7 @@ internal fun SystemDiagnosticsBento(
                                 .background(indicatorColor),
                     )
                     Text(
-                        text = "System Diagnostics",
+                        text = stringResource(R.string.settings_diagnostics_title),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -85,7 +87,7 @@ internal fun SystemDiagnosticsBento(
                     )
                 }
                 Text(
-                    text = "Live states, background launch test, and event log",
+                    text = stringResource(R.string.settings_diagnostics_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,

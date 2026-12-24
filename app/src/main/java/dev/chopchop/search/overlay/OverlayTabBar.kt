@@ -117,7 +117,7 @@ internal fun BentoCategoryTabBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = category.label,
+                        text = stringResource(category.labelRes),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                         color = contentColor,
                         maxLines = 1,

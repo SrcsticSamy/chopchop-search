@@ -28,10 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.ChopChopIcons
 
 @Composable
@@ -46,7 +48,7 @@ internal fun RequiredPermissionsSection(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Required",
+            text = stringResource(R.string.onboarding_section_required),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
@@ -59,11 +61,11 @@ internal fun RequiredPermissionsSection(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             PermissionRow(
-                title = "Show search over any app",
-                description = "Allows search bar to float immediately above any running app.",
+                title = stringResource(R.string.onboarding_overlay_title),
+                description = stringResource(R.string.onboarding_overlay_desc),
                 isGranted = permissionStatus.hasOverlayPermission,
                 isRequired = true,
-                actionLabel = "Allow Overlay Access",
+                actionLabel = stringResource(R.string.onboarding_overlay_action),
                 onAction = {
                     onAttemptOverlay()
                     onAction(OnboardingAction.RequestOverlayPermission)
@@ -87,7 +89,7 @@ internal fun OptionalPermissionsSection(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Optional",
+            text = stringResource(R.string.onboarding_section_optional),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -100,12 +102,13 @@ internal fun OptionalPermissionsSection(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                val allowLabel = stringResource(R.string.onboarding_action_allow)
                 PermissionRow(
-                    title = "Keep gesture listening",
-                    description = "Keeps sensor active in background while device is unlocked.",
+                    title = stringResource(R.string.onboarding_notif_title),
+                    description = stringResource(R.string.onboarding_notif_desc),
                     isGranted = permissionStatus.hasNotificationPermission,
                     isRequired = false,
-                    actionLabel = "Allow",
+                    actionLabel = allowLabel,
                     onAction = { onAction(OnboardingAction.RequestNotificationPermission) },
                 )
 
@@ -123,22 +126,22 @@ internal fun OptionalPermissionsSection(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
 
                 PermissionRow(
-                    title = "Search your contacts",
-                    description = "Instant Call & SMS actions. Omitted if skipped.",
+                    title = stringResource(R.string.onboarding_contacts_title),
+                    description = stringResource(R.string.onboarding_contacts_desc),
                     isGranted = permissionStatus.hasContactsPermission,
                     isRequired = false,
-                    actionLabel = "Allow",
+                    actionLabel = allowLabel,
                     onAction = { onAction(OnboardingAction.RequestContactsPermission) },
                 )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
 
                 PermissionRow(
-                    title = "Search your files",
-                    description = "Index documents and downloads. Falls back to media if skipped.",
+                    title = stringResource(R.string.onboarding_files_title),
+                    description = stringResource(R.string.onboarding_files_desc),
                     isGranted = permissionStatus.hasAllFilesPermission,
                     isRequired = false,
-                    actionLabel = "Allow",
+                    actionLabel = allowLabel,
                     onAction = { onAction(OnboardingAction.RequestAllFilesPermission) },
                 )
             }
@@ -155,6 +158,7 @@ private fun BatteryOptimizationRow(
     onRequestBatteryExemption: () -> Unit,
     onOpenAppBatterySettings: () -> Unit,
 ) {
+    val brandDisplayName = stringResource(oemGuide.brand.displayNameRes)
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -169,12 +173,12 @@ private fun BatteryOptimizationRow(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
-                    text = "Prevent background sleep",
+                    text = stringResource(R.string.onboarding_battery_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Prevents ${oemGuide.brand.displayName} from pausing background gesture detection.",
+                    text = stringResource(R.string.onboarding_battery_desc, brandDisplayName),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -183,13 +187,13 @@ private fun BatteryOptimizationRow(
             if (isExempted) {
                 StatusPill(
                     isGranted = true,
-                    grantedLabel = "Exempted",
+                    grantedLabel = stringResource(R.string.onboarding_status_exempted),
                     pendingLabel = "",
                     isRequired = false,
                 )
             } else {
                 CompactActionPill(
-                    label = "Allow",
+                    label = stringResource(R.string.onboarding_action_allow),
                     onClick = onRequestBatteryExemption,
                 )
             }
@@ -205,9 +209,9 @@ private fun BatteryOptimizationRow(
             Text(
                 text =
                     if (showOemSteps) {
-                        "Hide ${oemGuide.brand.displayName} guide"
+                        stringResource(R.string.onboarding_hide_guide, brandDisplayName)
                     } else {
-                        "View ${oemGuide.brand.displayName} guide"
+                        stringResource(R.string.onboarding_view_guide, brandDisplayName)
                     },
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -228,24 +232,24 @@ private fun BatteryOptimizationRow(
             ) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
                 Text(
-                    text = oemGuide.title,
+                    text = stringResource(oemGuide.titleRes),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = 2.dp),
                 )
                 Text(
-                    text = oemGuide.summary,
+                    text = stringResource(oemGuide.summaryRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                oemGuide.steps.forEachIndexed { index, step ->
+                oemGuide.stepResIds.forEachIndexed { index, stepResId ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
-                            text = "${index + 1}.",
+                            text = stringResource(R.string.onboarding_step_number, index + 1),
                             style =
                                 MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = FontFamily.Monospace,
@@ -255,7 +259,7 @@ private fun BatteryOptimizationRow(
                             modifier = Modifier.widthIn(min = 20.dp),
                         )
                         Text(
-                            text = step,
+                            text = stringResource(stepResId),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -263,7 +267,7 @@ private fun BatteryOptimizationRow(
                     }
                 }
                 CompactActionPill(
-                    label = "Open App Info",
+                    label = stringResource(R.string.onboarding_open_app_info),
                     onClick = onOpenAppBatterySettings,
                     modifier = Modifier.padding(top = 2.dp),
                 )

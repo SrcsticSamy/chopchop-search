@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
@@ -60,7 +62,7 @@ internal fun TopEditorialHeader(
         ) {
             DotMatrixHeaderGlyph()
             Text(
-                text = "ChopChop",
+                text = stringResource(R.string.app_name),
                 style =
                     MaterialTheme.typography.headlineLarge.copy(
                         fontSize = 28.sp,
@@ -94,7 +96,7 @@ internal fun TopEditorialHeader(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Run setup wizard",
+                        text = stringResource(R.string.settings_run_setup_wizard),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -108,10 +110,11 @@ internal fun TopEditorialHeader(
 
 @Composable
 internal fun DegradationPillBanner(
-    warnings: List<String>,
+    warningResIds: List<Int>,
     onFixClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val warningsText = warningResIds.map { stringResource(it) }.joinToString(" · ")
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -139,7 +142,7 @@ internal fun DegradationPillBanner(
                             .background(SignalRed),
                 )
                 Text(
-                    text = warnings.joinToString(" · "),
+                    text = warningsText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
@@ -165,7 +168,7 @@ internal fun DegradationPillBanner(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Fix",
+                            text = stringResource(R.string.settings_fix_action),
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                             maxLines = 1,
@@ -233,7 +236,7 @@ internal fun BrandFooter(
                             .background(SignalRed),
                 )
                 Text(
-                    text = "DEV LAB ACTIVE",
+                    text = stringResource(R.string.settings_dev_lab_active),
                     style = MaterialTheme.typography.labelSmall,
                     color = signalRedText,
                 )
@@ -241,7 +244,7 @@ internal fun BrandFooter(
         }
 
         Text(
-            text = "ChopChop · Gesture Search",
+            text = stringResource(R.string.settings_brand_footer),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

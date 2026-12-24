@@ -29,11 +29,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.ChopChopTheme
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
@@ -94,12 +96,12 @@ fun OnboardingScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Set up ChopChop",
+                        text = stringResource(R.string.onboarding_title),
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Configure permissions for gesture detection and instant search overlay.",
+                        text = stringResource(R.string.onboarding_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -153,9 +155,9 @@ private fun OnboardingBottomBar(
                     Text(
                         text =
                             if (attemptedOverlay) {
-                                "Overlay permission is still off. Allow it above to finish setup."
+                                stringResource(R.string.onboarding_overlay_still_off)
                             } else {
-                                "Allow overlay access above to summon search over any app."
+                                stringResource(R.string.onboarding_overlay_hint)
                             },
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = if (isDark) SignalRedTextDark else SignalRed,
@@ -183,9 +185,9 @@ private fun OnboardingBottomBar(
                     Text(
                         text =
                             when {
-                                !requiredGranted -> "Finish setup"
-                                allGranted -> "Finish setup"
-                                else -> "Continue"
+                                !requiredGranted -> stringResource(R.string.onboarding_finish_setup)
+                                allGranted -> stringResource(R.string.onboarding_finish_setup)
+                                else -> stringResource(R.string.onboarding_continue)
                             },
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(vertical = 4.dp),
@@ -193,7 +195,7 @@ private fun OnboardingBottomBar(
                 }
 
                 Text(
-                    text = "100% on-device, no internet permission",
+                    text = stringResource(R.string.privacy_guarantee),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

@@ -196,15 +196,15 @@ class MainActivity : ComponentActivity() {
                 shareFile(
                     file = effect.file,
                     mimeType = "text/csv",
-                    chooserTitle = "Share Sensor CSV",
+                    chooserTitle = getString(R.string.share_sensor_csv_title),
                 )
             }
             is ControlCenterEffect.ShareDiagnosticsLogFile -> {
                 shareFile(
                     file = effect.file,
                     mimeType = "text/plain",
-                    chooserTitle = "Share Diagnostics Log",
-                    subject = "ChopChop Diagnostics Log",
+                    chooserTitle = getString(R.string.share_diagnostics_log_title),
+                    subject = getString(R.string.share_diagnostics_log_subject),
                 )
             }
             ControlCenterEffect.RequestOverlayPermission -> {

@@ -47,9 +47,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chopchop.search.R
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.gesture.MotionSession
 import dev.chopchop.search.onboarding.AndroidDeviceReadinessReader
@@ -247,7 +249,7 @@ private fun DiagnosticsHeader(
                         .background(if (isServiceRunning) DiagnosticsHealthy else SignalRed),
             )
             Text(
-                text = "System Diagnostics",
+                text = stringResource(R.string.settings_diagnostics_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -262,14 +264,14 @@ private fun DiagnosticsHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             HeaderActionPill(
-                label = "Clear",
+                label = stringResource(R.string.diagnostics_clear),
                 borderColor = MaterialTheme.colorScheme.outlineVariant,
                 textColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onClearLog,
             )
 
             HeaderActionPill(
-                label = "Share",
+                label = stringResource(R.string.diagnostics_share),
                 borderColor = MaterialTheme.colorScheme.outline,
                 textColor = MaterialTheme.colorScheme.onSurface,
                 onClick = onShareLog,
@@ -281,7 +283,7 @@ private fun DiagnosticsHeader(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Close diagnostics",
+                    contentDescription = stringResource(R.string.diagnostics_close_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -1,7 +1,6 @@
 package dev.chopchop.search.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,35 +16,32 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.ThemeMode
-import dev.chopchop.search.theme.ChopChopIcons
 import dev.chopchop.search.theme.SignalRed
 
 @Composable
@@ -107,10 +102,18 @@ private fun MotionEngineHeroTile(
     val colors = MaterialTheme.colorScheme
     val (pillLabel, subtitleText) =
         when (readiness) {
-            DeviceReadiness.READY -> "Ready" to "Listening · screen on only"
-            DeviceReadiness.NEEDS_PERMISSION -> "Needs permission" to "Overlay permission required"
-            DeviceReadiness.SENSOR_INACTIVE -> "Sensors paused" to "Service on · waiting for sensors"
-            DeviceReadiness.STANDBY -> "Standby" to "Tap switch to activate"
+            DeviceReadiness.READY ->
+                stringResource(R.string.hero_readiness_ready_pill) to
+                    stringResource(R.string.hero_readiness_ready_sub)
+            DeviceReadiness.NEEDS_PERMISSION ->
+                stringResource(R.string.hero_readiness_needs_perm_pill) to
+                    stringResource(R.string.hero_readiness_needs_perm_sub)
+            DeviceReadiness.SENSOR_INACTIVE ->
+                stringResource(R.string.hero_readiness_sensor_inactive_pill) to
+                    stringResource(R.string.hero_readiness_sensor_inactive_sub)
+            DeviceReadiness.STANDBY ->
+                stringResource(R.string.hero_readiness_standby_pill) to
+                    stringResource(R.string.hero_readiness_standby_sub)
         }
     val pillContainerColor = if (isPermissionMissing) SignalRed else colors.surfaceContainerHigh
     val pillContentColor =
@@ -126,7 +129,8 @@ private fun MotionEngineHeroTile(
             readiness == DeviceReadiness.SENSOR_INACTIVE -> colors.onSurfaceVariant
             else -> colors.outline
         }
-    val gestureLabel = if (selectedGesture == GestureType.DOUBLE_WRIST_TWIST) "Wrist Twist" else selectedGesture.label
+    val gestureLabel = stringResource(selectedGesture.shortLabelRes)
+    val sensitivityLabel = stringResource(selectedSensitivity.labelRes)
     val tileModifier =
         if (isPermissionMissing) {
             modifier.testTag("motion_engine_hero_tile")
@@ -197,7 +201,7 @@ private fun MotionEngineHeroTile(
 
             Column {
                 Text(
-                    text = "Motion Engine",
+                    text = stringResource(R.string.hero_motion_engine_title),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -221,7 +225,7 @@ private fun MotionEngineHeroTile(
                         colors = ButtonDefaults.buttonColors(containerColor = SignalRed, contentColor = Color.White),
                     ) {
                         Text(
-                            text = "Fix overlay permission",
+                            text = stringResource(R.string.hero_fix_overlay_permission),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -233,138 +237,13 @@ private fun MotionEngineHeroTile(
                         color = colors.surfaceContainer,
                     ) {
                         Text(
-                            text = "$gestureLabel · ${selectedSensitivity.label}",
+                            text = stringResource(R.string.hero_gesture_sensitivity_summary, gestureLabel, sensitivityLabel),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickSearchLauncherTile(
-    onOpenOverlay: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onOpenOverlay,
-        modifier = modifier.testTag("quick_search_launcher_tile"),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val glyphColor = colors.onSurfaceVariant
-                Canvas(modifier = Modifier.size(16.dp)) {
-                    val dotRadius = 1.8.dp.toPx()
-                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.25f))
-                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.65f, size.height * 0.25f))
-                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.65f))
-                    drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.8f, size.height * 0.8f))
-                }
-                Icon(
-                    imageVector = ChopChopIcons.OpenInNew,
-                    contentDescription = null,
-                    tint = glyphColor,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Column {
-                Text(
-                    text = "Search",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "Open overlay",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeModePillTile(
-    themeMode: ThemeMode,
-    onSelectThemeMode: (ThemeMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.testTag("theme_selector_tile"),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "Theme",
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(50), color = colors.surfaceContainerHigh) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        val isSelected = themeMode == mode
-                        Surface(
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minHeight = 32.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = { onSelectThemeMode(mode) },
-                                    ).testTag("theme_mode_${mode.name.lowercase()}"),
-                            shape = RoundedCornerShape(50),
-                            color = if (isSelected) colors.primary else Color.Transparent,
-                        ) {
-                            Box(modifier = Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = mode.label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
                     }
                 }
             }

@@ -30,11 +30,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.gesture.PracticeTriggerEvent
@@ -63,7 +65,7 @@ internal fun GestureAndSensitivityBento(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Gesture & sensitivity",
+            text = stringResource(R.string.settings_gesture_section),
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
@@ -84,8 +86,16 @@ internal fun GestureAndSensitivityBento(
             ) {
                 val gestures =
                     listOf(
-                        GestureType.DOUBLE_CHOP to Pair("Double Chop", "Two crisp downward chops"),
-                        GestureType.DOUBLE_WRIST_TWIST to Pair("Wrist Twist", "Two quick wrist rotations"),
+                        GestureType.DOUBLE_CHOP to
+                            Pair(
+                                stringResource(R.string.gesture_double_chop_label),
+                                stringResource(R.string.gesture_double_chop_bento_desc),
+                            ),
+                        GestureType.DOUBLE_WRIST_TWIST to
+                            Pair(
+                                stringResource(R.string.gesture_wrist_twist_short_label),
+                                stringResource(R.string.gesture_wrist_twist_bento_desc),
+                            ),
                     )
 
                 gestures.forEach { (gesture, info) ->
@@ -185,7 +195,7 @@ internal fun GestureAndSensitivityBento(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Sensitivity",
+                        text = stringResource(R.string.settings_sensitivity_label),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -239,7 +249,7 @@ internal fun GestureAndSensitivityBento(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = sensitivity.label,
+                                            text = stringResource(sensitivity.labelRes),
                                             fontSize = 12.sp,
                                             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                                             color =
@@ -259,7 +269,7 @@ internal fun GestureAndSensitivityBento(
         }
 
         Text(
-            text = "Live practice",
+            text = stringResource(R.string.settings_live_practice_section),
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp),

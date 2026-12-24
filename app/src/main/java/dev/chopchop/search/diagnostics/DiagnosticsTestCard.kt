@@ -22,9 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chopchop.search.R
 import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
@@ -61,7 +63,7 @@ internal fun TestBackgroundLaunchCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Background Launch Test",
+                    text = stringResource(R.string.diagnostics_bg_test_title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -71,7 +73,7 @@ internal fun TestBackgroundLaunchCard(
                         color = SignalRed.copy(alpha = 0.15f),
                     ) {
                         Text(
-                            text = "${countdownSeconds}s",
+                            text = stringResource(R.string.diagnostics_countdown_seconds, countdownSeconds),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style =
                                 MaterialTheme.typography.labelSmall.copy(
@@ -85,7 +87,7 @@ internal fun TestBackgroundLaunchCard(
             }
 
             Text(
-                text = "Tap, then immediately press Home. Tests if Android or OEM ROM blocks background activity launches.",
+                text = stringResource(R.string.diagnostics_bg_test_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -113,9 +115,9 @@ internal fun TestBackgroundLaunchCard(
                 Text(
                     text =
                         if (countdownSeconds > 0) {
-                            "Launching in ${countdownSeconds}s... Press Home now"
+                            stringResource(R.string.diagnostics_bg_test_launching, countdownSeconds)
                         } else {
-                            "Test Background Launch (3s)"
+                            stringResource(R.string.diagnostics_bg_test_cta)
                         },
                     style = MaterialTheme.typography.labelLarge,
                 )

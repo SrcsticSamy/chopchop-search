@@ -28,9 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.chopchop.search.R
 import dev.chopchop.search.diagnostics.DiagnosticsSheet
 import dev.chopchop.search.theme.ChopChopTheme
 import kotlinx.coroutines.delay
@@ -48,6 +50,7 @@ fun SettingsScreen(
     var showDiagnosticsSheet by rememberSaveable { mutableStateOf(false) }
     var devFeedbackText by remember { mutableStateOf<String?>(null) }
     val hapticFeedback = LocalHapticFeedback.current
+    val context = LocalContext.current
 
     LaunchedEffect(devFeedbackText) {
         if (devFeedbackText != null) {
@@ -84,10 +87,10 @@ fun SettingsScreen(
                 }
 
                 // 2. Missing Permissions Pill Banner (if any)
-                if (uiState.degradationWarnings.isNotEmpty()) {
+                if (uiState.degradationWarningResIds.isNotEmpty()) {
                     item(key = "degradation_pill_banner", contentType = "degradation_banner") {
                         DegradationPillBanner(
-                            warnings = uiState.degradationWarnings,
+                            warningResIds = uiState.degradationWarningResIds,
                             onFixClicked = { onAction(SettingsAction.OpenOnboarding) },
                         )
                     }
@@ -182,13 +185,17 @@ fun SettingsScreen(
                                     devTapCount in 3..6 -> {
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val remaining = 7 - devTapCount
-                                        val pluralSuffix = if (remaining > 1) "s" else ""
-                                        devFeedbackText = "Tap $remaining more time$pluralSuffix to unlock Developer Lab"
+                                        devFeedbackText =
+                                            context.resources.getQuantityString(
+                                                R.plurals.dev_lab_unlock_countdown,
+                                                remaining,
+                                                remaining,
+                                            )
                                     }
                                     devTapCount >= 7 -> {
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                         isDeveloperUnlocked = true
-                                        devFeedbackText = "Developer Lab Unlocked"
+                                        devFeedbackText = context.getString(R.string.dev_lab_unlocked)
                                     }
                                     else -> {
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)

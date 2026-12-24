@@ -28,12 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.R
 import dev.chopchop.search.data.SearchCategory
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.theme.SignalRed
@@ -58,7 +60,7 @@ internal fun SearchIndexBentoRow(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Search index",
+            text = stringResource(R.string.settings_search_index_section),
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
@@ -82,7 +84,7 @@ internal fun SearchIndexBentoRow(
         }
 
         Text(
-            text = "Search privacy",
+            text = stringResource(R.string.settings_search_privacy_section),
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -102,7 +104,7 @@ internal fun SearchIndexBentoRow(
         ) {
             Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
             Text(
-                text = "100% on-device, no internet permission",
+                text = stringResource(R.string.privacy_guarantee),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("privacy_guarantee_text"),
@@ -151,7 +153,7 @@ private fun SearchCategoryTile(
             Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
             Column {
                 Text(
-                    text = category.label,
+                    text = stringResource(category.labelRes),
                     fontSize = 15.sp,
                     fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Medium,
                     color = titleColor,
@@ -160,7 +162,12 @@ private fun SearchCategoryTile(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (isChecked) "Active" else "Off",
+                    text =
+                        if (isChecked) {
+                            stringResource(R.string.settings_category_active)
+                        } else {
+                            stringResource(R.string.settings_category_off)
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = subColor,
                     maxLines = 1,
@@ -197,7 +204,7 @@ private fun UsageAccessCard(
             Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "App Switcher (Recent Apps)",
+                    text = stringResource(R.string.settings_usage_access_title),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -208,9 +215,9 @@ private fun UsageAccessCard(
                 Text(
                     text =
                         if (hasUsageAccessPermission) {
-                            "Usage access active · Showing open apps"
+                            stringResource(R.string.settings_usage_access_active)
                         } else {
-                            "Tap to grant optional Usage Access for open apps"
+                            stringResource(R.string.settings_usage_access_inactive)
                         },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -247,7 +254,7 @@ private fun SearchPrivacyControlsCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Hide apps from search",
+                    text = stringResource(R.string.settings_hide_apps_title),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -257,7 +264,12 @@ private fun SearchPrivacyControlsCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (hiddenCount == 0) "None" else "$hiddenCount hidden",
+                    text =
+                        if (hiddenCount == 0) {
+                            stringResource(R.string.settings_hide_apps_none)
+                        } else {
+                            stringResource(R.string.settings_hide_apps_count, hiddenCount)
+                        },
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -278,7 +290,7 @@ private fun SearchPrivacyControlsCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Clear usage history",
+                    text = stringResource(R.string.settings_clear_usage_history),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -289,7 +301,7 @@ private fun SearchPrivacyControlsCard(
                 if (usageHistoryCleared) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Usage history cleared",
+                        text = stringResource(R.string.settings_usage_history_cleared),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.testTag("usage_history_cleared_label"),

@@ -1,20 +1,39 @@
 package dev.chopchop.search.data
 
+import androidx.annotation.StringRes
+import dev.chopchop.search.R
+
 enum class GestureType(
     val label: String,
     val description: String,
+    @StringRes val labelRes: Int,
+    @StringRes val shortLabelRes: Int,
+    @StringRes val descriptionRes: Int,
 ) {
-    DOUBLE_CHOP("Double Chop", "Two sharp downward chops to open search"),
-    DOUBLE_WRIST_TWIST("Double Wrist Twist", "Two quick wrist twists to open search"),
+    DOUBLE_CHOP(
+        label = "Double Chop",
+        description = "Two sharp downward chops to open search",
+        labelRes = R.string.gesture_double_chop_label,
+        shortLabelRes = R.string.gesture_double_chop_label,
+        descriptionRes = R.string.gesture_double_chop_desc,
+    ),
+    DOUBLE_WRIST_TWIST(
+        label = "Double Wrist Twist",
+        description = "Two quick wrist twists to open search",
+        labelRes = R.string.gesture_wrist_twist_full_label,
+        shortLabelRes = R.string.gesture_wrist_twist_short_label,
+        descriptionRes = R.string.gesture_wrist_twist_desc,
+    ),
 }
 
 enum class GestureSensitivity(
     val label: String,
+    @StringRes val labelRes: Int,
     val threshold: Float,
 ) {
-    LOW("Firm", 16.0f),
-    MEDIUM("Standard", 11.5f),
-    HIGH("Gentle", 8.0f),
+    LOW("Firm", R.string.sensitivity_low_label, 16.0f),
+    MEDIUM("Standard", R.string.sensitivity_medium_label, 11.5f),
+    HIGH("Gentle", R.string.sensitivity_high_label, 8.0f),
     ;
 
     val thresholdMS2: Float
@@ -31,19 +50,21 @@ enum class GestureSensitivity(
 
 enum class SearchCategory(
     val label: String,
+    @StringRes val labelRes: Int,
 ) {
-    APPS("Apps"),
-    SETTINGS("Settings"),
-    CONTACTS("Contacts"),
-    FILES("Files"),
+    APPS("Apps", R.string.category_apps),
+    SETTINGS("Settings", R.string.category_settings),
+    CONTACTS("Contacts", R.string.category_contacts),
+    FILES("Files", R.string.category_files),
 }
 
 enum class ThemeMode(
     val label: String,
+    @StringRes val labelRes: Int,
 ) {
-    SYSTEM("System"),
-    LIGHT("Light"),
-    DARK("Dark"),
+    SYSTEM("System", R.string.theme_system),
+    LIGHT("Light", R.string.theme_light),
+    DARK("Dark", R.string.theme_dark),
 }
 
 data class UsageStats(
