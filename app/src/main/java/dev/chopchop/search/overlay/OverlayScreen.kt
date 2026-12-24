@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -83,6 +84,7 @@ fun OverlayScreen(
     onExitFadeComplete: () -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val isInspectionMode = LocalInspectionMode.current
@@ -155,6 +157,7 @@ fun OverlayScreen(
         rememberOverlayMotionProgress(
             isVisible = isVisible,
             isClosingWithoutLaunch = isClosingWithoutLaunch,
+            isImeAnimating = isImeAnimating,
             onExitFadeComplete = onExitFadeComplete,
             onDismissRequested = { currentOnAction(OverlayAction.DismissRequested) },
         )
@@ -171,20 +174,20 @@ fun OverlayScreen(
     val currentCategories by rememberUpdatedState(categories)
     val currentSelectedCategory by rememberUpdatedState(uiState.selectedCategory)
     val triggerDismiss =
-        remember(keyboardController) {
+        remember(focusManager) {
             {
                 if (!currentIsDismissing) {
+                    focusManager.clearFocus(force = true)
                     isClosingWithoutLaunch = true
                     currentOnBeginDismiss()
-                    keyboardController?.hide()
                 }
             }
         }
     val dispatchLaunchAction: (OverlayAction) -> Unit =
-        remember(keyboardController, hostView) {
+        remember(focusManager, hostView) {
             { action: OverlayAction ->
                 if (!currentIsDismissing) {
-                    keyboardController?.hide()
+                    focusManager.clearFocus(force = true)
                     val resolvedAction =
                         if (action is OverlayAction.AppClicked && action.launchOptions == null) {
                             action.copy(launchOptions = buildScaleUpLaunchOptions(hostView.rootView, cardBounds))
@@ -216,9 +219,10 @@ fun OverlayScreen(
             }
         }
     val onGo =
-        remember(pagerState, hostView) {
+        remember(focusManager, pagerState, hostView) {
             {
                 if (!currentIsDismissing) {
+                    focusManager.clearFocus(force = true)
                     val cats = currentCategories
                     val defaultCat = cats.firstOrNull() ?: SearchCategory.APPS
                     val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage
@@ -306,7 +310,7 @@ fun OverlayScreen(
                         onGo = onGo,
                         focusRequester = focusRequester,
                         minHeight = if (isLandscape) 48.dp else 56.dp,
-                        enabled = true,
+                        enabled = !effectiveDismissing,
                     )
                 }
 

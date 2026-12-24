@@ -12,10 +12,9 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import dev.chopchop.search.R
-import dev.chopchop.search.overlay.OverlayActivity
 
 /**
- * Monochrome pill home-screen search widget that directly opens [OverlayActivity].
+ * Monochrome pill home-screen search widget that opens [OverlayActivity] via [WidgetSearchTrampolineActivity].
  */
 class SearchWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -111,11 +110,12 @@ class SearchWidgetProvider : AppWidgetProvider() {
         ): PendingIntent {
             val appContext = context.applicationContext
             val intent =
-                Intent(appContext, OverlayActivity::class.java).apply {
+                Intent(appContext, WidgetSearchTrampolineActivity::class.java).apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION,
                     )
                 }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

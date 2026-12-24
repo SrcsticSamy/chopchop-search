@@ -121,7 +121,9 @@ class OverlayActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 viewModel.dismissEvent.collect {
-                    beginDismissUiCleanup()
+                    if (!isDismissing) {
+                        beginDismissUiCleanup()
+                    }
                     windowEffects.clearWindowBlur()
                     finish()
                 }
@@ -153,8 +155,8 @@ class OverlayActivity : ComponentActivity() {
     }
 
     private fun beginDismissUiCleanup() {
+        if (isDismissing) return
         isDismissing = true
-        windowEffects.setWindowTouchable(false)
         windowEffects.hideIme()
     }
 

@@ -1,6 +1,7 @@
 package dev.chopchop.search
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -56,9 +57,14 @@ internal class ControlCenterEffectHandler(
             ControlCenterEffect.OpenOverlay -> {
                 val intent =
                     Intent(activity, OverlayActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_NO_ANIMATION,
+                        )
                     }
-                activity.startActivity(intent)
+                val options = ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle()
+                activity.startActivity(intent, options)
             }
             ControlCenterEffect.ScheduleBackgroundOverlayTest -> {
                 ChopChopMotionService.scheduleBackgroundOverlayTest(activity, BACKGROUND_TEST_DELAY_SECONDS)

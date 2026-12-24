@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import dev.chopchop.search.R
-import dev.chopchop.search.overlay.OverlayActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -25,7 +24,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class SearchWidgetProviderTest {
     @Test
-    fun createLaunchPendingIntent_targetsOverlayActivityWithUniqueRequestCode() {
+    fun createLaunchPendingIntent_targetsTrampolineActivityWithUniqueRequestCode() {
         val app: Application = ApplicationProvider.getApplicationContext()
 
         val firstPending = SearchWidgetProvider.createLaunchPendingIntent(app, appWidgetId = 12)
@@ -35,10 +34,11 @@ class SearchWidgetProviderTest {
         val secondShadow = Shadows.shadowOf(secondPending)
         val targetIntent = firstShadow.savedIntent
 
-        assertEquals(OverlayActivity::class.java.name, targetIntent.component?.className)
+        assertEquals(WidgetSearchTrampolineActivity::class.java.name, targetIntent.component?.className)
         assertTrue(targetIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertTrue(targetIntent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
         assertTrue(targetIntent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
+        assertTrue(targetIntent.flags and Intent.FLAG_ACTIVITY_NO_ANIMATION != 0)
         assertEquals(4012, firstShadow.requestCode)
         assertEquals(4045, secondShadow.requestCode)
         assertNotEquals(firstShadow.requestCode, secondShadow.requestCode)
@@ -71,7 +71,7 @@ class SearchWidgetProviderTest {
         val launchedIntent = Shadows.shadowOf(app).nextStartedActivity
         assertNotNull(launchedIntent)
         assertEquals(
-            ComponentName(app, OverlayActivity::class.java),
+            ComponentName(app, WidgetSearchTrampolineActivity::class.java),
             launchedIntent.component,
         )
     }

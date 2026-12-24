@@ -17,11 +17,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 internal fun buildScaleUpLaunchOptions(
@@ -87,24 +92,38 @@ internal fun rememberOverlayImeInsets(
 internal fun rememberOverlayMotionProgress(
     isVisible: Boolean,
     isClosingWithoutLaunch: Boolean,
+    isImeAnimating: Boolean = false,
     exitInitialVelocity: () -> Float = { 0f },
     onExitFadeComplete: () -> Unit,
     onDismissRequested: () -> Unit,
 ): Animatable<Float, AnimationVector1D> {
     val isInspectionMode = LocalInspectionMode.current
+    val density = LocalDensity.current
     val motionProgress = remember { Animatable(if (isInspectionMode) 1f else 0f) }
+    val currentIsImeAnimating by rememberUpdatedState(isImeAnimating)
+    val latestImeBottomPx by rememberUpdatedState(WindowInsets.ime.getBottom(density))
     val currentOnExitFadeComplete by rememberUpdatedState(onExitFadeComplete)
     val currentOnDismissRequested by rememberUpdatedState(onDismissRequested)
     val currentExitInitialVelocity by rememberUpdatedState(exitInitialVelocity)
 
     LaunchedEffect(isVisible, isClosingWithoutLaunch) {
         if (isClosingWithoutLaunch) {
-            motionProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = 1.0f, stiffness = 700f),
-                initialVelocity = currentExitInitialVelocity(),
-            )
-            currentOnExitFadeComplete()
+            coroutineScope {
+                launch {
+                    motionProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = 700f),
+                        initialVelocity = currentExitInitialVelocity(),
+                    )
+                    currentOnExitFadeComplete()
+                }
+                launch {
+                    withTimeoutOrNull(300L) {
+                        snapshotFlow { !currentIsImeAnimating && latestImeBottomPx <= 0 }
+                            .first { it }
+                    }
+                }
+            }
             currentOnDismissRequested()
         } else if (isVisible) {
             motionProgress.animateTo(

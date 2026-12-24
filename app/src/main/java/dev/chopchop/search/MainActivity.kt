@@ -1,5 +1,6 @@
 package dev.chopchop.search
 
+import android.app.ActivityOptions
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -151,10 +152,12 @@ class MainActivity : ComponentActivity() {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION,
                     )
                 }
-            startActivity(overlayIntent)
+            val options = ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle()
+            startActivity(overlayIntent, options)
             return true
         }
         return false
