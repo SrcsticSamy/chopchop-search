@@ -20,6 +20,8 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Local user-initiated APK installer handoff only; zero INTERNET permission -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Scoped app discovery, dialer, messaging, and file intents without QUERY_ALL_PACKAGES -->
     <queries>
@@ -38,6 +40,13 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW_DOWNLOADS" />
         </intent>
         <!-- System Settings actions & package visibility for runtime resolution across AOSP and OEM ROMs -->
         <intent>

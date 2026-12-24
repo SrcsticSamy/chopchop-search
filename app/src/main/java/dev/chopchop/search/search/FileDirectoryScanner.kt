@@ -1,6 +1,5 @@
 package dev.chopchop.search.search
 
-import android.webkit.MimeTypeMap
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -69,8 +68,7 @@ internal object FileDirectoryScanner {
                 if (!outMap.containsKey(path)) {
                     val length = file.length()
                     if (length > 0L) {
-                        val ext = name.substringAfterLast('.', "").lowercase()
-                        val resolvedMime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: ""
+                        val resolvedMime = FileMimeResolver.resolveMimeType(name, "")
                         outMap[path] =
                             FileItem(
                                 id = path.hashCode().toLong(),

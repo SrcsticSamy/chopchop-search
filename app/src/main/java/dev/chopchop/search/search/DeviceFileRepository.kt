@@ -1,6 +1,8 @@
 package dev.chopchop.search.search
 
 import android.Manifest
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,9 +12,14 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import dev.chopchop.search.R
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +94,7 @@ internal class DeviceFileRepository(
 
     fun hasFileAccess(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
+            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
         } else {
             ContextCompat.checkSelfPermission(
                 context,
@@ -250,29 +257,133 @@ internal class DeviceFileRepository(
         return fileMap.values.toList()
     }
 
-    fun openFile(fileItem: FileItem): Boolean =
-        runCatching {
-            val uri: Uri =
+    fun openFile(fileItem: FileItem): Boolean {
+        val localFile = fileItem.path.takeIf { it.isNotBlank() }?.let(::File)
+        val canReadLocalFile = localFile != null && localFile.exists() && localFile.canRead()
+        val primaryMime = FileMimeResolver.resolveMimeType(fileItem.displayName, fileItem.mimeType)
+
+        if (primaryMime == FileMimeResolver.MIME_APK) {
+            return openApkFile(localFile, canReadLocalFile, fileItem.displayName)
+        }
+
+        val uri = resolveNonApkUri(fileItem, localFile, canReadLocalFile) ?: return false
+        val mimesToTry = listOf(primaryMime) + FileMimeResolver.fallbackMimeTypes(primaryMime)
+        for (mime in mimesToTry) {
+            val intent =
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                DiagnosticsLogger.warn(TAG, "No handler for ${fileItem.displayName} with MIME $mime")
+            } catch (e: Exception) {
+                DiagnosticsLogger.warn(TAG, "Failed opening file ${fileItem.displayName}: ${e.message}")
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun resolveNonApkUri(
+        fileItem: FileItem,
+        localFile: File?,
+        canReadLocalFile: Boolean,
+    ): Uri? {
+        val contentUri = fileItem.contentUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+        if (contentUri != null && !hasFileAccess()) {
+            return contentUri
+        }
+        if (canReadLocalFile && localFile != null) {
+            val providerUri =
                 runCatching {
                     FileProvider.getUriForFile(
                         context,
                         "${context.packageName}.fileprovider",
-                        File(fileItem.path),
+                        localFile,
                     )
-                }.getOrNull() ?: fileItem.contentUri?.let { Uri.parse(it) }
-                    ?: return false
+                }.getOrNull()
+            if (providerUri != null) return providerUri
+        }
+        return contentUri
+    }
 
-            val mimeType = fileItem.mimeType.ifBlank { "*/*" }
-            val intent =
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, mimeType)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun openApkFile(
+        localFile: File?,
+        canReadLocalFile: Boolean,
+        displayName: String,
+    ): Boolean {
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            showToastOnMainLooper(R.string.overlay_apk_enable_unknown_sources)
+            val unknownSourcesIntent =
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (startActivitySafely(unknownSourcesIntent, displayName)) {
+                return true
+            }
+        } else if (canReadLocalFile && localFile != null) {
+            val providerUri =
+                runCatching {
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        localFile,
+                    )
+                }.getOrNull()
+            if (providerUri != null) {
+                val installIntent =
+                    Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(providerUri, FileMimeResolver.MIME_APK)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                if (startActivitySafely(installIntent, displayName)) {
+                    return true
                 }
+            }
+        }
+
+        val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (startActivitySafely(downloadsIntent, displayName)) {
+            return true
+        }
+        val docsIntent =
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(
+                    DocumentsContract.buildRootUri("com.android.externalstorage.documents", "primary"),
+                    "vnd.android.document/root",
+                )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        return startActivitySafely(docsIntent, displayName)
+    }
+
+    private fun startActivitySafely(
+        intent: Intent,
+        displayName: String,
+    ): Boolean =
+        runCatching {
             context.startActivity(intent)
             true
         }.onFailure { e ->
-            DiagnosticsLogger.warn(TAG, "Failed opening file ${fileItem.displayName}: ${e.message}")
+            DiagnosticsLogger.warn(TAG, "Failed launching intent for $displayName: ${e.message}")
         }.getOrDefault(false)
+
+    private fun showToastOnMainLooper(resId: Int) {
+        val showToast = {
+            runCatching {
+                Toast.makeText(context, resId, Toast.LENGTH_LONG).show()
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            showToast()
+        } else {
+            Handler(Looper.getMainLooper()).post { showToast() }
+        }
+    }
 
     fun unregister() {
         contentObserver?.let { observer ->

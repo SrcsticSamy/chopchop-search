@@ -1,6 +1,7 @@
 package dev.chopchop.search.search
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.os.Bundle
 import android.provider.MediaStore
 import kotlinx.coroutines.currentCoroutineContext
@@ -124,9 +125,23 @@ internal object MediaStoreFileQuery {
                     if (displayName.isBlank() || displayName.startsWith(".")) continue
 
                     val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
-                    val mimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                    val rawMimeType = if (mimeIdx >= 0) cursor.getString(mimeIdx) ?: "" else ""
+                    val mimeType = FileMimeResolver.resolveMimeType(displayName, rawMimeType)
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                     val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
+                    val contentUri =
+                        if (id > 0L) {
+                            val baseUri =
+                                when {
+                                    mimeType.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                    mimeType.startsWith("video/") -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                    mimeType.startsWith("audio/") -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                                    else -> externalUri
+                                }
+                            ContentUris.withAppendedId(baseUri, id).toString()
+                        } else {
+                            null
+                        }
 
                     outMap[path] =
                         FileItem(
@@ -136,7 +151,7 @@ internal object MediaStoreFileQuery {
                             mimeType = mimeType,
                             sizeBytes = size,
                             parentDirectory = parent,
-                            contentUri = if (id > 0L) "$externalUri/$id" else null,
+                            contentUri = contentUri,
                         )
                     count++
                 }
