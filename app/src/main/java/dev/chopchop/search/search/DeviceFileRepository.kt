@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DeviceFileRepo"
@@ -53,7 +52,10 @@ internal class DeviceFileRepository(
 
     @Volatile
     private var loadedVersion = 0
-    private val isRefreshing = AtomicBoolean(false)
+    private val refreshLock = Any()
+    private var refreshInFlight = false
+    private var pendingRefresh = false
+    private var pendingForce = false
 
     @Volatile
     private var lastAccessGranted: Boolean = false
@@ -100,27 +102,70 @@ internal class DeviceFileRepository(
 
     fun refreshFiles(force: Boolean = false) {
         val currentAccess = hasFileAccess()
-        val targetVersion = dirtyVersion.get()
-        if (!force && loadedVersion == targetVersion && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {
-            return
+        synchronized(refreshLock) {
+            if (refreshInFlight) {
+                pendingRefresh = true
+                if (force) pendingForce = true
+                return
+            }
+            val targetVersion = dirtyVersion.get()
+            if (!force && loadedVersion == targetVersion && _files.value.isNotEmpty() && currentAccess == lastAccessGranted) {
+                return
+            }
+            refreshInFlight = true
         }
-        if (!isRefreshing.compareAndSet(false, true)) return
 
         coroutineScope.launch(Dispatchers.IO) {
+            var currentForce = force
             try {
-                val queryVersion = dirtyVersion.get()
-                val queried = queryHotFiles(currentAccess)
-                lastAccessGranted = currentAccess
-                _files.value = queried
-                loadedVersion = queryVersion
-            } catch (e: CancellationException) {
+                while (true) {
+                    val access = hasFileAccess()
+                    val queryVersion = dirtyVersion.get()
+                    val skip =
+                        synchronized(refreshLock) {
+                            !currentForce &&
+                                loadedVersion == queryVersion &&
+                                _files.value.isNotEmpty() &&
+                                access == lastAccessGranted
+                        }
+                    if (!skip) {
+                        try {
+                            val queried = queryHotFiles(access)
+                            synchronized(refreshLock) {
+                                lastAccessGranted = access
+                                loadedVersion = queryVersion
+                            }
+                            _files.value = queried
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SecurityException) {
+                            DiagnosticsLogger.warn(TAG, "Hot file MediaStore query blocked: ${e.message}")
+                        } catch (e: Exception) {
+                            DiagnosticsLogger.error(TAG, "Hot file MediaStore query failed", e)
+                        }
+                    }
+                    val nextForce =
+                        synchronized(refreshLock) {
+                            if (pendingRefresh) {
+                                val pf = pendingForce
+                                pendingRefresh = false
+                                pendingForce = false
+                                pf
+                            } else {
+                                refreshInFlight = false
+                                null
+                            }
+                        }
+                    if (nextForce == null) break
+                    currentForce = nextForce
+                }
+            } catch (e: Throwable) {
+                synchronized(refreshLock) {
+                    refreshInFlight = false
+                    pendingRefresh = false
+                    pendingForce = false
+                }
                 throw e
-            } catch (e: SecurityException) {
-                DiagnosticsLogger.warn(TAG, "Hot file MediaStore query blocked: ${e.message}")
-            } catch (e: Exception) {
-                DiagnosticsLogger.error(TAG, "Hot file MediaStore query failed", e)
-            } finally {
-                isRefreshing.set(false)
             }
         }
     }

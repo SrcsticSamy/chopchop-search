@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.Closeable
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DeviceContactsRepo"
@@ -62,7 +61,10 @@ internal class DeviceContactsRepository(
 
     @Volatile
     private var loadedVersion = 0
-    private val isRefreshing = AtomicBoolean(false)
+    private val refreshLock = Any()
+    private var refreshInFlight = false
+    private var pendingRefresh = false
+    private var pendingForce = false
 
     @Volatile
     private var lastPermissionGranted = false
@@ -106,32 +108,90 @@ internal class DeviceContactsRepository(
     fun refreshContacts(force: Boolean = false) {
         val currentPermission = hasContactsPermission()
         if (!currentPermission) {
-            lastPermissionGranted = false
-            loadedVersion = 0
+            synchronized(refreshLock) {
+                lastPermissionGranted = false
+                loadedVersion = 0
+                pendingRefresh = false
+                pendingForce = false
+            }
             _contacts.value = emptyList()
             return
         }
-        val targetVersion = dirtyVersion.get()
-        if (!force && loadedVersion == targetVersion && _contacts.value.isNotEmpty() && lastPermissionGranted) {
-            return
+        synchronized(refreshLock) {
+            if (refreshInFlight) {
+                pendingRefresh = true
+                if (force) pendingForce = true
+                return
+            }
+            val targetVersion = dirtyVersion.get()
+            if (!force && loadedVersion == targetVersion && _contacts.value.isNotEmpty() && lastPermissionGranted) {
+                return
+            }
+            refreshInFlight = true
         }
-        if (!isRefreshing.compareAndSet(false, true)) return
 
         coroutineScope.launch(Dispatchers.IO) {
+            var currentForce = force
             try {
-                val queryVersion = dirtyVersion.get()
-                val queried = queryContacts()
-                lastPermissionGranted = true
-                _contacts.value = queried
-                loadedVersion = queryVersion
-            } catch (e: CancellationException) {
+                while (true) {
+                    val hasPerm = hasContactsPermission()
+                    if (!hasPerm) {
+                        synchronized(refreshLock) {
+                            lastPermissionGranted = false
+                            loadedVersion = 0
+                            pendingRefresh = false
+                            pendingForce = false
+                            refreshInFlight = false
+                        }
+                        _contacts.value = emptyList()
+                        break
+                    }
+                    val queryVersion = dirtyVersion.get()
+                    val skip =
+                        synchronized(refreshLock) {
+                            !currentForce &&
+                                loadedVersion == queryVersion &&
+                                _contacts.value.isNotEmpty() &&
+                                lastPermissionGranted
+                        }
+                    if (!skip) {
+                        try {
+                            val queried = queryContacts()
+                            synchronized(refreshLock) {
+                                lastPermissionGranted = true
+                                loadedVersion = queryVersion
+                            }
+                            _contacts.value = queried
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: SecurityException) {
+                            DiagnosticsLogger.warn(TAG, "Contacts query blocked by permission: ${e.message}")
+                        } catch (e: Exception) {
+                            DiagnosticsLogger.error(TAG, "Contacts query failed", e)
+                        }
+                    }
+                    val nextForce =
+                        synchronized(refreshLock) {
+                            if (pendingRefresh) {
+                                val pf = pendingForce
+                                pendingRefresh = false
+                                pendingForce = false
+                                pf
+                            } else {
+                                refreshInFlight = false
+                                null
+                            }
+                        }
+                    if (nextForce == null) break
+                    currentForce = nextForce
+                }
+            } catch (e: Throwable) {
+                synchronized(refreshLock) {
+                    refreshInFlight = false
+                    pendingRefresh = false
+                    pendingForce = false
+                }
                 throw e
-            } catch (e: SecurityException) {
-                DiagnosticsLogger.warn(TAG, "Contacts query blocked by permission: ${e.message}")
-            } catch (e: Exception) {
-                DiagnosticsLogger.error(TAG, "Contacts query failed", e)
-            } finally {
-                isRefreshing.set(false)
             }
         }
     }
