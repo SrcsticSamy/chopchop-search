@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -194,7 +195,7 @@ private fun BatteryOptimizationRow(
             shape = RoundedCornerShape(50),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.defaultMinSize(minHeight = 34.dp),
+            modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minHeight = 34.dp),
         ) {
             Text(
                 text =

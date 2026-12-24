@@ -46,8 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,11 +86,12 @@ internal fun AppIcon(
     app: AppItem,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
+    contentDescription: String? = null,
 ) {
     val icon = rememberAppIcon(app.packageName, app.className)
     AppIcon(
         icon = icon,
-        contentDescription = app.label,
+        contentDescription = contentDescription,
         modifier = modifier,
         shape = shape,
     )
@@ -147,13 +146,8 @@ internal fun TopMatchLabel(modifier: Modifier = Modifier) {
         )
         Text(
             text = "Top match",
-            style =
-                TextStyle(
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -233,13 +227,9 @@ internal fun EmptyCategoryState(
         )
         Text(
             text = message,
-            style =
-                TextStyle(
-                    fontSize = 14.sp,
-                    fontFamily = FontFamily.SansSerif,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
             modifier = Modifier.testTag(emptyTag),
         )
         content?.invoke()

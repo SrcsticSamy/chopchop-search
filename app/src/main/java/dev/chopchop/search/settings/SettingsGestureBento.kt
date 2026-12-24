@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,9 +31,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,10 +93,6 @@ internal fun GestureAndSensitivityBento(
                     val (title, desc) = info
 
                     Surface(
-                        onClick = {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onGestureSelected(gesture)
-                        },
                         shape = RoundedCornerShape(14.dp),
                         color =
                             if (isSelected) {
@@ -108,10 +103,15 @@ internal fun GestureAndSensitivityBento(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .semantics {
-                                    role = Role.RadioButton
-                                    selected = isSelected
-                                }.testTag("gesture_option_${gesture.name.lowercase()}"),
+                                .clip(RoundedCornerShape(14.dp))
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onGestureSelected(gesture)
+                                    },
+                                ).testTag("gesture_option_${gesture.name.lowercase()}"),
                     ) {
                         Row(
                             modifier =
@@ -213,10 +213,6 @@ internal fun GestureAndSensitivityBento(
                             sensitivities.forEach { sensitivity ->
                                 val isCurrent = selectedSensitivity == sensitivity
                                 Surface(
-                                    onClick = {
-                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSensitivityChanged(sensitivity)
-                                    },
                                     shape = RoundedCornerShape(50),
                                     color =
                                         if (isCurrent) {
@@ -226,11 +222,17 @@ internal fun GestureAndSensitivityBento(
                                         },
                                     modifier =
                                         Modifier
+                                            .minimumInteractiveComponentSize()
                                             .defaultMinSize(minHeight = 32.dp)
-                                            .semantics {
-                                                role = Role.RadioButton
-                                                selected = isCurrent
-                                            }.testTag("sensitivity_chip_${sensitivity.name.lowercase()}"),
+                                            .clip(RoundedCornerShape(50))
+                                            .selectable(
+                                                selected = isCurrent,
+                                                role = Role.RadioButton,
+                                                onClick = {
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onSensitivityChanged(sensitivity)
+                                                },
+                                            ).testTag("sensitivity_chip_${sensitivity.name.lowercase()}"),
                                 ) {
                                     Box(
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),

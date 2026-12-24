@@ -3,7 +3,6 @@ package dev.chopchop.search.settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,9 +14,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -27,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,13 +125,21 @@ private fun MotionEngineHeroTile(
             else -> colors.outline
         }
     val gestureLabel = if (selectedGesture == GestureType.DOUBLE_WRIST_TWIST) "Wrist Twist" else selectedGesture.label
+    val tileModifier =
+        if (isPermissionMissing) {
+            modifier.testTag("motion_engine_hero_tile")
+        } else {
+            modifier
+                .clip(MaterialTheme.shapes.large)
+                .toggleable(
+                    value = isServiceRunning,
+                    role = Role.Switch,
+                    onValueChange = onToggleService,
+                ).testTag("motion_engine_hero_tile")
+        }
 
     Surface(
-        modifier =
-            modifier
-                .semantics { role = Role.Switch }
-                .testTag("motion_engine_hero_tile")
-                .clickable { onToggleService(!isServiceRunning) },
+        modifier = tileModifier,
         shape = MaterialTheme.shapes.large,
         color = colors.surface,
         contentColor = colors.onSurface,
@@ -169,7 +177,7 @@ private fun MotionEngineHeroTile(
                 Spacer(modifier = Modifier.width(6.dp))
                 Switch(
                     checked = isServiceRunning,
-                    onCheckedChange = onToggleService,
+                    onCheckedChange = if (isPermissionMissing) onToggleService else null,
                     modifier = Modifier.testTag("motion_engine_switch"),
                     colors =
                         SwitchDefaults.colors(
@@ -206,7 +214,7 @@ private fun MotionEngineHeroTile(
                 if (isPermissionMissing) {
                     Button(
                         onClick = onFixOverlayPermission,
-                        modifier = Modifier.fillMaxWidth().testTag("fix_overlay_permission_button"),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("fix_overlay_permission_button"),
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = SignalRed, contentColor = Color.White),
                     ) {
@@ -325,15 +333,17 @@ private fun ThemeModePillTile(
                     ThemeMode.entries.forEach { mode ->
                         val isSelected = themeMode == mode
                         Surface(
-                            onClick = { onSelectThemeMode(mode) },
                             modifier =
                                 Modifier
                                     .weight(1f)
+                                    .minimumInteractiveComponentSize()
                                     .defaultMinSize(minHeight = 32.dp)
-                                    .semantics {
-                                        role = Role.RadioButton
-                                        selected = isSelected
-                                    }.testTag("theme_mode_${mode.name.lowercase()}"),
+                                    .clip(RoundedCornerShape(50))
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = { onSelectThemeMode(mode) },
+                                    ).testTag("theme_mode_${mode.name.lowercase()}"),
                             shape = RoundedCornerShape(50),
                             color = if (isSelected) colors.primary else Color.Transparent,
                         ) {

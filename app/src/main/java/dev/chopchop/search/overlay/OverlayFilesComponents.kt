@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,13 +70,8 @@ internal fun FilesCategoryPage(
                 item(key = "zero_files_header", contentType = "header") {
                     Text(
                         text = "Recent Files",
-                        style =
-                            TextStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = FontFamily.SansSerif,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
@@ -112,12 +106,8 @@ internal fun FilesCategoryPage(
                 } else if (isFilesCategoryEnabled && hasSearchedMoreFiles && !isSearchingMoreFiles && deepFileMatchCount == 0) {
                     Text(
                         text = "No additional files found",
-                        style =
-                            TextStyle(
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.SansSerif,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -163,12 +153,8 @@ internal fun FilesCategoryPage(
                         ) {
                             Text(
                                 text = "No additional files found",
-                                style =
-                                    TextStyle(
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.SansSerif,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -185,10 +171,12 @@ internal fun TopFileHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val extension =
-        file.displayName
-            .substringAfterLast('.', "FILE")
-            .take(4)
-            .uppercase()
+        remember(file.displayName) {
+            file.displayName
+                .substringAfterLast('.', "FILE")
+                .take(4)
+                .uppercase()
+        }
 
     Surface(
         onClick = onClick,
@@ -205,13 +193,8 @@ internal fun TopFileHeroCard(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
                         text = extension,
-                        style =
-                            TextStyle(
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -221,24 +204,15 @@ internal fun TopFileHeroCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = file.displayName,
-                    style =
-                        TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily.SansSerif,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "${formatFileSize(file.sizeBytes)} • ${file.parentDirectory}",
-                    style =
-                        TextStyle(
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -256,10 +230,12 @@ internal fun FileRow(
     modifier: Modifier = Modifier,
 ) {
     val extension =
-        file.displayName
-            .substringAfterLast('.', "FILE")
-            .take(4)
-            .uppercase()
+        remember(file.displayName) {
+            file.displayName
+                .substringAfterLast('.', "FILE")
+                .take(4)
+                .uppercase()
+        }
 
     Surface(
         onClick = onClick,
@@ -274,26 +250,16 @@ internal fun FileRow(
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
                 Text(
                     text = extension,
-                    style =
-                        TextStyle(
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = file.displayName,
-                style =
-                    TextStyle(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -301,12 +267,8 @@ internal fun FileRow(
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = formatFileSize(file.sizeBytes),
-                style =
-                    TextStyle(
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -340,13 +302,8 @@ internal fun DeepFileSearchButton(
             }
             Text(
                 text = if (isSearching) "Searching more files..." else "Search more files",
-                style =
-                    TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }

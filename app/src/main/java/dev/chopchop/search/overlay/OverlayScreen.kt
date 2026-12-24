@@ -51,6 +51,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -269,6 +271,7 @@ fun OverlayScreen(
             .fillMaxSize()
             .drawBehind { drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * motionProgress.value) }
             .testTag("overlay_scrim")
+            .semantics { contentDescription = "Dismiss search" }
             .clickable(interactionSource = null, indication = null, onClick = triggerDismiss),
     ) {
         Surface(
@@ -305,7 +308,7 @@ fun OverlayScreen(
                     onClearQuery = onClearQuery,
                     onGo = onGo,
                     focusRequester = focusRequester,
-                    minHeight = if (isLandscape) 44.dp else 56.dp,
+                    minHeight = if (isLandscape) 48.dp else 56.dp,
                     enabled = true,
                 )
 

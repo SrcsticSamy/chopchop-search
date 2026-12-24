@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -256,7 +257,7 @@ private fun PermissionStatusRow(
                             contentColor = Color.White,
                         ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
                 ) {
                     Text(
                         text = "Fix",
@@ -269,7 +270,7 @@ private fun PermissionStatusRow(
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
+                    modifier = Modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 56.dp, minHeight = 36.dp),
                 ) {
                     Text(
                         text = "Fix",

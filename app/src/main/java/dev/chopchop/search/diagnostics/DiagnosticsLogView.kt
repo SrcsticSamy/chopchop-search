@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -324,8 +322,7 @@ internal fun DotMatrixSearchGlyph(
         modifier =
             modifier
                 .size(32.dp)
-                .testTag("dot_matrix_search_glyph")
-                .semantics { contentDescription = "Search glyph icon" },
+                .testTag("dot_matrix_search_glyph"),
     ) {
         val rows = 7
         val cols = 7

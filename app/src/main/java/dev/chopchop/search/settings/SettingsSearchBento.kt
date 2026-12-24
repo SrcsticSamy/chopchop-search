@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -136,8 +135,14 @@ private fun SearchCategoryTile(
     val subColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
-        onClick = onClick,
-        modifier = modifier.testTag("search_category_switch_${category.name.lowercase()}").semantics { role = Role.Switch },
+        modifier =
+            modifier
+                .clip(MaterialTheme.shapes.large)
+                .toggleable(
+                    value = isChecked,
+                    role = Role.Switch,
+                    onValueChange = { onClick() },
+                ).testTag("search_category_switch_${category.name.lowercase()}"),
         shape = MaterialTheme.shapes.large,
         color = surfaceColor,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

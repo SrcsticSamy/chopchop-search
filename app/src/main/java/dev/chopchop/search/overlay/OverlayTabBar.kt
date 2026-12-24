@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -25,13 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.SearchCategory
@@ -96,30 +94,29 @@ internal fun BentoCategoryTabBar(
                 enabled = isTabEnabled,
                 modifier =
                     Modifier
+                        .minimumInteractiveComponentSize()
                         .wrapContentWidth()
-                        .height(34.dp)
+                        .heightIn(min = 34.dp)
                         .alpha(pillAlpha)
                         .semantics {
                             role = Role.Tab
                             selected = isSelected
+                            if (hasQueryMatches) {
+                                stateDescription = "Has results"
+                            }
                         }.testTag("category_pill_${category.name.lowercase()}"),
                 shape = RoundedCornerShape(17.dp),
                 color = pillBackground,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = category.label,
-                        style =
-                            TextStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.SansSerif,
-                                color = contentColor,
-                            ),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        color = contentColor,
                         maxLines = 1,
                     )
                     if (showLedDot) {
@@ -128,16 +125,7 @@ internal fun BentoCategoryTabBar(
                             modifier =
                                 Modifier
                                     .size(5.dp)
-                                    .background(color = SignalRed, shape = CircleShape)
-                                    .then(
-                                        if (hasQueryMatches) {
-                                            Modifier.semantics {
-                                                contentDescription = "${category.label} has results"
-                                            }
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
+                                    .background(color = SignalRed, shape = CircleShape),
                         )
                     }
                 }

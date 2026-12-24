@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -303,7 +304,7 @@ internal fun CompactActionPill(
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        modifier = modifier.defaultMinSize(minHeight = 36.dp),
+        modifier = modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 48.dp, minHeight = 36.dp),
     ) {
         Text(
             text = label,

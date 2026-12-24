@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,13 +93,8 @@ internal fun ContactsCategoryPage(
                 item(key = "zero_contacts_header", contentType = "header") {
                     Text(
                         text = "Quick Contacts",
-                        style =
-                            TextStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = FontFamily.SansSerif,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
@@ -137,18 +135,17 @@ internal fun ContactMonogramBadge(
     fontSize: TextUnit,
 ) {
     Box(
-        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), CircleShape),
+        modifier =
+            Modifier
+                .size(size)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), CircleShape)
+                .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            style =
-                TextStyle(
-                    fontSize = fontSize,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = fontSize),
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -180,24 +177,15 @@ internal fun TopContactHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = contact.displayName,
-                        style =
-                            TextStyle(
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.SansSerif,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = contact.phoneNumber,
-                        style =
-                            TextStyle(
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -218,7 +206,7 @@ internal fun TopContactHeroCard(
                 ContactHeroActionButton(
                     Icons.Default.Email,
                     "Message",
-                    "SMS ${contact.displayName}",
+                    "Message ${contact.displayName}",
                     "sms_action_button",
                     onSmsClick,
                     Modifier.weight(1f),
@@ -239,32 +227,32 @@ internal fun ContactHeroActionButton(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.testTag(testTag).height(38.dp).minimumInteractiveComponentSize(),
+        modifier =
+            modifier
+                .testTag(testTag)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 38.dp)
+                .semantics { this.contentDescription = contentDescription },
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = contentDescription,
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
-                style =
-                    TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = FontFamily.SansSerif,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -288,29 +276,20 @@ internal fun ContactRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ContactMonogramBadge(contact.displayName.take(1).uppercase(), 36.dp, 15.sp)
+            ContactMonogramBadge(contact.monogram, 36.dp, 15.sp)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = contact.displayName,
-                    style =
-                        TextStyle(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = FontFamily.SansSerif,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = contact.phoneNumber,
-                    style =
-                        TextStyle(
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
