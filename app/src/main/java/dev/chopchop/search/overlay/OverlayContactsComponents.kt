@@ -12,10 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,7 +45,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -97,12 +95,7 @@ internal fun ContactsCategoryPage(
         ) {
             if (showZero) {
                 item(key = "zero_contacts_header", contentType = "header") {
-                    Text(
-                        text = stringResource(R.string.overlay_contacts_quick),
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+                    SectionHeader(title = stringResource(R.string.overlay_contacts_quick))
                 }
                 items(
                     items = zeroStateContacts.take(4),
@@ -164,42 +157,16 @@ internal fun TopContactHeroCard(
     onSmsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.testTag("top_contact_card").fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
+    TopHeroCardSurface(onClick = onClick, testTag = "top_contact_card", modifier = modifier) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ContactMonogramBadge(contact.monogram, 48.dp, 18.sp)
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    TopMatchLabel()
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = contact.displayName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = contact.phoneNumber,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                HeroEnterBadge()
-            }
-
+            OverlayHeroRow(
+                leading = { ContactMonogramBadge(contact.monogram, 48.dp, 18.sp) },
+                title = contact.displayName,
+                subtitle = contact.phoneNumber,
+            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ContactHeroActionButton(
                     Icons.Default.Call,
@@ -272,35 +239,12 @@ internal fun ContactRow(
     onSmsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    OverlayResultRow(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ContactMonogramBadge(contact.monogram, 36.dp, 15.sp)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = contact.displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = contact.phoneNumber,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
+        leading = { ContactMonogramBadge(contact.monogram, 36.dp, 15.sp) },
+        title = contact.displayName,
+        subtitle = contact.phoneNumber,
+        trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 ContactActionIconButton(
                     Icons.Default.Call,
@@ -313,8 +257,9 @@ internal fun ContactRow(
                     onSmsClick,
                 )
             }
-        }
-    }
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable

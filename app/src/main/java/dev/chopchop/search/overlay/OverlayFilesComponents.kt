@@ -1,15 +1,12 @@
 package dev.chopchop.search.overlay
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,12 +66,7 @@ internal fun FilesCategoryPage(
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 item(key = "zero_files_header", contentType = "header") {
-                    Text(
-                        text = stringResource(R.string.overlay_files_recent),
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+                    SectionHeader(title = stringResource(R.string.overlay_files_recent))
                 }
                 items(
                     items = zeroStateFiles.take(4),
@@ -180,48 +172,24 @@ internal fun TopFileHeroCard(
                 .uppercase()
         }
 
-    Surface(
-        onClick = onClick,
-        modifier = modifier.testTag("top_file_card").fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(modifier = Modifier.size(48.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        text = extension,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, letterSpacing = 0.sp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+    TopHeroCardSurface(onClick = onClick, testTag = "top_file_card", modifier = modifier) {
+        OverlayHeroRow(
+            leading = {
+                Surface(modifier = Modifier.size(48.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = extension,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                TopMatchLabel()
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = file.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(R.string.overlay_file_meta, formatFileSize(file.sizeBytes), file.parentDirectory),
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            HeroEnterBadge()
-        }
+            },
+            title = file.displayName,
+            titleFontSize = 16.sp,
+            subtitle = stringResource(R.string.overlay_file_meta, formatFileSize(file.sizeBytes), file.parentDirectory),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        )
     }
 }
 
