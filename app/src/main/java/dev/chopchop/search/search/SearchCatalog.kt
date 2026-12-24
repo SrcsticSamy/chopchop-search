@@ -133,34 +133,25 @@ internal class DefaultSearchCatalog(
                 ),
         )
 
-    override fun warmUp() {
-        val shouldRefresh =
-            synchronized(refreshLock) {
-                if (!hasWarmStarted) {
-                    hasWarmStarted = true
-                    lastFullRefreshMs = clockMs()
-                    true
-                } else {
-                    false
-                }
+    private fun markWarmStartedIfNeeded(): Boolean =
+        synchronized(refreshLock) {
+            if (!hasWarmStarted) {
+                hasWarmStarted = true
+                lastFullRefreshMs = clockMs()
+                true
+            } else {
+                false
             }
-        if (shouldRefresh) {
+        }
+
+    override fun warmUp() {
+        if (markWarmStartedIfNeeded()) {
             refreshAllSources()
         }
     }
 
     override fun refreshIfNeeded() {
-        val shouldInitialRefresh =
-            synchronized(refreshLock) {
-                if (!hasWarmStarted) {
-                    hasWarmStarted = true
-                    lastFullRefreshMs = clockMs()
-                    true
-                } else {
-                    false
-                }
-            }
-        if (shouldInitialRefresh) {
+        if (markWarmStartedIfNeeded()) {
             refreshAllSources()
         } else {
             backend.refreshRecentApps()

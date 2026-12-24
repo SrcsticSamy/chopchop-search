@@ -30,6 +30,9 @@ private const val TAG = "SystemSettingsRepo"
 private val KEYWORD_SPLIT_REGEX = Regex("[\\s\\-_/]+")
 private val CAMEL_CASE_SPLIT_REGEX = Regex("(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 private const val CACHE_FILE_NAME = "discovered_settings_v1.cache"
+private const val SETTINGS_SUMMARY = "System Settings"
+private const val DEFAULT_SETTINGS_PACKAGE = "com.android.settings"
+private const val MIN_KEYWORD_LENGTH = 2
 
 /**
  * System settings source adapter backing [SearchCatalog], managing standard AOSP settings
@@ -112,16 +115,7 @@ internal class DeviceSystemSettingsRepository(
         val cacheFile = File(cacheDir, CACHE_FILE_NAME)
         val cacheKey =
             runCatching {
-                val packageInfo =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        packageManager.getPackageInfo(
-                            settingsPackageName,
-                            PackageManager.PackageInfoFlags.of(0L),
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        packageManager.getPackageInfo(settingsPackageName, 0)
-                    }
+                val packageInfo = getPackageInfoCompat(packageManager, settingsPackageName, 0)
                 "$settingsPackageName|${packageInfo.longVersionCode}|${Locale.getDefault().toLanguageTag()}"
             }.getOrNull()
 
@@ -166,7 +160,7 @@ internal class DeviceSystemSettingsRepository(
                         SettingItem(
                             id = id,
                             title = title,
-                            summary = "System Settings",
+                            summary = SETTINGS_SUMMARY,
                             packageName = pkg,
                             className = cls,
                             keywords = keywords,
@@ -212,6 +206,20 @@ internal class DeviceSystemSettingsRepository(
     }
 
     companion object {
+        private fun getPackageInfoCompat(
+            packageManager: PackageManager,
+            packageName: String,
+            flags: Int,
+        ) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(
+                packageName,
+                PackageManager.PackageInfoFlags.of(flags.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, flags)
+        }
+
         /**
          * Resolves the primary host system settings package name.
          */
@@ -221,7 +229,7 @@ internal class DeviceSystemSettingsRepository(
                 runCatching {
                     packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
                 }.getOrNull()
-            return resolveInfo?.activityInfo?.packageName ?: "com.android.settings"
+            return resolveInfo?.activityInfo?.packageName ?: DEFAULT_SETTINGS_PACKAGE
         }
 
         /**
@@ -232,16 +240,7 @@ internal class DeviceSystemSettingsRepository(
             settingsPackage: String,
         ): List<SettingItem> {
             return try {
-                val packageInfo =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        packageManager.getPackageInfo(
-                            settingsPackage,
-                            PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()),
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        packageManager.getPackageInfo(settingsPackage, PackageManager.GET_ACTIVITIES)
-                    }
+                val packageInfo = getPackageInfoCompat(packageManager, settingsPackage, PackageManager.GET_ACTIVITIES)
 
                 val activities = packageInfo.activities ?: return emptyList()
                 val discovered = mutableListOf<SettingItem>()
@@ -284,7 +283,7 @@ internal class DeviceSystemSettingsRepository(
                         SettingItem(
                             id = "$settingsPackage/${activity.name}",
                             title = label,
-                            summary = "System Settings",
+                            summary = SETTINGS_SUMMARY,
                             packageName = settingsPackage,
                             className = activity.name,
                             keywords = keywords,
@@ -344,11 +343,11 @@ internal class DeviceSystemSettingsRepository(
         ): List<String> {
             val keywords = mutableSetOf<String>()
             keywords.add(label.lowercase())
-            label.split(KEYWORD_SPLIT_REGEX).filter { it.length >= 2 }.forEach {
+            label.split(KEYWORD_SPLIT_REGEX).filter { it.length >= MIN_KEYWORD_LENGTH }.forEach {
                 keywords.add(it.lowercase())
             }
             val camelParts = simpleName.split(CAMEL_CASE_SPLIT_REGEX)
-            camelParts.filter { it.length >= 2 }.forEach {
+            camelParts.filter { it.length >= MIN_KEYWORD_LENGTH }.forEach {
                 keywords.add(it.lowercase())
             }
             return keywords.toList()

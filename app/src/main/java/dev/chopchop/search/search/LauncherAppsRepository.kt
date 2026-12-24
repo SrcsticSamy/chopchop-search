@@ -118,7 +118,7 @@ internal class LauncherAppsRepository(
         }
     }
 
-    private fun debouncedRefreshApps(delayMs: Long = 300L) {
+    private fun debouncedRefreshApps(delayMs: Long = DEBOUNCE_REFRESH_MS) {
         triggerRefresh(delayMs = delayMs)
     }
 
@@ -212,13 +212,13 @@ internal class LauncherAppsRepository(
         var currentForegroundPackage: String? = null
 
         runCatching {
-            val events = usageStatsManager.queryEvents(now - 12 * 3600_000L, now)
+            val events = usageStatsManager.queryEvents(now - RECENT_WINDOW_MS, now)
             val event = UsageEvents.Event()
             while (events != null && events.hasNextEvent()) {
                 events.getNextEvent(event)
                 if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
                     val pkg = event.packageName
-                    if (pkg != null && pkg != context.packageName && pkg != "com.android.systemui") {
+                    if (pkg != null && pkg != context.packageName && pkg != SYSTEM_UI_PACKAGE) {
                         currentForegroundPackage = pkg
                         lastResumedMap[pkg] = maxOf(lastResumedMap[pkg] ?: 0L, event.timeStamp)
                     }
@@ -232,10 +232,10 @@ internal class LauncherAppsRepository(
             .filter { (pkg, _) ->
                 pkg != context.packageName &&
                     pkg != homePackage &&
-                    pkg != "com.android.systemui" &&
+                    pkg != SYSTEM_UI_PACKAGE &&
                     pkg != excludeCurrent
             }.sortedByDescending { it.value }
-            .take(16)
+            .take(MAX_RECENT_PACKAGES)
             .map { it.key }
     }
 
@@ -260,5 +260,9 @@ internal class LauncherAppsRepository(
 
     private companion object {
         const val TAG = "LauncherAppsRepo"
+        const val DEBOUNCE_REFRESH_MS = 300L
+        const val RECENT_WINDOW_MS = 12L * 3600_000L
+        const val MAX_RECENT_PACKAGES = 16
+        const val SYSTEM_UI_PACKAGE = "com.android.systemui"
     }
 }

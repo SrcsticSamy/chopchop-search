@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DeviceContactsRepo"
+private const val CANCELLATION_CHECK_MASK = 63
 
 private val PHONE_PROJECTION =
     arrayOf(
@@ -161,7 +162,7 @@ internal class DeviceContactsRepository(
 
                 var rowCount = 0
                 do {
-                    if (rowCount and 63 == 0) {
+                    if (rowCount and CANCELLATION_CHECK_MASK == 0) {
                         currentCoroutineContext().ensureActive()
                     }
                     rowCount++
@@ -232,27 +233,20 @@ internal class DeviceContactsRepository(
         return map
     }
 
-    fun dialContact(contact: ContactItem): Boolean =
-        runCatching {
-            val intent =
-                Intent(
-                    Intent.ACTION_DIAL,
-                    Uri.fromParts("tel", contact.phoneNumber, null),
-                ).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            context.startActivity(intent)
-            true
-        }.onFailure { e ->
-            DiagnosticsLogger.warn(TAG, "Failed contact intent: ${e.message}")
-        }.getOrDefault(false)
+    fun dialContact(contact: ContactItem): Boolean = launchContactIntent(Intent.ACTION_DIAL, "tel", contact.phoneNumber)
 
-    fun messageContact(contact: ContactItem): Boolean =
+    fun messageContact(contact: ContactItem): Boolean = launchContactIntent(Intent.ACTION_SENDTO, "smsto", contact.phoneNumber)
+
+    private fun launchContactIntent(
+        action: String,
+        scheme: String,
+        phoneNumber: String,
+    ): Boolean =
         runCatching {
             val intent =
                 Intent(
-                    Intent.ACTION_SENDTO,
-                    Uri.fromParts("smsto", contact.phoneNumber, null),
+                    action,
+                    Uri.fromParts(scheme, phoneNumber, null),
                 ).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
