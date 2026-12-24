@@ -1,6 +1,5 @@
 package dev.chopchop.search.service
 
-import android.app.ActivityOptions
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.app.Service
@@ -20,9 +19,6 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.core.content.ContextCompat
 import dev.chopchop.search.appContainer
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
@@ -68,44 +64,24 @@ class ChopChopMotionService :
             ): SensorSubscriptionState =
                 synchronized(this@ChopChopMotionService) {
                     registeredAccel =
-                        syncSensorListener(
-                            sensor = accelerometerSensor,
-                            needed = needAccelerometer,
-                            currentlyRegistered = registeredAccel,
-                            label = "accelerometer",
-                        )
+                        syncSensorListener(accelerometerSensor, needAccelerometer, registeredAccel, "accelerometer")
                     registeredGyro =
-                        syncSensorListener(
-                            sensor = gyroscopeSensor,
-                            needed = needGyroscope,
-                            currentlyRegistered = registeredGyro,
-                            label = "gyroscope",
-                        )
-                    SensorSubscriptionState(
-                        accelerometerActive = registeredAccel,
-                        gyroscopeActive = registeredGyro,
-                    )
+                        syncSensorListener(gyroscopeSensor, needGyroscope, registeredGyro, "gyroscope")
+                    SensorSubscriptionState(registeredAccel, registeredGyro)
                 }
 
-            override fun currentCallAudioState(): CallAudioState {
-                val mode = audioManager?.mode
-                return if (mode == AudioManager.MODE_IN_CALL ||
-                    mode == AudioManager.MODE_IN_COMMUNICATION ||
-                    mode == AudioManager.MODE_RINGTONE
-                ) {
-                    CallAudioState.IN_CALL_OR_RINGING
-                } else {
-                    CallAudioState.NORMAL
+            override fun currentCallAudioState(): CallAudioState =
+                when (audioManager?.mode) {
+                    AudioManager.MODE_IN_CALL,
+                    AudioManager.MODE_IN_COMMUNICATION,
+                    AudioManager.MODE_RINGTONE,
+                    -> CallAudioState.IN_CALL_OR_RINGING
+                    else -> CallAudioState.NORMAL
                 }
-            }
 
-            override fun performTriggerHaptic() {
-                triggerHapticFeedback()
-            }
+            override fun performTriggerHaptic() = MotionServiceActions.triggerHapticFeedback(this@ChopChopMotionService)
 
-            override fun launchOverlay() {
-                launchOverlay(this@ChopChopMotionService)
-            }
+            override fun launchOverlay() = launchOverlay(this@ChopChopMotionService)
         }
 
     private fun syncSensorListener(
@@ -117,12 +93,7 @@ class ChopChopMotionService :
         if (needed && !currentlyRegistered) {
             sensor ?: return false
             val success =
-                sensorManager?.registerListener(
-                    this,
-                    sensor,
-                    SensorManager.SENSOR_DELAY_GAME,
-                    sensorHandler,
-                ) == true
+                sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME, sensorHandler) == true
             DiagnosticsLogger.info(TAG, "Registered $label: success=$success")
             return success
         }
@@ -290,12 +261,10 @@ class ChopChopMotionService :
     override fun onSensorChanged(event: SensorEvent?) {
         event ?: return
         when (event.sensor.type) {
-            Sensor.TYPE_ACCELEROMETER -> {
+            Sensor.TYPE_ACCELEROMETER ->
                 motionSession.onAccelerometerSample(event.values[0], event.values[1], event.values[2], event.timestamp)
-            }
-            Sensor.TYPE_GYROSCOPE -> {
+            Sensor.TYPE_GYROSCOPE ->
                 motionSession.onGyroscopeSample(event.values[0], event.values[1], event.values[2], event.timestamp)
-            }
         }
     }
 
@@ -303,24 +272,6 @@ class ChopChopMotionService :
         sensor: Sensor?,
         accuracy: Int,
     ) = Unit
-
-    private fun triggerHapticFeedback() {
-        val vibrator =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            } ?: return
-
-        val effect =
-            if (vibrator.hasAmplitudeControl()) {
-                VibrationEffect.createWaveform(HAPTIC_TIMINGS_MS, HAPTIC_AMPLITUDES, -1)
-            } else {
-                VibrationEffect.createWaveform(HAPTIC_TIMINGS_MS, -1)
-            }
-        vibrator.vibrate(effect)
-    }
 
     companion object {
         const val TAG = "ChopChopMotionService"
@@ -332,16 +283,9 @@ class ChopChopMotionService :
         private const val SENSOR_THREAD_NAME = "ChopChopSensorThread"
         private const val PAUSE_DURATION_MS = 3_600_000L
         private const val SCREEN_ON_RESYNC_DELAY_MS = 300L
-        private const val OVERLAY_LAUNCH_TAG = "OverlayLaunch"
-        private const val MILLIS_PER_SECOND = 1000L
-        private val HAPTIC_TIMINGS_MS = longArrayOf(0L, 28L, 65L, 38L)
-        private val HAPTIC_AMPLITUDES = intArrayOf(0, 220, 0, 255)
 
         fun start(context: Context) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, ChopChopMotionService::class.java),
-            )
+            ContextCompat.startForegroundService(context, Intent(context, ChopChopMotionService::class.java))
         }
 
         fun stop(context: Context) {
@@ -351,43 +295,11 @@ class ChopChopMotionService :
         fun getOrCreateOverlayPendingIntent(context: Context): PendingIntent =
             MotionServiceNotification.getOrCreateOverlayPendingIntent(context)
 
-        fun launchOverlay(context: Context) {
-            context.appContainer().motionSession.recordManualOverlayLaunch()
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    val options =
-                        ActivityOptions.makeBasic().apply {
-                            setPendingIntentBackgroundActivityStartMode(
-                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
-                            )
-                        }
-                    getOrCreateOverlayPendingIntent(context)
-                        .send(context, 0, null, null, null, null, options.toBundle())
-                } else {
-                    context.startActivity(MotionServiceNotification.createOverlayIntent(context))
-                }
-            }.onSuccess {
-                DiagnosticsLogger.info(OVERLAY_LAUNCH_TAG, "Overlay activity launched successfully")
-            }.onFailure { exception ->
-                DiagnosticsLogger.error(OVERLAY_LAUNCH_TAG, "Failed to launch overlay", exception)
-            }
-        }
+        fun launchOverlay(context: Context) = MotionServiceActions.launchOverlay(context)
 
         fun scheduleBackgroundOverlayTest(
             context: Context,
             delaySeconds: Int = 3,
-        ) {
-            DiagnosticsLogger.info(
-                OVERLAY_LAUNCH_TAG,
-                "Scheduled background overlay test in $delaySeconds seconds. Switch away from app now.",
-            )
-            Handler(Looper.getMainLooper()).postDelayed(
-                {
-                    DiagnosticsLogger.info(OVERLAY_LAUNCH_TAG, "Executing scheduled background overlay test")
-                    launchOverlay(context.applicationContext)
-                },
-                delaySeconds * MILLIS_PER_SECOND,
-            )
-        }
+        ) = MotionServiceActions.scheduleBackgroundOverlayTest(context, delaySeconds)
     }
 }
