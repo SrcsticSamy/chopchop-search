@@ -8,8 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.view.View
+import android.util.SizeF
 import android.widget.RemoteViews
+import androidx.annotation.LayoutRes
 import dev.chopchop.search.R
 import dev.chopchop.search.overlay.OverlayActivity
 
@@ -39,8 +40,10 @@ class SearchWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val COMPACT_MIN_WIDTH_DP = 110
-        private const val DEFAULT_MIN_WIDTH_DP = 180
+        private const val REQUEST_CODE_BASE = 4000
+        internal const val COMPACT_MIN_WIDTH_DP = 110
+        internal const val WIDE_MIN_WIDTH_DP = 200
+        private const val DEFAULT_MIN_WIDTH_DP = 250
 
         internal fun updateWidget(
             context: Context,
@@ -48,32 +51,85 @@ class SearchWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             options: Bundle,
         ) {
-            val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, DEFAULT_MIN_WIDTH_DP)
-            val isCompact = minWidthDp in 1 until COMPACT_MIN_WIDTH_DP
-            val views = RemoteViews(context.packageName, R.layout.widget_search_bar)
-            val detailVisibility = if (isCompact) View.GONE else View.VISIBLE
-            views.setViewVisibility(R.id.widget_hint_text, detailVisibility)
-            views.setViewVisibility(R.id.widget_accent_dot, detailVisibility)
-            views.setOnClickPendingIntent(R.id.widget_root, createLaunchPendingIntent(context))
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            val appContext = context.applicationContext
+            val pendingIntent = createLaunchPendingIntent(appContext, appWidgetId)
+            val compactViews = createRemoteViews(appContext, R.layout.widget_search_compact, pendingIntent)
+            val mediumViews = createRemoteViews(appContext, R.layout.widget_search_medium, pendingIntent)
+            val wideViews = createRemoteViews(appContext, R.layout.widget_search_bar, pendingIntent)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val responsiveViews =
+                    RemoteViews(
+                        mapOf(
+                            SizeF(48f, 48f) to compactViews,
+                            SizeF(110f, 48f) to mediumViews,
+                            SizeF(200f, 48f) to wideViews,
+                        ),
+                    )
+                appWidgetManager.updateAppWidget(appWidgetId, responsiveViews)
+            } else {
+                val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, DEFAULT_MIN_WIDTH_DP)
+                val selectedViews = selectLegacyViews(minWidthDp, compactViews, mediumViews, wideViews)
+                appWidgetManager.updateAppWidget(appWidgetId, selectedViews)
+            }
         }
 
-        internal fun createLaunchPendingIntent(context: Context): PendingIntent {
+        internal fun selectLegacyViews(
+            minWidthDp: Int,
+            compactViews: RemoteViews,
+            mediumViews: RemoteViews,
+            wideViews: RemoteViews,
+        ): RemoteViews =
+            when {
+                minWidthDp < COMPACT_MIN_WIDTH_DP -> compactViews
+                minWidthDp < WIDE_MIN_WIDTH_DP -> mediumViews
+                else -> wideViews
+            }
+
+        @LayoutRes
+        internal fun selectLayoutForWidth(minWidthDp: Int): Int =
+            when {
+                minWidthDp < COMPACT_MIN_WIDTH_DP -> R.layout.widget_search_compact
+                minWidthDp < WIDE_MIN_WIDTH_DP -> R.layout.widget_search_medium
+                else -> R.layout.widget_search_bar
+            }
+
+        private fun createRemoteViews(
+            context: Context,
+            @LayoutRes layoutRes: Int,
+            pendingIntent: PendingIntent,
+        ): RemoteViews =
+            RemoteViews(context.packageName, layoutRes).apply {
+                setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+            }
+
+        internal fun requestCodeForWidget(appWidgetId: Int): Int = REQUEST_CODE_BASE + appWidgetId
+
+        internal fun createLaunchPendingIntent(
+            context: Context,
+            appWidgetId: Int,
+        ): PendingIntent {
+            val appContext = context.applicationContext
             val intent =
-                Intent(context, OverlayActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                Intent(appContext, OverlayActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                    )
                 }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val requestCode = requestCodeForWidget(appWidgetId)
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 val activityOptions =
                     ActivityOptions
                         .makeBasic()
-                        .setPendingIntentBackgroundActivityStartMode(
+                        .setPendingIntentCreatorBackgroundActivityStartMode(
                             ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
                         ).toBundle()
-                PendingIntent.getActivity(context, 0, intent, flags, activityOptions)
+                PendingIntent.getActivity(appContext, requestCode, intent, flags, activityOptions)
             } else {
-                PendingIntent.getActivity(context, 0, intent, flags)
+                PendingIntent.getActivity(appContext, requestCode, intent, flags)
             }
         }
     }
