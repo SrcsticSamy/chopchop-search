@@ -157,8 +157,15 @@ class SearchEngine(
 
             val zeroStateContacts =
                 if (isContactsEnabled) {
-                    val keys = ArrayList<ContactSortKey>(request.contacts.size)
+                    val uniqueContacts = LinkedHashMap<Long, ContactItem>(request.contacts.size)
                     for (contact in request.contacts) {
+                        val existing = uniqueContacts[contact.id]
+                        if (existing == null || (!existing.isPrimary && contact.isPrimary)) {
+                            uniqueContacts[contact.id] = contact
+                        }
+                    }
+                    val keys = ArrayList<ContactSortKey>(uniqueContacts.size)
+                    for (contact in uniqueContacts.values) {
                         val usage = request.contactUsage[contact.id]
                         keys.add(
                             ContactSortKey(

@@ -15,6 +15,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +33,8 @@ private val PHONE_PROJECTION =
         ContactsContract.CommonDataKinds.Phone.NUMBER,
         ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
         ContactsContract.CommonDataKinds.Phone.STARRED,
+        ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY,
+        ContactsContract.CommonDataKinds.Phone.IS_PRIMARY,
     )
 private const val PHONE_SORT_ORDER = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY} ASC"
 
@@ -115,7 +119,7 @@ internal class DeviceContactsRepository(
         }
     }
 
-    private fun queryContacts(): List<ContactItem> {
+    private suspend fun queryContacts(): List<ContactItem> {
         return runCatching {
             context.contentResolver
                 .query(
@@ -130,37 +134,53 @@ internal class DeviceContactsRepository(
                     val nicknamesByContactId = queryNicknames()
                     val count = maxOf(cursor.count, 0)
                     val resultList = ArrayList<ContactItem>(count)
-                    val seenKeys = HashSet<Pair<Long, String>>(count)
+                    val seenIndexByKey = HashMap<Pair<Long, String>, Int>(count)
 
                     val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
                     val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY)
                     val numberIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                     val photoIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
                     val starredIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.STARRED)
+                    val superPrimaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY)
+                    val primaryIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
 
+                    var rowCount = 0
                     do {
+                        if (rowCount and 63 == 0) {
+                            currentCoroutineContext().ensureActive()
+                        }
+                        rowCount++
+
                         val contactId = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
                         val displayName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
                         val rawNumber = if (numberIdx >= 0) cursor.getString(numberIdx) ?: "" else ""
                         val photoUri = if (photoIdx >= 0) cursor.getString(photoIdx) else null
                         val isStarred = if (starredIdx >= 0) cursor.getInt(starredIdx) != 0 else false
+                        val isSuperPrimary = if (superPrimaryIdx >= 0) cursor.getInt(superPrimaryIdx) != 0 else false
+                        val isPrimaryFlag = if (primaryIdx >= 0) cursor.getInt(primaryIdx) != 0 else false
+                        val isPrimary = isSuperPrimary || isPrimaryFlag
 
-                        val normalizedNumber = rawNumber.filter { !it.isWhitespace() }
-                        val dedupeKey = Pair(contactId, normalizedNumber)
-                        if (normalizedNumber.isNotBlank() && seenKeys.add(dedupeKey)) {
-                            val nickname = nicknamesByContactId[contactId]
-                            val digitsOnly = rawNumber.filter { it.isDigit() }
-                            resultList.add(
+                        val canonicalKey = canonicalPhoneKey(rawNumber)
+                        if (canonicalKey.isNotBlank()) {
+                            val dedupeKey = Pair(contactId, canonicalKey)
+                            val existingIndex = seenIndexByKey[dedupeKey]
+                            val item =
                                 ContactItem(
                                     id = contactId,
                                     displayName = displayName.ifBlank { rawNumber },
                                     phoneNumber = rawNumber,
-                                    nickname = nickname,
+                                    nickname = nicknamesByContactId[contactId],
                                     photoUri = photoUri,
-                                    digitsOnlyPhone = digitsOnly,
+                                    digitsOnlyPhone = rawNumber.filter { it.isDigit() },
                                     isStarred = isStarred,
-                                ),
-                            )
+                                    isPrimary = isPrimary,
+                                )
+                            if (existingIndex == null) {
+                                seenIndexByKey[dedupeKey] = resultList.size
+                                resultList.add(item)
+                            } else if (isPrimary && !resultList[existingIndex].isPrimary) {
+                                resultList[existingIndex] = item
+                            }
                         }
                     } while (cursor.moveToNext())
 

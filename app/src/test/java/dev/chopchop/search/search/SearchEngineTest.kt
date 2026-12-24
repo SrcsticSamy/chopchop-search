@@ -1367,4 +1367,51 @@ class SearchEngineTest {
                 )
             assertEquals(listOf("Alpha A", "Alpha B"), expiredWindowSnapshot.appResults.map { it.label })
         }
+
+    @Test
+    fun canonicalPhoneKey_normalizesFormattedAndCountryCodeVariants() {
+        assertEquals("5551234567", canonicalPhoneKey("+1 (555) 123-4567"))
+        assertEquals("5551234567", canonicalPhoneKey("555-123-4567"))
+        assertEquals("5551234567", canonicalPhoneKey("(555) 123 4567"))
+        assertEquals("5551234", canonicalPhoneKey("555-1234"))
+        assertEquals("06", canonicalPhoneKey("*#06#"))
+        assertEquals("abc", canonicalPhoneKey(" a b c "))
+        assertEquals("", canonicalPhoneKey("   "))
+    }
+
+    @Test
+    fun zeroState_contacts_deduplicatesMultiNumberContactsByIdPreferringPrimary_whileActiveSearchKeepsDistinctNumbers() =
+        runTest {
+            val engine = SearchEngine()
+            val contacts =
+                listOf(
+                    ContactItem(id = 1L, displayName = "Alice", phoneNumber = "111-111-1111", isStarred = true, isPrimary = false),
+                    ContactItem(id = 1L, displayName = "Alice", phoneNumber = "222-222-2222", isStarred = true, isPrimary = true),
+                    ContactItem(id = 2L, displayName = "Bob", phoneNumber = "333-333-3333", isStarred = false),
+                    ContactItem(id = 3L, displayName = "Charlie", phoneNumber = "444-444-4444", isStarred = false),
+                    ContactItem(id = 4L, displayName = "Dana", phoneNumber = "555-555-5555", isStarred = false),
+                )
+
+            val zeroSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "",
+                        contacts = contacts,
+                        enabledCategories = setOf(SearchCategory.CONTACTS),
+                    ),
+                )
+
+            assertEquals(listOf("Alice", "Bob", "Charlie", "Dana"), zeroSnapshot.zeroStateContacts.map { it.displayName })
+            assertEquals("222-222-2222", zeroSnapshot.zeroStateContacts.first().phoneNumber)
+
+            val activeSnapshot =
+                engine.search(
+                    SearchQueryRequest(
+                        query = "111",
+                        contacts = contacts,
+                        enabledCategories = setOf(SearchCategory.CONTACTS),
+                    ),
+                )
+            assertEquals(listOf("111-111-1111"), activeSnapshot.contactResults.map { it.phoneNumber })
+        }
 }
