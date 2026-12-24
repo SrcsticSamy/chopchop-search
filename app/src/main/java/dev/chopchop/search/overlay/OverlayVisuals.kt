@@ -14,25 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
-import androidx.compose.material.icons.filled.Accessibility
-import androidx.compose.material.icons.filled.AirplanemodeActive
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.Brightness6
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.VpnKey
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,7 +37,17 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.search.AppItem
 import dev.chopchop.search.search.SettingItem
 import dev.chopchop.search.search.rememberAppIcon
+import dev.chopchop.search.theme.Brightness6
+import dev.chopchop.search.theme.ChopChopIcons
+import dev.chopchop.search.theme.Code
+import dev.chopchop.search.theme.DarkMode
+import dev.chopchop.search.theme.Nfc
+import dev.chopchop.search.theme.Palette
+import dev.chopchop.search.theme.Security
 import dev.chopchop.search.theme.SignalRed
+import dev.chopchop.search.theme.Storage
+import dev.chopchop.search.theme.VpnKey
+import dev.chopchop.search.theme.Wifi
 
 @Composable
 internal fun DotMatrixGlyph(
@@ -121,7 +115,7 @@ internal fun AppIcon(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Default.Apps,
+                    imageVector = ChopChopIcons.Apps,
                     contentDescription = contentDescription,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -162,7 +156,7 @@ internal fun HeroEnterBadge(modifier: Modifier = Modifier) {
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
+                imageVector = ChopChopIcons.KeyboardReturn,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp),
@@ -175,32 +169,32 @@ internal fun resolveSettingIcon(setting: SettingItem): ImageVector {
     val lower = setting.title.lowercase()
     val action = setting.intentAction.orEmpty().lowercase()
     return when {
-        lower.contains("wi-fi") || lower.contains("wifi") || action.contains("wifi") -> Icons.Default.Wifi
-        lower.contains("bluetooth") || action.contains("bluetooth") -> Icons.Default.Bluetooth
-        lower.contains("battery") || action.contains("battery") || action.contains("power") -> Icons.Default.BatteryChargingFull
+        lower.contains("wi-fi") || lower.contains("wifi") || action.contains("wifi") -> ChopChopIcons.Wifi
+        lower.contains("bluetooth") || action.contains("bluetooth") -> ChopChopIcons.Bluetooth
+        lower.contains("battery") || action.contains("battery") || action.contains("power") -> ChopChopIcons.BatteryChargingFull
         lower.contains(
             "display",
         ) ||
             lower.contains("screen") ||
             lower.contains("brightness") ||
-            action.contains("display") -> Icons.Default.Brightness6
+            action.contains("display") -> ChopChopIcons.Brightness6
         lower.contains(
             "sound",
         ) ||
             lower.contains("volume") ||
             lower.contains("audio") ||
-            action.contains("sound") -> Icons.AutoMirrored.Filled.VolumeUp
-        lower.contains("storage") || action.contains("storage") -> Icons.Default.Storage
-        lower.contains("nfc") || action.contains("nfc") -> Icons.Default.Nfc
-        lower.contains("vpn") || action.contains("vpn") -> Icons.Default.VpnKey
-        lower.contains("security") || lower.contains("lock") || action.contains("security") -> Icons.Default.Security
-        lower.contains("developer") || action.contains("development") -> Icons.Default.Code
-        lower.contains("accessibility") || action.contains("accessibility") -> Icons.Default.Accessibility
+            action.contains("sound") -> ChopChopIcons.VolumeUp
+        lower.contains("storage") || action.contains("storage") -> ChopChopIcons.Storage
+        lower.contains("nfc") || action.contains("nfc") -> ChopChopIcons.Nfc
+        lower.contains("vpn") || action.contains("vpn") -> ChopChopIcons.VpnKey
+        lower.contains("security") || lower.contains("lock") || action.contains("security") -> ChopChopIcons.Security
+        lower.contains("developer") || action.contains("development") -> ChopChopIcons.Code
+        lower.contains("accessibility") || action.contains("accessibility") -> ChopChopIcons.Accessibility
         lower.contains("location") || action.contains("location") -> Icons.Default.LocationOn
-        lower.contains("dark") || lower.contains("night") -> Icons.Default.DarkMode
-        lower.contains("wallpaper") || lower.contains("style") || lower.contains("glyph") -> Icons.Default.Palette
+        lower.contains("dark") || lower.contains("night") -> ChopChopIcons.DarkMode
+        lower.contains("wallpaper") || lower.contains("style") || lower.contains("glyph") -> ChopChopIcons.Palette
         lower.contains("notification") -> Icons.Default.Notifications
-        lower.contains("airplane") -> Icons.Default.AirplanemodeActive
+        lower.contains("airplane") -> ChopChopIcons.AirplanemodeActive
         else -> Icons.Default.Settings
     }
 }

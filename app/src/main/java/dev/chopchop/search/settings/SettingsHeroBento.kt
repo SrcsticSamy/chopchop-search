@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.data.ThemeMode
+import dev.chopchop.search.theme.ChopChopIcons
 import dev.chopchop.search.theme.SignalRed
 
 @Composable
@@ -275,7 +277,12 @@ private fun QuickSearchLauncherTile(
                     drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.25f, size.height * 0.65f))
                     drawCircle(glyphColor, dotRadius, center = Offset(size.width * 0.8f, size.height * 0.8f))
                 }
-                Text("↗", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = glyphColor)
+                Icon(
+                    imageVector = ChopChopIcons.OpenInNew,
+                    contentDescription = null,
+                    tint = glyphColor,
+                    modifier = Modifier.size(16.dp),
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
             Column {
