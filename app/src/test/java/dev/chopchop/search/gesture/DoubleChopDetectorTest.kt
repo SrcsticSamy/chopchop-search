@@ -266,4 +266,26 @@ class DoubleChopDetectorTest {
         assertFalse(rejected)
         assertEquals(14.19f, detector.lastLinearMagnitude, 0.05f)
     }
+
+    @Test
+    fun resetAll_clearsGravityInitializedSoNextRestingSampleReseedsImmediately() {
+        val detector = DoubleChopDetector(sensitivity = GestureSensitivity.MEDIUM)
+
+        // Seed gravity in upright Y orientation
+        detector.onSample(0f, 9.81f, 0f, msToNs(-100))
+        assertEquals(0f, detector.lastLinearMagnitude, 0.01f)
+
+        // Simulate pocket/pause reset
+        detector.resetAll()
+
+        // Wake in a rotated 90-degree X orientation: must re-seed gravity on first sample (linMag == 0)
+        assertFalse(detector.onSample(9.81f, 0f, 0f, msToNs(0)))
+        assertEquals(0f, detector.lastLinearMagnitude, 0.01f)
+
+        // Subsequent double chop in the new X orientation must trigger cleanly
+        assertFalse(detector.onSample(24f, 0f, 0f, msToNs(100)))
+        assertFalse(detector.onSample(0f, 0f, 0f, msToNs(180)))
+        assertFalse(detector.onSample(24f, 0f, 0f, msToNs(360)))
+        assertTrue(detector.onSample(0f, 0f, 0f, msToNs(440)))
+    }
 }

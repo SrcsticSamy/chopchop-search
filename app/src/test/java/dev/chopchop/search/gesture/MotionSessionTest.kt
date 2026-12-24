@@ -363,8 +363,11 @@ class MotionSessionTest {
         session.onGyroscopeSample(0.1f, -7.5f, 0.1f, 1_000_000_000L)
         assertEquals(7.5f, session.livePracticeReading.value, 0.01f)
 
+        // Expire the armed single-twist state before starting a fresh double wrist-twist sequence
+        session.onGyroscopeSample(0.1f, 0f, 0.1f, 1_400_000_000L)
+
         // Complete valid wrist twist sequence
-        performValidDoubleWristTwist(session, baseTimestampNs = 1_100_000_000L)
+        performValidDoubleWristTwist(session, baseTimestampNs = 1_500_000_000L)
 
         assertEquals("Practice trigger fires haptic confirmation", 1, adapter.hapticCount)
         assertEquals("Practice trigger must NOT launch overlay", 0, adapter.overlayLaunchCount)

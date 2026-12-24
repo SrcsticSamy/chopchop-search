@@ -204,7 +204,7 @@ class MotionSession(
                 }
                 oldAdapter = hardwareAdapter
                 hardwareAdapter = null
-                doubleChopDetector.reset()
+                doubleChopDetector.resetAll()
                 wristTwistDetector.reset()
                 _state.update { current ->
                     current.copy(
@@ -277,7 +277,7 @@ class MotionSession(
                     !isKeyguardLocked &&
                     !isPaused()
                 if (!shouldListen) {
-                    doubleChopDetector.reset()
+                    doubleChopDetector.resetAll()
                     wristTwistDetector.reset()
                 }
                 needAccelerometer = (currentState.selectedGesture == GestureType.DOUBLE_CHOP) || currentState.isRecordingCsv

@@ -175,6 +175,8 @@ internal class WristTwistDetector(
         secondPeakMag = 0f
         hasRestStartTime = false
         restStartTimeNs = 0L
+        hasLastSample = false
+        lastSampleTimestampNs = 0L
         currentStrokeAngleRad = 0f
     }
 

@@ -161,4 +161,20 @@ class WristTwistDetectorTest {
 
         assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
     }
+
+    @Test
+    fun reset_clearsLastSampleTimestampSoNextSampleUsesDefaultDt() {
+        // Seed lastSampleTimestampNs prior to reset
+        detector.onSample(0.1f, 0.5f, 0.1f, 1_000_000_000L)
+        detector.reset()
+
+        // 200ms later, feed a single high-velocity micro-twitch (7.6 rad/s).
+        // If dtSec clamped to 0.060s from stale timestamp, angle would be 7.6 * 0.060 = 0.456 >= 0.45 rad.
+        // Because reset() clears hasLastSample/lastSampleTimestampNs, dtSec is 0.020s (0.152 rad < 0.45 rad).
+        assertFalse(detector.onSample(0.1f, 7.6f, 0.1f, 1_200_000_000L))
+        assertEquals(WristTwistDetector.State.WAIT_FOR_FIRST_RETURN, detector.currentState)
+
+        assertFalse(detector.onSample(0.1f, -4.5f, 0.1f, 1_210_000_000L))
+        assertEquals(WristTwistDetector.State.IDLE, detector.currentState)
+    }
 }

@@ -51,8 +51,7 @@ data class SettingItem(
         runCatching {
             intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP,
             )
         }
         return intent
