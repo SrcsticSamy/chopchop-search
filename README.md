@@ -13,9 +13,9 @@
 
 <div align="center">
 
-| Overlay Search | Fuzzy Ranking | Control Center | Gesture Lab |
-| :---: | :---: | :---: | :---: |
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_overlay_search.png" width="190" alt="Overlay Search" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_fuzzy_results.png" width="190" alt="Fuzzy Ranking" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_control_center.png" width="190" alt="Control Center" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_gesture_practice.png" width="190" alt="Gesture Lab" /> |
+| Overlay Search | Control Center |
+| :---: | :---: |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_overlay_search.png" width="270" alt="Overlay Search" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_control_center.png" width="270" alt="Control Center" /> |
 
 </div>
 
