@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
 import java.time.Instant
@@ -176,7 +176,7 @@ internal fun LogEntryRow(
     modifier: Modifier = Modifier,
 ) {
     val formattedTime = remember(entry.timestampMs) { formatLogTime(entry.timestampMs) }
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
 
     Column(
         modifier =

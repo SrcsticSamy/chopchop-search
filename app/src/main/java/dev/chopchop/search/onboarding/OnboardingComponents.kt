@@ -28,10 +28,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chopchop.search.theme.LocalIsDarkTheme
 import dev.chopchop.search.theme.SignalRed
 import dev.chopchop.search.theme.SignalRedTextDark
 
@@ -41,7 +41,7 @@ internal fun OnboardingProgressSummary(
     optionalStates: List<Boolean>,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val requiredTextColor =
         if (hasOverlayPermission) {
             MaterialTheme.colorScheme.onSurface
@@ -132,7 +132,7 @@ internal fun StatusPill(
     isRequired: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val isDark = LocalIsDarkTheme.current
     val pillColor =
         when {
             isGranted -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)

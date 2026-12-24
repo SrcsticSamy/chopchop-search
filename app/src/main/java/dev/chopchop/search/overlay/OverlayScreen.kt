@@ -7,7 +7,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +30,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,8 +64,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-private val rememberedImeBottomPx = intArrayOf(0, 0)
 
 /**
  * Root Spotlight overlay composable styled as a dot-matrix monochrome + Signal Red search sheet:
@@ -154,16 +152,18 @@ fun OverlayScreen(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val currentImeBottomPx = WindowInsets.ime.getBottom(density)
     val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val orientationIndex = if (isLandscape) 1 else 0
-    LaunchedEffect(imeTargetBottomPx, orientationIndex, effectiveDismissing) {
+    var rememberedPortraitImePx by rememberSaveable { mutableIntStateOf(0) }
+    var rememberedLandscapeImePx by rememberSaveable { mutableIntStateOf(0) }
+    val rememberedImeForOrientation = if (isLandscape) rememberedLandscapeImePx else rememberedPortraitImePx
+    LaunchedEffect(imeTargetBottomPx, isLandscape, effectiveDismissing) {
         if (!effectiveDismissing && imeTargetBottomPx > 0) {
-            rememberedImeBottomPx[orientationIndex] = imeTargetBottomPx
+            if (isLandscape) rememberedLandscapeImePx = imeTargetBottomPx else rememberedPortraitImePx = imeTargetBottomPx
         }
     }
-    val effectiveOpenImePx = maxOf(currentImeBottomPx, imeTargetBottomPx, rememberedImeBottomPx[orientationIndex])
-    val frozenImeBottomPx = remember { intArrayOf(effectiveOpenImePx) }
-    if (!effectiveDismissing) frozenImeBottomPx[0] = effectiveOpenImePx
-    val insetImePx = if (effectiveDismissing) frozenImeBottomPx[0] else effectiveOpenImePx
+    val effectiveOpenImePx = maxOf(currentImeBottomPx, imeTargetBottomPx, rememberedImeForOrientation)
+    var frozenImeBottomPx by remember { mutableIntStateOf(effectiveOpenImePx) }
+    SideEffect { if (!effectiveDismissing) frozenImeBottomPx = effectiveOpenImePx }
+    val insetImePx = if (effectiveDismissing) frozenImeBottomPx else effectiveOpenImePx
     val bottomInsetDp = with(density) { maxOf(insetImePx, navBarBottomPx).toDp() }
 
     val motionProgress = remember { Animatable(if (isInspectionMode) 1f else 0f) }
@@ -192,22 +192,69 @@ fun OverlayScreen(
         }
     }
 
-    fun hideImeAndBeginDismiss() {
-        onBeginDismiss()
-        keyboardController?.hide()
-    }
-    val triggerDismiss = {
-        if (!currentIsDismissing) {
-            isClosingWithoutLaunch = true
-            hideImeAndBeginDismiss()
+    val currentOnBeginDismiss by rememberUpdatedState(onBeginDismiss)
+    val currentCategories by rememberUpdatedState(categories)
+    val currentSelectedCategory by rememberUpdatedState(uiState.selectedCategory)
+    val triggerDismiss =
+        remember(keyboardController) {
+            {
+                if (!currentIsDismissing) {
+                    isClosingWithoutLaunch = true
+                    currentOnBeginDismiss()
+                    keyboardController?.hide()
+                }
+            }
         }
-    }
-    val dispatchLaunchAction: (OverlayAction) -> Unit = { action ->
-        if (!currentIsDismissing) {
-            hideImeAndBeginDismiss()
-            currentOnAction(action)
+    val dispatchLaunchAction: (OverlayAction) -> Unit =
+        remember(keyboardController) {
+            { action: OverlayAction ->
+                if (!currentIsDismissing) {
+                    currentOnBeginDismiss()
+                    keyboardController?.hide()
+                    currentOnAction(action)
+                }
+            }
         }
-    }
+    val onQueryChange =
+        remember {
+            { newText: String ->
+                if (!currentIsDismissing) {
+                    localQuery = newText
+                    currentOnAction(OverlayAction.QueryChanged(newText))
+                }
+            }
+        }
+    val onClearQuery =
+        remember(focusRequester, keyboardController) {
+            {
+                if (!currentIsDismissing) {
+                    localQuery = ""
+                    currentOnAction(OverlayAction.ClearQuery)
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                }
+            }
+        }
+    val onGo =
+        remember(pagerState) {
+            {
+                if (!currentIsDismissing) {
+                    val cats = currentCategories
+                    val defaultCat = cats.firstOrNull() ?: SearchCategory.APPS
+                    val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage
+                    val active = cats.getOrNull(page)
+                    currentOnAction(OverlayAction.ImeGo(active?.takeIf { it != defaultCat || currentSelectedCategory != defaultCat }))
+                }
+            }
+        }
+    val onCategorySelected: (Int) -> Unit =
+        remember(coroutineScope, pagerState) {
+            { index: Int ->
+                coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                currentCategories.getOrNull(index)?.let { currentOnAction(OverlayAction.CategorySelected(it)) }
+            }
+        }
+    val onLoadMoreFiles = remember { { currentOnAction(OverlayAction.LoadMoreFiles) } }
     BackHandler(enabled = !effectiveDismissing) { triggerDismiss() }
 
     val maxCardHeight =
@@ -222,7 +269,7 @@ fun OverlayScreen(
             .fillMaxSize()
             .drawBehind { drawRect(Color.Black, alpha = (if (isBlurEnabled) 0.24f else 0.40f) * motionProgress.value) }
             .testTag("overlay_scrim")
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = triggerDismiss),
+            .clickable(interactionSource = null, indication = null, onClick = triggerDismiss),
     ) {
         Surface(
             modifier =
@@ -242,7 +289,7 @@ fun OverlayScreen(
                         scaleX = scale
                         scaleY = scale
                         translationY = ((if (isClosingWithoutLaunch) 10.dp else 12.dp) * (1f - t)).toPx()
-                    }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
+                    }.clickable(interactionSource = null, indication = null, onClick = {}),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -254,95 +301,23 @@ fun OverlayScreen(
             ) {
                 OverlaySearchBar(
                     query = localQuery,
-                    onQueryChange = { newText ->
-                        if (!effectiveDismissing) {
-                            localQuery = newText
-                            onAction(OverlayAction.QueryChanged(newText))
-                        }
-                    },
-                    onClearQuery = {
-                        if (!effectiveDismissing) {
-                            localQuery = ""
-                            onAction(OverlayAction.ClearQuery)
-                            focusRequester.requestFocus()
-                            keyboardController?.show()
-                        }
-                    },
-                    onGo = {
-                        if (!effectiveDismissing) {
-                            val defaultCat = categories.firstOrNull() ?: SearchCategory.APPS
-                            val page = if (pagerState.isScrollInProgress) pagerState.targetPage else pagerState.settledPage
-                            val active = categories.getOrNull(page)
-                            onAction(OverlayAction.ImeGo(active?.takeIf { it != defaultCat || uiState.selectedCategory != defaultCat }))
-                        }
-                    },
+                    onQueryChange = onQueryChange,
+                    onClearQuery = onClearQuery,
+                    onGo = onGo,
                     focusRequester = focusRequester,
                     minHeight = if (isLandscape) 44.dp else 56.dp,
                     enabled = true,
                 )
 
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalAlignment = Alignment.Top,
-                    beyondViewportPageCount = 0,
-                    key = { categories.getOrNull(it) ?: it },
-                ) { pageIndex ->
-                    when (categories.getOrNull(pageIndex)) {
-                        SearchCategory.APPS ->
-                            AppsCategoryPage(
-                                query = localQuery,
-                                searchResults = uiState.searchResults,
-                                topApp = uiState.topApp,
-                                remainingApps = uiState.remainingApps,
-                                zeroStateApps = uiState.zeroStateApps,
-                                recentSwitcherApps = uiState.recentSwitcherApps,
-                                isAppsCategoryEnabled = uiState.isAppsCategoryEnabled,
-                                isNarrowScreen = LocalConfiguration.current.screenWidthDp < 380,
-                                onAppClick = { dispatchLaunchAction(OverlayAction.AppClicked(it)) },
-                                isCurrentPage = { pagerState.currentPage == pageIndex },
-                            )
-                        SearchCategory.SETTINGS ->
-                            SettingsCategoryPage(
-                                query = localQuery,
-                                settingResults = uiState.settingResults,
-                                topSetting = uiState.topSetting,
-                                remainingSettings = uiState.remainingSettings,
-                                zeroStateSettings = uiState.zeroStateSettings,
-                                isSettingsCategoryEnabled = uiState.isSettingsCategoryEnabled,
-                                onSettingClick = { dispatchLaunchAction(OverlayAction.SettingClicked(it)) },
-                                isCurrentPage = { pagerState.currentPage == pageIndex },
-                            )
-                        SearchCategory.CONTACTS ->
-                            ContactsCategoryPage(
-                                query = localQuery,
-                                contactResults = uiState.contactResults,
-                                topContact = uiState.topContact,
-                                remainingContacts = uiState.remainingContacts,
-                                zeroStateContacts = uiState.zeroStateContacts,
-                                isContactsCategoryEnabled = uiState.isContactsCategoryEnabled,
-                                onContactCall = { dispatchLaunchAction(OverlayAction.ContactDialClicked(it)) },
-                                onContactSms = { dispatchLaunchAction(OverlayAction.ContactMessageClicked(it)) },
-                                isCurrentPage = { pagerState.currentPage == pageIndex },
-                            )
-                        SearchCategory.FILES ->
-                            FilesCategoryPage(
-                                query = localQuery,
-                                fileResults = uiState.fileResults,
-                                topFile = uiState.topFile,
-                                remainingFiles = uiState.remainingFiles,
-                                zeroStateFiles = uiState.zeroStateFiles,
-                                isFilesCategoryEnabled = uiState.isFilesCategoryEnabled,
-                                hasSearchedMoreFiles = uiState.hasSearchedMoreFiles,
-                                isSearchingMoreFiles = uiState.isSearchingMoreFiles,
-                                deepFileMatchCount = uiState.deepFileMatchCount,
-                                onFileClick = { dispatchLaunchAction(OverlayAction.FileClicked(it)) },
-                                onLoadMoreFilesClicked = { onAction(OverlayAction.LoadMoreFiles) },
-                                isCurrentPage = { pagerState.currentPage == pageIndex },
-                            )
-                        null -> Unit
-                    }
-                }
+                OverlayCategoryPager(
+                    pagerState = pagerState,
+                    categories = categories,
+                    localQuery = localQuery,
+                    uiState = uiState,
+                    onDispatchLaunchAction = dispatchLaunchAction,
+                    onLoadMoreFiles = onLoadMoreFiles,
+                    modifier = Modifier.weight(1f),
+                )
 
                 BentoCategoryTabBar(
                     categories = categories,
@@ -350,10 +325,7 @@ fun OverlayScreen(
                     matchCounts = uiState.categoryCounts,
                     query = uiState.query,
                     isScrollInProgress = { pagerState.isScrollInProgress },
-                    onCategorySelected = { index ->
-                        coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                        categories.getOrNull(index)?.let { onAction(OverlayAction.CategorySelected(it)) }
-                    },
+                    onCategorySelected = onCategorySelected,
                 )
             }
         }

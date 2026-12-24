@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Minimalist Palette Base -->
-    <color name="chopchop_matte_carbon">#090A0C</color>
-    <color name="chopchop_warm_limestone">#F4F1EA</color>
+    <!-- Minimalist Palette Base (synced with Color.kt LightBackground / DarkBackground) -->
+    <color name="chopchop_matte_carbon">#000000</color>
+    <color name="chopchop_warm_limestone">#F3F3F5</color>
 
     <style name="Theme.ChopChopSearch" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/chopchop_warm_limestone</item>
