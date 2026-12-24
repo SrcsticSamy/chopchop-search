@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are provided for the latest release on the `main` / `production` branches.
+Security fixes are provided for the latest release on the `main` branch.
 
 | Version | Supported |
 | :--- | :--- |
