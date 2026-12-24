@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.system.measureNanoTime
@@ -44,7 +45,7 @@ class FuzzyMatcherTest {
 
     @Test
     fun tier3_contiguousSubstringAndSubsequenceMatches() {
-        val substring = FuzzyMatcher.match("YouTube", "tube")
+        val substring = FuzzyMatcher.match("YouTube", "ube")
         assertNotNull(substring)
         assertEquals(MatchTier.SUBSEQUENCE, substring?.tier)
 
@@ -76,7 +77,7 @@ class FuzzyMatcherTest {
 
     @Test
     fun tier4_damerauLevenshteinTypoToleranceAndGating() {
-        // Query length < 5 is disabled for typo matching (never triggers Tier 4)
+        // Query length < 4 is disabled for typo matching (never triggers Tier 4)
         val shortQuery = FuzzyMatcher.match("Chrome", "cma")
         assertNull(shortQuery)
 
@@ -234,7 +235,7 @@ class FuzzyMatcherTest {
         assertEquals(MatchTier.ACRONYM, fastAcronym?.tier)
         assertEquals(slowAcronym?.score, fastAcronym?.score)
 
-        val pqSubstring = FuzzyMatcher.PreparedQuery("tube")
+        val pqSubstring = FuzzyMatcher.PreparedQuery("ube")
         val fastSubstring = FuzzyMatcher.matchPrepared("YouTube", pqSubstring, fastPassOnly = true)
         val slowSubstring = FuzzyMatcher.matchPrepared("YouTube", pqSubstring, fastPassOnly = false)
         assertNotNull(fastSubstring)
@@ -321,5 +322,66 @@ class FuzzyMatcherTest {
 
         val avgMillis = (totalElapsedNanos / iterations.toDouble()) / 1_000_000.0
         assertTrue("Average ranking time was ${avgMillis}ms, expected < 16ms", avgMillis < 16.0)
+    }
+
+    @Test
+    fun camelCaseWordBoundary_matchesWordPrefixAndWordSplitTypos() {
+        assertTrue(FuzzyMatcher.hasWordPrefix("YouTube", "tube"))
+        val camelPrefix = FuzzyMatcher.match("YouTube", "tube")
+        assertNotNull(camelPrefix)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, camelPrefix?.tier)
+
+        val camelWordTypo = FuzzyMatcher.match("YouTube", "tueb")
+        assertNotNull(camelWordTypo)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, camelWordTypo?.tier)
+    }
+
+    @Test
+    fun spaceDelimitedPrefixQuery_matchesPrefixAndWordBoundaryPrefix() {
+        val exactPrefix = FuzzyMatcher.match("Google Chrome", "google ch")
+        assertNotNull(exactPrefix)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, exactPrefix?.tier)
+
+        assertTrue(FuzzyMatcher.hasWordPrefix("My Google Chrome", "google ch"))
+        val wordBoundarySpacePrefix = FuzzyMatcher.match("My Google Chrome", "google ch")
+        assertNotNull(wordBoundarySpacePrefix)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, wordBoundarySpacePrefix?.tier)
+    }
+
+    @Test
+    fun fourCharAndFirstCharTranspositionTypos_matchWithoutFalsePositives() {
+        val gmail = FuzzyMatcher.match("Gmail", "gmal")
+        assertNotNull(gmail)
+
+        val mapsTransposition = FuzzyMatcher.match("Maps", "mpas")
+        assertNotNull(mapsTransposition)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, mapsTransposition?.tier)
+
+        val firstTwoTransposition = FuzzyMatcher.match("Chrome", "hcrome")
+        assertNotNull(firstTwoTransposition)
+        assertEquals(MatchTier.TYPO_LEVENSHTEIN, firstTwoTransposition?.tier)
+    }
+
+    @Test
+    fun singleCharQueries_rejectMidWordSubstringsAndMatchOnlyBoundaries() {
+        assertNull(FuzzyMatcher.match("Settings", "t"))
+        assertNull(FuzzyMatcher.match("YouTube", "b"))
+
+        val cleanPrefix = FuzzyMatcher.match("Chrome", "c")
+        assertNotNull(cleanPrefix)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, cleanPrefix?.tier)
+
+        val camelStart = FuzzyMatcher.match("YouTube", "t")
+        assertNotNull(camelStart)
+        assertEquals(MatchTier.EXACT_OR_PREFIX, camelStart?.tier)
+    }
+
+    @Test
+    fun preparedTargetCache_reusesPrecomputedMetadataAcrossCalls() {
+        val first = FuzzyMatcher.getPreparedTarget("YouTube")
+        val second = FuzzyMatcher.getPreparedTarget("YouTube")
+        assertSame(first, second)
+        assertEquals(listOf(0, 3), first.wordStartsDefault.toList())
+        assertTrue(first.acronyms.contains("YT"))
     }
 }
