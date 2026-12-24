@@ -34,6 +34,7 @@ internal class WristTwistDetector(
         returnThreshold = peak * RETURN_RATIO
         minTwistAngleRad = getMinTwistAngleRad(sens)
     }
+
     enum class State {
         IDLE,
         WAIT_FOR_FIRST_RETURN,
