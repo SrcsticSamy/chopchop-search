@@ -13,6 +13,10 @@ composeCompiler {
     }
 }
 
+val appVersionName = "1.0.0"
+val (major, minor, patch) = appVersionName.split('.').map { it.toInt() }
+val appVersionCode = major * 10_000 + minor * 100 + patch // 1.0.0 -> 10000
+
 android {
     namespace = "dev.chopchop.search"
     compileSdk = 35
@@ -21,16 +25,35 @@ android {
         applicationId = "dev.chopchop.search"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    signingConfigs {
+        val keystorePath = System.getenv("SIGNING_STORE_FILE")
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo.include = false
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
