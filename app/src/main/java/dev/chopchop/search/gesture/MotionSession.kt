@@ -4,7 +4,6 @@ import android.os.SystemClock
 import dev.chopchop.search.data.GestureSensitivity
 import dev.chopchop.search.data.GestureType
 import dev.chopchop.search.diagnostics.DiagnosticsLogger
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,63 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
-
-data class PracticeTriggerEvent(
-    val gesture: GestureType,
-    val peakValue: Float,
-    val unit: String,
-    val triggerCount: Int,
-    val timestampMs: Long,
-)
-
-enum class CallAudioState {
-    NORMAL,
-    IN_CALL_OR_RINGING,
-}
-
-data class SensorSubscriptionState(
-    val accelerometerActive: Boolean,
-    val gyroscopeActive: Boolean,
-) {
-    val anyActive: Boolean
-        get() = accelerometerActive || gyroscopeActive
-}
-
-interface MotionHardwareAdapter {
-    fun updateSensorSubscriptions(
-        needAccelerometer: Boolean,
-        needGyroscope: Boolean,
-    ): SensorSubscriptionState
-
-    fun currentCallAudioState(): CallAudioState
-
-    fun performTriggerHaptic()
-
-    fun launchOverlay()
-}
-
-data class MotionSessionState(
-    val isServiceRunning: Boolean = false,
-    val sensorListenersActive: Boolean = false,
-    val serviceStartTimeMs: Long = 0L,
-    val selectedGesture: GestureType = GestureType.DOUBLE_CHOP,
-    val sensitivity: GestureSensitivity = GestureSensitivity.MEDIUM,
-    val isPracticeMode: Boolean = false,
-    val lastPracticeTrigger: PracticeTriggerEvent? = null,
-    val isRecordingCsv: Boolean = false,
-    val recordedSampleCount: Int = 0,
-    val isOverlayVisible: Boolean = false,
-) {
-    fun uptimeMillis(nowWallMs: Long = System.currentTimeMillis()): Long =
-        if (isServiceRunning && serviceStartTimeMs > 0L) {
-            (nowWallMs - serviceStartTimeMs).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-}
 
 class MotionSession(
     hardware: MotionHardwareAdapter? = null,
@@ -95,29 +39,17 @@ class MotionSession(
     private val lock = Any()
     private val doubleChopDetector = DoubleChopDetector()
     private val wristTwistDetector = WristTwistDetector()
-    private val traceRecorder = SensorTraceRecorder()
+    private val recordingController = MotionRecordingController()
 
     private var hardwareAdapter: MotionHardwareAdapter? = null
     private var isInteractive: Boolean = false
     private var isKeyguardLocked: Boolean = false
     private var lastOverlayLaunchElapsedMs: Long = 0L
-    private var practiceTriggerCounter: Int = 0
     private var autoResumeJob: Job? = null
 
     init {
         if (hardware != null) {
-            synchronized(lock) {
-                hardwareAdapter = hardware
-                isInteractive = true
-                isKeyguardLocked = false
-                _state.update { current ->
-                    current.copy(
-                        isServiceRunning = true,
-                        serviceStartTimeMs = nowEpochMsProvider(),
-                    )
-                }
-            }
-            syncSensorSubscriptions()
+            attachHardware(hardware, isInteractive = true, isKeyguardLocked = false)
         }
     }
 
@@ -186,10 +118,7 @@ class MotionSession(
             this.isKeyguardLocked = isKeyguardLocked
             _state.update { current ->
                 val startTime = if (current.serviceStartTimeMs > 0L) current.serviceStartTimeMs else nowMs
-                current.copy(
-                    isServiceRunning = true,
-                    serviceStartTimeMs = startTime,
-                )
+                current.copy(isServiceRunning = true, serviceStartTimeMs = startTime)
             }
         }
         syncSensorSubscriptions()
@@ -204,8 +133,7 @@ class MotionSession(
                 }
                 oldAdapter = hardwareAdapter
                 hardwareAdapter = null
-                doubleChopDetector.resetAll()
-                wristTwistDetector.reset()
+                resetDetectorsLocked()
                 _state.update { current ->
                     current.copy(
                         isServiceRunning = false,
@@ -214,10 +142,7 @@ class MotionSession(
                     )
                 }
             }
-            oldAdapter?.updateSensorSubscriptions(
-                needAccelerometer = false,
-                needGyroscope = false,
-            )
+            oldAdapter?.updateSensorSubscriptions(needAccelerometer = false, needGyroscope = false)
         }
     }
 
@@ -245,10 +170,7 @@ class MotionSession(
             }
             _state.update { current ->
                 if (current.selectedGesture != gesture || current.sensitivity != sensitivity) {
-                    current.copy(
-                        selectedGesture = gesture,
-                        sensitivity = sensitivity,
-                    )
+                    current.copy(selectedGesture = gesture, sensitivity = sensitivity)
                 } else {
                     current
                 }
@@ -262,9 +184,7 @@ class MotionSession(
             val targetAdapter: MotionHardwareAdapter?
             val shouldListen: Boolean
             val needAccelerometer: Boolean
-            // DOUBLE_CHOP requires gyroscope for 180ms axial wrist-twist lockout,
-            // DOUBLE_WRIST_TWIST requires gyroscope for roll detection,
-            // and CSV trace recording captures both sensors.
+            // DOUBLE_CHOP needs gyro for 180ms axial twist lockout; DOUBLE_WRIST_TWIST and CSV both need gyro.
             val needGyroscope = true
 
             synchronized(lock) {
@@ -277,44 +197,51 @@ class MotionSession(
                     !isKeyguardLocked &&
                     !isPaused()
                 if (!shouldListen) {
-                    doubleChopDetector.resetAll()
-                    wristTwistDetector.reset()
+                    resetDetectorsLocked()
                 }
-                needAccelerometer = (currentState.selectedGesture == GestureType.DOUBLE_CHOP) || currentState.isRecordingCsv
+                needAccelerometer =
+                    (currentState.selectedGesture == GestureType.DOUBLE_CHOP) || currentState.isRecordingCsv
             }
 
             if (targetAdapter == null) {
-                _state.update { current ->
-                    if (current.sensorListenersActive) current.copy(sensorListenersActive = false) else current
-                }
+                updateSensorListenersActive(false)
                 return
             }
 
-            if (shouldListen) {
-                val sub =
-                    targetAdapter.updateSensorSubscriptions(
-                        needAccelerometer = needAccelerometer,
-                        needGyroscope = needGyroscope,
-                    )
-                _state.update { current ->
-                    if (current.sensorListenersActive != sub.anyActive) {
-                        current.copy(sensorListenersActive = sub.anyActive)
-                    } else {
-                        current
-                    }
+            val anyActive =
+                if (shouldListen) {
+                    targetAdapter.updateSensorSubscriptions(needAccelerometer, needGyroscope).anyActive
+                } else {
+                    targetAdapter.updateSensorSubscriptions(needAccelerometer = false, needGyroscope = false)
+                    false
                 }
-            } else {
-                targetAdapter.updateSensorSubscriptions(
-                    needAccelerometer = false,
-                    needGyroscope = false,
+            updateSensorListenersActive(anyActive)
+        }
+    }
+
+    private fun updateSensorListenersActive(active: Boolean) {
+        _state.update { current ->
+            if (current.sensorListenersActive != active) current.copy(sensorListenersActive = active) else current
+        }
+    }
+
+    private fun resetDetectorsLocked() {
+        doubleChopDetector.resetAll()
+        wristTwistDetector.reset()
+    }
+
+    private fun applyRecordingSnapshotLocked(
+        currentState: MotionSessionState,
+        snapshot: RecordingSnapshot,
+    ) {
+        if (currentState.recordedSampleCount != snapshot.sampleCount ||
+            currentState.isRecordingCsv != snapshot.isRecording
+        ) {
+            _state.update { current ->
+                current.copy(
+                    isRecordingCsv = snapshot.isRecording,
+                    recordedSampleCount = snapshot.sampleCount,
                 )
-                _state.update { current ->
-                    if (current.sensorListenersActive) {
-                        current.copy(sensorListenersActive = false)
-                    } else {
-                        current
-                    }
-                }
             }
         }
     }
@@ -328,25 +255,12 @@ class MotionSession(
         var shouldSyncSubscriptions = false
         val triggeredGesture: GestureType? =
             synchronized(lock) {
-                if (isPaused()) {
-                    return@synchronized null
-                }
+                if (isPaused()) return@synchronized null
                 val currentState = _state.value
                 if (currentState.isRecordingCsv) {
-                    traceRecorder.onAccelSample(x, y, z, timestampNs)
-                    val count = traceRecorder.sampleCount()
-                    val stillRecording = traceRecorder.isRecording
-                    if (!stillRecording) {
-                        shouldSyncSubscriptions = true
-                    }
-                    if (currentState.recordedSampleCount != count || currentState.isRecordingCsv != stillRecording) {
-                        _state.update { current ->
-                            current.copy(
-                                isRecordingCsv = stillRecording,
-                                recordedSampleCount = count,
-                            )
-                        }
-                    }
+                    val snapshot = recordingController.recordAccelSample(x, y, z, timestampNs)
+                    shouldSyncSubscriptions = snapshot.stoppedByLimit
+                    applyRecordingSnapshotLocked(currentState, snapshot)
                 }
 
                 if (currentState.selectedGesture == GestureType.DOUBLE_CHOP) {
@@ -360,12 +274,8 @@ class MotionSession(
                 }
             }
 
-        if (shouldSyncSubscriptions) {
-            syncSensorSubscriptions()
-        }
-        if (triggeredGesture != null) {
-            handleDetectedGesture(triggeredGesture)
-        }
+        if (shouldSyncSubscriptions) syncSensorSubscriptions()
+        if (triggeredGesture != null) handleDetectedGesture(triggeredGesture)
     }
 
     fun onGyroscopeSample(
@@ -377,47 +287,30 @@ class MotionSession(
         var shouldSyncSubscriptions = false
         val triggeredGesture: GestureType? =
             synchronized(lock) {
-                if (isPaused()) {
-                    return@synchronized null
-                }
+                if (isPaused()) return@synchronized null
                 val currentState = _state.value
                 if (currentState.isRecordingCsv) {
-                    traceRecorder.onGyroSample(x, y, z, timestampNs)
-                    val count = traceRecorder.sampleCount()
-                    val stillRecording = traceRecorder.isRecording
-                    if (!stillRecording) {
-                        shouldSyncSubscriptions = true
-                    }
-                    if (currentState.recordedSampleCount != count || currentState.isRecordingCsv != stillRecording) {
-                        _state.update { current ->
-                            current.copy(
-                                isRecordingCsv = stillRecording,
-                                recordedSampleCount = count,
-                            )
-                        }
-                    }
+                    val snapshot = recordingController.recordGyroSample(x, y, z, timestampNs)
+                    shouldSyncSubscriptions = snapshot.stoppedByLimit
+                    applyRecordingSnapshotLocked(currentState, snapshot)
                 }
 
-                if (currentState.selectedGesture == GestureType.DOUBLE_CHOP) {
-                    doubleChopDetector.onGyroSample(x, y, z, timestampNs)
-                    null
-                } else if (currentState.selectedGesture == GestureType.DOUBLE_WRIST_TWIST) {
-                    if (currentState.isPracticeMode) {
-                        _livePracticeReading.value = abs(y)
+                when (currentState.selectedGesture) {
+                    GestureType.DOUBLE_CHOP -> {
+                        doubleChopDetector.onGyroSample(x, y, z, timestampNs)
+                        null
                     }
-                    val triggered = wristTwistDetector.onSample(x, y, z, timestampNs)
-                    if (triggered) GestureType.DOUBLE_WRIST_TWIST else null
-                } else {
-                    null
+                    GestureType.DOUBLE_WRIST_TWIST -> {
+                        if (currentState.isPracticeMode) {
+                            _livePracticeReading.value = abs(y)
+                        }
+                        if (wristTwistDetector.onSample(x, y, z, timestampNs)) GestureType.DOUBLE_WRIST_TWIST else null
+                    }
                 }
             }
 
-        if (shouldSyncSubscriptions) {
-            syncSensorSubscriptions()
-        }
-        if (triggeredGesture != null) {
-            handleDetectedGesture(triggeredGesture)
-        }
+        if (shouldSyncSubscriptions) syncSensorSubscriptions()
+        if (triggeredGesture != null) handleDetectedGesture(triggeredGesture)
     }
 
     private fun handleDetectedGesture(gesture: GestureType) {
@@ -436,7 +329,6 @@ class MotionSession(
                 lastOverlayLaunchElapsedMs > 0L &&
                     (nowElapsedMs - lastOverlayLaunchElapsedMs < OVERLAY_LAUNCH_COOLDOWN_MS)
             val isOverlayVisible = _state.value.isOverlayVisible
-
             if (isOverlayVisible || inCooldown) {
                 DiagnosticsLogger.warn(
                     TAG,
@@ -451,8 +343,7 @@ class MotionSession(
             isPractice = _state.value.isPracticeMode
         }
 
-        val callState = currentAdapter?.currentCallAudioState() ?: CallAudioState.NORMAL
-        if (callState == CallAudioState.IN_CALL_OR_RINGING) {
+        if (currentAdapter?.currentCallAudioState() == CallAudioState.IN_CALL_OR_RINGING) {
             DiagnosticsLogger.warn(TAG, "Gesture $gesture blocked: call active or ringing")
             return
         }
@@ -460,26 +351,10 @@ class MotionSession(
         DiagnosticsLogger.info(TAG, "Gesture triggered: $gesture")
 
         if (isPractice) {
-            val peak: Float
-            val unit: String
-            val count: Int
             val nowMs = currentTimeMillis()
             synchronized(lock) {
-                practiceTriggerCounter++
-                count = practiceTriggerCounter
-                peak = _livePracticeReading.value
-                unit = if (gesture == GestureType.DOUBLE_CHOP) "m/s²" else "rad/s"
-                val event =
-                    PracticeTriggerEvent(
-                        gesture = gesture,
-                        peakValue = peak,
-                        unit = unit,
-                        triggerCount = count,
-                        timestampMs = nowMs,
-                    )
-                _state.update { current ->
-                    current.copy(lastPracticeTrigger = event)
-                }
+                val event = recordingController.nextPracticeTrigger(gesture, _livePracticeReading.value, nowMs)
+                _state.update { current -> current.copy(lastPracticeTrigger = event) }
             }
             currentAdapter?.performTriggerHaptic()
             return
@@ -495,11 +370,7 @@ class MotionSession(
     fun setOverlayVisible(visible: Boolean) {
         synchronized(lock) {
             _state.update { current ->
-                if (current.isOverlayVisible != visible) {
-                    current.copy(isOverlayVisible = visible)
-                } else {
-                    current
-                }
+                if (current.isOverlayVisible != visible) current.copy(isOverlayVisible = visible) else current
             }
         }
     }
@@ -518,10 +389,7 @@ class MotionSession(
             _state.update { current ->
                 val targetLastTrigger = if (!enabled) null else current.lastPracticeTrigger
                 if (current.isPracticeMode != enabled || current.lastPracticeTrigger != targetLastTrigger) {
-                    current.copy(
-                        isPracticeMode = enabled,
-                        lastPracticeTrigger = targetLastTrigger,
-                    )
+                    current.copy(isPracticeMode = enabled, lastPracticeTrigger = targetLastTrigger)
                 } else {
                     current
                 }
@@ -534,82 +402,43 @@ class MotionSession(
         gesture: GestureType = state.value.selectedGesture,
         sensitivity: GestureSensitivity = state.value.sensitivity,
     ) {
-        val peak =
-            when (gesture) {
-                GestureType.DOUBLE_CHOP -> sensitivity.thresholdMS2 + 2.5f
-                GestureType.DOUBLE_WRIST_TWIST -> sensitivity.thresholdRadS + 1.2f
-            }
-        val unit =
-            when (gesture) {
-                GestureType.DOUBLE_CHOP -> "m/s²"
-                GestureType.DOUBLE_WRIST_TWIST -> "rad/s"
-            }
+        val peak = recordingController.simulatedPeak(gesture, sensitivity)
         val nowMs = currentTimeMillis()
         synchronized(lock) {
-            practiceTriggerCounter++
-            val count = practiceTriggerCounter
-            val event =
-                PracticeTriggerEvent(
-                    gesture = gesture,
-                    peakValue = peak,
-                    unit = unit,
-                    triggerCount = count,
-                    timestampMs = nowMs,
-                )
-            _state.update { current ->
-                current.copy(lastPracticeTrigger = event)
-            }
+            val event = recordingController.nextPracticeTrigger(gesture, peak, nowMs)
+            _state.update { current -> current.copy(lastPracticeTrigger = event) }
         }
     }
 
     fun startCsvRecording() {
         synchronized(lock) {
-            traceRecorder.startRecording()
-            _state.update { current ->
-                current.copy(
-                    isRecordingCsv = true,
-                    recordedSampleCount = 0,
-                )
-            }
+            recordingController.startRecording()
+            _state.update { current -> current.copy(isRecordingCsv = true, recordedSampleCount = 0) }
         }
         syncSensorSubscriptions()
     }
 
     suspend fun stopAndExportCsv(cacheDir: File): File? {
         synchronized(lock) {
-            traceRecorder.finishRecording()
-            _state.update { current ->
-                current.copy(
-                    isRecordingCsv = false,
-                    recordedSampleCount = 0,
-                )
-            }
+            recordingController.finishRecording()
+            _state.update { current -> current.copy(isRecordingCsv = false, recordedSampleCount = 0) }
         }
         syncSensorSubscriptions()
-        return withContext(ioDispatcher) {
-            try {
-                val exportsDir = File(cacheDir, EXPORTS_DIR_NAME).apply { mkdirs() }
-                val targetFile = File(exportsDir, "chopchop_sensor_trace_${currentTimeMillis()}.csv")
-                traceRecorder.writeToFile(targetFile)
-                targetFile
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            } finally {
+        return recordingController.exportCsv(
+            cacheDir = cacheDir,
+            ioDispatcher = ioDispatcher,
+            timestampMs = currentTimeMillis(),
+            onClear = {
                 synchronized(lock) {
-                    if (!traceRecorder.isRecording) {
-                        traceRecorder.clear()
-                    }
+                    recordingController.clearIfIdle()
                 }
-            }
-        }
+            },
+        )
     }
 
     companion object {
         const val TAG = "MotionSession"
         const val OVERLAY_LAUNCH_COOLDOWN_MS = 1000L
-        private const val EXPORTS_DIR_NAME = "exports"
 
         val default: MotionSession = MotionSession()
     }
